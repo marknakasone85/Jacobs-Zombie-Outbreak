@@ -83,6 +83,12 @@ h3 { font-family: 'Bungee'; font-weight: 400; font-size: 15px; margin: 10px 0 6p
 .card .cn { font-family: 'Bungee'; font-size: 13px; }
 .card .cs { font-size: 12px; color: var(--muted); }
 .card .have { color: #c8d8cc; min-height: 15px; }
+.card .btns { display: flex; gap: 6px; margin-top: auto; }
+.card .btns .btn.small { flex: 1; min-width: 0; }
+.card > .btn.small { margin-top: auto; }
+.btn.small.sell { background: #3a2a14; color: #ffd98a; box-shadow: 0 3px 0 #1e150a; }
+.btn.small.sell:disabled { background: #26342c; color: var(--muted); box-shadow: 0 3px 0 #121a15; }
+.shopmsg { min-height: 18px; margin: -4px 0 10px; color: #ffd98a; font-size: 13px; }
 .bars { display: grid; grid-template-columns: 52px 1fr; gap: 3px 6px; align-items: center; font-size: 10px; color: var(--muted); margin: 2px 0 6px; }
 .bars i { font-style: normal; }
 .bars b { height: 6px; background: rgba(255, 255, 255, .1); border-radius: 3px; overflow: hidden; display: block; }

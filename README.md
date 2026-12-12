@@ -44,7 +44,8 @@ Double-click `index.html`. No installing, no internet needed: every picture and 
   **crates and trash cans** (hit or shoot them), **search** desks, cars, lockers and machines (E), and some zombies
   drop ammo (cops and soldiers most). Out of ammo? The **machete** and the **brass knuckles** never run out.
 - Zombies drop coins, and more are hidden everywhere (some behind **secret walls**: push walls that look a bit
-  different). Spend them in the gun shop between levels: guns, ammo, armor.
+  different). Spend them in the gun shop between levels: guns, ammo, armor. Changed your mind? **SELL** it back:
+  guns and health upgrades give back everything they cost (swap freely), ammo and grenades give back half.
 - Shoot the red barrels when zombies are next to them. Green ones leave a cloud that hurts zombies.
 - If the zombies get you, you keep the coins you picked up and try the level again.
 

@@ -143,6 +143,12 @@ because two top-level functions with the same name in different files silently r
   switches to the best gun with ammo, else the best melee (`bestWeapon`, `bestMelee`). Zombies drop clips (`dropLoot`
   in items.js: cops, soldiers and hazmat walkers often, big zombies sometimes, others 20%, twice as likely when you're
   low; bosses drop a pile and a medkit). The HUD blinks LOW!/EMPTY.
+- The shop buys AND sells (the owner asked 2026-12-12: "exchange gear without costing a lot of coins"). Guns and the
+  health upgrades sell back for their full price (Mega Health first, then the Health Boost; Mega needs the Boost);
+  ammo and grenade packs for half (they're also found for free); armor can't be sold; STARTER weapons can't be sold.
+  A gun's starting ammo comes only the first time you get it (`save.player.had`, which also counts guns found in a
+  level), so buying and selling again never makes ammo. `gearBlock`/`gearSell`, `buyWeapon`/`sellWeapon`,
+  `buyGear`/`sellGear` in game.js; `shopMsg` says what just happened.
 - Things to break or search (js/props.js, the owner asked how you interact with objects): `PROPS` by decoration name.
   Breakables (`hp`: crate, trash can, computer, chair, plant, cone, table, drip stand) take bullets (`propsOnRay` in
   `hitscan`), melee (x1.5) and blasts (`blastProps` in `explode`) and may drop loot (`propLoot`). Searchables (desk,

@@ -12,7 +12,7 @@ const G = {
 };
 
 // ---- Saving ----
-const newPlayerSave = () => ({ owned: STARTER.slice(), ammo: { bullets: PISTOL_MIN, shells: 0, rockets: 0, fuel: 0, cells: 0 }, grenades: 3, coins: 0, armor: 0, maxHp: 100, weapon: 'pistol' });
+const newPlayerSave = () => ({ owned: STARTER.slice(), had: STARTER.slice(), ammo: { bullets: PISTOL_MIN, shells: 0, rockets: 0, fuel: 0, cells: 0 }, grenades: 3, coins: 0, armor: 0, maxHp: 100, weapon: 'pistol' });
 const int = (v, d) => (Number.isFinite(+v) ? Math.floor(+v) : d);
 function cleanSave(s) {
   const o = { v: 1, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, tips: {}, player: newPlayerSave(), best: {} };
@@ -25,6 +25,7 @@ function cleanSave(s) {
   if (s.tips && typeof s.tips === 'object') for (const id in TIPS) if (own(s.tips, id) && s.tips[id]) o.tips[id] = 1;
   const P = s.player && typeof s.player === 'object' ? s.player : {};
   if (Array.isArray(P.owned)) o.player.owned = [...new Set([...STARTER, ...P.owned.filter(id => typeof id === 'string' && own(WEAPONS, id))])];
+  o.player.had = [...new Set([...o.player.owned, ...(Array.isArray(P.had) ? P.had.filter(id => typeof id === 'string' && own(WEAPONS, id)) : [])])];
   for (const k in AMMO) o.player.ammo[k] = clamp(int(P.ammo && P.ammo[k], k === 'bullets' ? PISTOL_MIN : 0), 0, AMMO[k].max);
   o.player.grenades = clamp(int(P.grenades, 3), 0, GRENADE.max);
   o.player.coins = clamp(int(P.coins, 0), 0, 1e7);
@@ -219,7 +220,7 @@ function levelDone() {
   const p = G.me, i = G.lv;
   G.state = 'win';
   Sound.play('levelup');
-  save.player = { owned: p.owned.slice(), ammo: Object.assign({}, p.ammo), grenades: p.grenades, coins: p.coins, armor: p.armor, maxHp: p.maxHp, weapon: p.weapon };
+  save.player = { owned: p.owned.slice(), had: [...new Set([...(save.player.had || []), ...p.owned])], ammo: Object.assign({}, p.ammo), grenades: p.grenades, coins: p.coins, armor: p.armor, maxHp: p.maxHp, weapon: p.weapon };
   if (!save.beaten.includes(i)) save.beaten.push(i);
   save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, i + 2));
   const b = save.best[i] || { kills: 0, time: 0, secrets: 0 };
@@ -354,21 +355,40 @@ function showWin(final) {
 }
 
 // ---- The shop ----
+// Buying and selling (the owner asked for a sell button: "exchange gear without costing a lot of coins").
+// Guns and the health upgrades sell back for what they cost, so you can swap them freely. A gun's starting ammo comes
+// only the first time you get it (`had`), so buying and selling again can't make ammo. Ammo and grenades sell back
+// for half price (you also find them for free); armor gets used up, so it can't be sold. Starter weapons can't be sold.
 const GEAR = [
-  { id: 'bullets', name: 'Bullets x50', note: 'Pistol, SMG, rifle, minigun', price: 25, icon: 'bullets', give: p => addAmmo(p, 'bullets', 50) },
-  { id: 'shells', name: 'Shells x12', note: 'Shotguns', price: 25, icon: 'shells', give: p => addAmmo(p, 'shells', 12) },
-  { id: 'fuel', name: 'Fuel x80', note: 'Flamethrower', price: 40, icon: 'fuel', give: p => addAmmo(p, 'fuel', 80) },
-  { id: 'rockets', name: 'Rockets x6', note: 'Rocket launcher', price: 60, icon: 'rockets', give: p => addAmmo(p, 'rockets', 6) },
-  { id: 'cells', name: 'Cells x30', note: 'Laser cannon', price: 60, icon: 'cells', give: p => addAmmo(p, 'cells', 30) },
-  { id: 'nades', name: 'Grenades x3', note: 'Press G to throw', price: 40, icon: 'grenades', give: p => { if (p.grenades >= GRENADE.max) return false; p.grenades = Math.min(GRENADE.max, p.grenades + 3); } },
-  { id: 'armor', name: 'Armor vest', note: 'Full armor (100)', price: 75, icon: 'armor', give: p => { if (p.armor >= MAX_ARMOR) return false; p.armor = MAX_ARMOR; } },
-  { id: 'hp150', name: 'Health Boost', note: '150 health every level', price: 500, icon: 'medkit', give: p => { if (p.maxHp >= 150) return false; p.maxHp = 150; } },
-  { id: 'hp200', name: 'Mega Health', note: '200 health every level', price: 1000, icon: 'medkit', give: p => { if (p.maxHp >= 200) return false; p.maxHp = 200; } },
+  { id: 'bullets', name: 'Bullets x50', note: 'Pistol, SMG, rifle, minigun', price: 25, icon: 'bullets', ammo: 'bullets', n: 50 },
+  { id: 'shells', name: 'Shells x12', note: 'Shotguns', price: 25, icon: 'shells', ammo: 'shells', n: 12 },
+  { id: 'fuel', name: 'Fuel x80', note: 'Flamethrower', price: 40, icon: 'fuel', ammo: 'fuel', n: 80 },
+  { id: 'rockets', name: 'Rockets x6', note: 'Rocket launcher', price: 60, icon: 'rockets', ammo: 'rockets', n: 6 },
+  { id: 'cells', name: 'Cells x30', note: 'Laser cannon', price: 60, icon: 'cells', ammo: 'cells', n: 30 },
+  { id: 'nades', name: 'Grenades x3', note: 'Press G to throw', price: 40, icon: 'grenades', nades: 3 },
+  { id: 'armor', name: 'Armor vest', note: 'Full armor (100). It wears out as it protects you', price: 75, icon: 'armor' },
+  { id: 'hp150', name: 'Health Boost', note: '150 health every level', price: 500, icon: 'medkit', hp: 150 },
+  { id: 'hp200', name: 'Mega Health', note: '200 health every level (after the Health Boost)', price: 1000, icon: 'medkit', hp: 200 },
 ];
-function addAmmo(p, k, n) { if (p.ammo[k] >= AMMO[k].max) return false; p.ammo[k] = Math.min(AMMO[k].max, p.ammo[k] + n); }
+// Can you buy it now? ('' = yes, else why not)
+function gearBlock(P, g) {
+  if (g.ammo) return P.ammo[g.ammo] >= AMMO[g.ammo].max ? 'FULL' : '';
+  if (g.nades) return P.grenades >= GRENADE.max ? 'FULL' : '';
+  if (g.hp) return P.maxHp >= g.hp ? 'OWNED' : g.hp === 200 && P.maxHp < 150 ? 'BOOST FIRST' : '';
+  return P.armor >= MAX_ARMOR ? 'FULL' : '';
+}
+// What you'd get for selling it: { n (how many go), coins } or null.
+function gearSell(P, g) {
+  if (g.ammo) { const n = Math.min(g.n, P.ammo[g.ammo]), coins = Math.floor(g.price / 2 * n / g.n); return coins > 0 ? { n, coins } : null; }
+  if (g.nades) { const n = Math.min(g.nades, P.grenades), coins = Math.floor(g.price / 2 * n / g.nades); return coins > 0 ? { n, coins } : null; }
+  if (g.hp) return P.maxHp === g.hp ? { n: 1, coins: g.price } : null;   // only the top one (sell Mega Health first)
+  return null;
+}
+function shopMsg(msg) { $('shopMsg').textContent = msg; }
 function showShop(next) {
   G.state = 'shop'; G.shopNext = next; G.shopTab = G.shopTab || 'guns';
   unlockPointer();
+  shopMsg('Buy what you need. Changed your mind? Sell it back: guns give all their coins back.');
   renderShop();
   show('shop');
 }
@@ -380,23 +400,29 @@ function renderShop() {
   if (G.shopTab === 'guns') {
     const maxD = 170;
     grid.innerHTML = WEAPON_ORDER.map(id => {
-      const wp = WEAPONS[id], owned = P.owned.includes(id), dps = (wp.dmg * (wp.pellets || 1)) / wp.cd;
-      const ammo = wp.ammo ? AMMO[wp.ammo].name.toLowerCase() : wp.melee ? 'melee' : 'never runs out';
+      const wp = WEAPONS[id], owned = P.owned.includes(id), starter = STARTER.includes(id), dps = (wp.dmg * (wp.pellets || 1)) / wp.cd;
+      const ammo = wp.ammo ? AMMO[wp.ammo].name.toLowerCase() : 'melee: never runs out';
+      const btn = !owned ? `<button class="btn small gold" data-buy="${id}" ${P.coins < wp.price ? 'disabled' : ''}>BUY ${wp.price}</button>`
+        : starter ? '<button class="btn small alt" disabled>ALWAYS YOURS</button>'
+        : `<button class="btn small sell" data-sell="${id}">SELL +${wp.price}</button>`;
       return `<div class="card${owned ? ' owned' : ''}"><canvas class="gi" data-id="${id}" width="320" height="140"></canvas>
-        <div class="cn">${esc(wp.name)}</div><div class="cs">${ammo}</div>
+        <div class="cn">${esc(wp.name)}</div><div class="cs">${ammo}</div><div class="cs have">${owned ? '✓ You have it' : ''}</div>
         <div class="bars"><i>Damage</i><b><u style="width:${Math.min(100, Math.sqrt(wp.dmg * (wp.pellets || 1) / maxD) * 100)}%"></u></b><i>Speed</i><b><u style="width:${Math.min(100, Math.sqrt(dps / 400) * 100)}%"></u></b></div>
-        <button class="btn small ${owned ? 'alt' : 'gold'}" data-buy="${id}" ${owned || P.coins < wp.price ? 'disabled' : ''}>${owned ? 'OWNED' : `BUY ${wp.price}`}</button></div>`;
+        ${btn}</div>`;
     }).join('');
   } else {
     grid.innerHTML = GEAR.map(g => {
-      const have = g.id === 'hp150' ? P.maxHp >= 150 : g.id === 'hp200' ? P.maxHp >= 200 : false;
+      const block = gearBlock(P, g), sell = gearSell(P, g), have = g.hp && P.maxHp >= g.hp;
       let n = '';
-      if (own(AMMO, g.id)) n = `You have ${P.ammo[g.id]} / ${AMMO[g.id].max}`;
-      if (g.id === 'nades') n = `You have ${P.grenades} / ${GRENADE.max}`;
+      if (g.ammo) n = `You have ${P.ammo[g.ammo]} / ${AMMO[g.ammo].max}`;
+      if (g.nades) n = `You have ${P.grenades} / ${GRENADE.max}`;
       if (g.id === 'armor') n = `You have ${P.armor} / ${MAX_ARMOR}`;
+      if (g.hp) n = have ? '✓ You have it' : '';
+      const buy = `<button class="btn small ${block ? 'alt' : 'gold'}" data-gear="${g.id}" ${block || P.coins < g.price ? 'disabled' : ''}>${block || `BUY ${g.price}`}</button>`;
+      const sellBtn = g.id === 'armor' ? '' : `<button class="btn small sell" data-gsell="${g.id}" ${sell ? '' : 'disabled'}>${sell ? `SELL +${sell.coins}` : 'SELL'}</button>`;
       return `<div class="card${have ? ' owned' : ''}"><canvas class="si" data-spr="${g.icon}" width="160" height="110"></canvas>
         <div class="cn">${esc(g.name)}</div><div class="cs">${esc(g.note)}</div><div class="cs have">${esc(n)}</div>
-        <button class="btn small ${have ? 'alt' : 'gold'}" data-gear="${g.id}" ${have || P.coins < g.price ? 'disabled' : ''}>${have ? 'OWNED' : `BUY ${g.price}`}</button></div>`;
+        <div class="btns">${buy}${sellBtn}</div></div>`;
     }).join('');
   }
   grid.querySelectorAll('canvas.gi').forEach(cv => { const c = cv.getContext('2d'); if (typeof drawGunIcon === 'function') drawGunIcon(c, cv.dataset.id, 10, 10, 300, 120); });
@@ -406,21 +432,48 @@ function renderShop() {
     c.drawImage(pc, (160 - pic.w * k) / 2, (110 - pic.h * k) / 2, pic.w * k, pic.h * k);
   });
   grid.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => buyWeapon(b.dataset.buy));
+  grid.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => sellWeapon(b.dataset.sell));
   grid.querySelectorAll('[data-gear]').forEach(b => b.onclick = () => buyGear(b.dataset.gear));
+  grid.querySelectorAll('[data-gsell]').forEach(b => b.onclick = () => sellGear(b.dataset.gsell));
 }
 function buyWeapon(id) {
-  const P = save.player, wp = WEAPONS[id];
+  const P = save.player, wp = own(WEAPONS, id) ? WEAPONS[id] : null;
   if (!wp || P.owned.includes(id) || P.coins < wp.price) return Sound.play('nope');
   P.coins -= wp.price; P.owned.push(id); P.weapon = id;
-  if (wp.ammo) P.ammo[wp.ammo] = Math.min(AMMO[wp.ammo].max, P.ammo[wp.ammo] + AMMO[wp.ammo].give);
+  const first = !P.had.includes(id);
+  if (first) { P.had.push(id); if (wp.ammo) P.ammo[wp.ammo] = Math.min(AMMO[wp.ammo].max, P.ammo[wp.ammo] + AMMO[wp.ammo].give); }
+  shopMsg(`You bought the ${wp.name}${first && wp.ammo ? ` (with ${AMMO[wp.ammo].give} ${AMMO[wp.ammo].name.toLowerCase()})` : ''}.`);
   writeSave(); Sound.play('buy'); renderShop();
+}
+function sellWeapon(id) {
+  const P = save.player, wp = own(WEAPONS, id) ? WEAPONS[id] : null;
+  if (!wp || !P.owned.includes(id) || STARTER.includes(id)) return Sound.play('nope');
+  P.owned = P.owned.filter(o => o !== id);
+  P.coins += wp.price;
+  if (P.weapon === id) P.weapon = 'pistol';
+  shopMsg(`You sold the ${wp.name}: +${wp.price} coins. Your ammo stays with you.`);
+  writeSave(); Sound.play('coin'); renderShop();
 }
 function buyGear(gid) {
   const P = save.player, g = GEAR.find(x => x.id === gid);
-  if (!g || P.coins < g.price) return Sound.play('nope');
-  if (g.give(P) === false) return Sound.play('nope');
+  if (!g || P.coins < g.price || gearBlock(P, g)) return Sound.play('nope');
+  if (g.ammo) P.ammo[g.ammo] = Math.min(AMMO[g.ammo].max, P.ammo[g.ammo] + g.n);
+  else if (g.nades) P.grenades = Math.min(GRENADE.max, P.grenades + g.nades);
+  else if (g.hp) P.maxHp = g.hp;
+  else P.armor = MAX_ARMOR;
   P.coins -= g.price;
+  shopMsg(`You bought ${g.name}.`);
   writeSave(); Sound.play('buy'); renderShop();
+}
+function sellGear(gid) {
+  const P = save.player, g = GEAR.find(x => x.id === gid), sell = g && gearSell(P, g);
+  if (!sell) return Sound.play('nope');
+  if (g.ammo) P.ammo[g.ammo] -= sell.n;
+  else if (g.nades) P.grenades -= sell.n;
+  else if (g.hp) P.maxHp = g.hp === 200 ? 150 : 100;
+  P.coins += sell.coins;
+  shopMsg(g.hp ? `You sold the ${g.name}: +${sell.coins} coins.` : `You sold ${sell.n} ${g.ammo ? AMMO[g.ammo].name.toLowerCase() : 'grenades'}: +${sell.coins} coins.`);
+  writeSave(); Sound.play('coin'); renderShop();
 }
 
 window.addEventListener('load', boot);

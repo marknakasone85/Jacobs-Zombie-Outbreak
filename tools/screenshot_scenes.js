@@ -69,7 +69,7 @@
       window.step = () => {};
     },
     map: () => { save.beaten = [0, 1]; startMap(2, null); G.mapT = 6; G.mapChar = 70; window.step = () => {}; },
-    shop: () => { save.player.coins = 820; G.state = 'title'; showShop(null); },
+    shop: () => { save.player.coins = 820; save.player.owned.push('bat', 'shotgun'); G.state = 'title'; showShop(null); },
   };
   addEventListener('load', () => setTimeout(() => { try { (scenes[scene] || (() => {}))(); } catch (e) { document.title = 'ERROR ' + e; } }, 50));
 })();
