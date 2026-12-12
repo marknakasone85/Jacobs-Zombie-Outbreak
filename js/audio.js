@@ -274,6 +274,18 @@ const Sound = (() => {
     hammer(x) { const b = bus(x, 0.9, 0.2); nz(b, { dur: 0.34, type: 'bandpass', f0: 250, f1: 900, q: 1.2, vol: 1, atk: 0.08 }); },   // big whoosh
     bat(x) { const b = bus(x, 0.7, 0.15); nz(b, { dur: 0.22, type: 'bandpass', f0: 350, f1: 1500, q: 1.4, vol: 0.9, atk: 0.05 }); },   // whoosh
     axe(x) { const b = bus(x, 0.8, 0.18); nz(b, { dur: 0.28, type: 'bandpass', f0: 300, f1: 1800, q: 1.3, vol: 1, atk: 0.06 }); },   // heavy whoosh
+    jab(x) { const b = bus(x, 0.6, 0.1); nz(b, { dur: 0.11, type: 'bandpass', f0: 700, f1: 1700, q: 1.6, vol: 0.7, atk: 0.02 }); },   // a quick whoosh
+    punch(x) { const b = bus(x, 0.9, 0.15), p = shaper(b, punch); osc(p, { dur: 0.1, f0: 150, f1: 70, vol: 0.9 }); nz(p, { dur: 0.05, type: 'bandpass', f0: 1100, q: 1.2, vol: 0.9 }); click(b, 0, 2600, 0.5); },   // a thump with a metal clack
+    slice(x) { const b = bus(x, 0.8, 0.15), p = shaper(b, punch); nz(p, { dur: 0.08, type: 'bandpass', f0: 2600, f1: 900, q: 1.8, vol: 0.9 }); osc(p, { dur: 0.1, f0: 190, f1: 90, vol: 0.5 }); },   // a sharp THWACK
+    smash(x) {   // wood and plastic breaking: a crunch, a thud and bits rattling down
+      const b = bus(x, 0.9, 0.25), p = shaper(b, punch);
+      nz(p, { dur: 0.16, type: 'bandpass', f0: 900, f1: 400, q: 0.9, vol: 1 }); osc(p, { dur: 0.14, f0: 120, f1: 55, vol: 0.7 });
+      for (let i = 0; i < 4; i++) click(b, 0.05 + Math.random() * 0.25, 900 + Math.random() * 1500, 0.5, 5);
+    },
+    windup(x) { const b = bus(x, 0.6, 0.2); osc(b, { type: 'sawtooth', dur: 0.6, f0: 220, f1: 660, vol: 0.18, atk: 0.3 }); nz(b, { dur: 0.6, type: 'bandpass', f0: 600, f1: 2200, q: 2, vol: 0.25, atk: 0.4 }); },   // a rising whine: something's coming
+    ping() { const b = bus(undefined, 0.35, 0.2); osc(b, { type: 'sine', dur: 0.12, f0: 880, vol: 0.3 }); osc(b, { type: 'sine', at: 0.09, dur: 0.2, f0: 1320, vol: 0.28 }); },   // a soft two-note chime: a tip or a new objective
+    rummage(x) { const b = bus(x, 0.5, 0.1); for (let i = 0; i < 5; i++) nz(b, { at: i * 0.12 + Math.random() * 0.05, dur: 0.09, type: 'bandpass', f0: 1200 + Math.random() * 1600, q: 1.2, vol: 0.35 }); },   // digging through stuff
+    ricochet(x) { const b = bus(x, 0.35, 0.15); const f = 2600 + Math.random() * 1800; osc(b, { type: 'triangle', dur: 0.16, f0: f, f1: f * 0.55, vol: 0.12 }); nz(b, { dur: 0.025, type: 'highpass', f0: 3000, vol: 0.4 }); },   // pyew
     bonk(x) { const b = bus(x, 0.8, 0.2); osc(b, { type: 'triangle', dur: 0.12, f0: 620, f1: 420, vol: 0.55 }); nz(b, { dur: 0.05, type: 'bandpass', f0: 1800, q: 2, vol: 0.7 }); },   // a wooden TOK
     chop(x) { const b = bus(x, 0.9, 0.2), p = shaper(b, punch); nz(p, { dur: 0.09, type: 'bandpass', f0: 1400, f1: 500, q: 1.5, vol: 1 }); osc(p, { dur: 0.16, f0: 140, f1: 60, vol: 0.8 }); },   // a heavy CHOP
     saber(x) {   // vwoom
@@ -751,7 +763,7 @@ const Sound = (() => {
     step(x) { const b = bus(x, 0.18, 0.02, 0, 0.6); nz(b, { dur: 0.06, f0: 500, f1: 120, vol: 0.6 }); },
     pin() { const b = bus(undefined, 0.45, 0.3); [880, 1320].forEach((f, i) => osc(b, { type: 'triangle', at: i * 0.09, dur: 0.22, f0: f, vol: 0.3 })); },
   };
-  const LIMITS = { step: 120, door: 120, pickup: 60, coin: 45, hurt: 100, mini: PHONE ? 70 : 0, smg: PHONE ? 70 : 0, land: 80, clang: 50, zap: 40, thud: 60, splat: 60, clink: 60, crack: 50, beep: 80, drumhit: 60, slime: 70, splash: 80, fuse: 60, scream: 250, bigboom: PHONE ? 300 : 70 };   // phones: at most about 3 big booms a second (the bomb run)
+  const LIMITS = { ricochet: 60, smash: 40, step: 120, door: 120, pickup: 60, coin: 45, hurt: 100, mini: PHONE ? 70 : 0, smg: PHONE ? 70 : 0, land: 80, clang: 50, zap: 40, thud: 60, splat: 60, clink: 60, crack: 50, beep: 80, drumhit: 60, slime: 70, splash: 80, fuse: 60, scream: 250, bigboom: PHONE ? 300 : 70 };   // phones: at most about 3 big booms a second (the bomb run)
   const EXTRAS = new Set(['coin', 'jump', 'land', 'clang', 'thud', 'zap', 'splat', 'clink', 'crack', 'drumhit']);   // can wait when it's busy
   function play(name, x, extra) {
     if (x === null) x = undefined;

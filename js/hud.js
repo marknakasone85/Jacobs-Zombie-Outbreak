@@ -79,6 +79,8 @@ function drawHUD(c, p) {
     c.stroke();
   }
 
+  drawLookLabel(c, p);
+
   // health and armor (bottom left)
   const bx = touchUI ? 150 : 18, by = H - 64;
   fillRR(c, bx, by, 250, 52, 12, 'rgba(8,10,14,0.62)');
@@ -102,9 +104,9 @@ function drawHUD(c, p) {
   if (typeof drawGunIcon === 'function') drawGunIcon(c, p.nextWeapon || p.weapon, rx + 8, ry + 8, 86, 36);
   text(c, wp.name.toUpperCase(), rx + 166, ry + 14, { size: 10, color: '#b8c2d8', font: FONT });
   if (wp.ammo) {
-    const A = AMMO[wp.ammo], n = p.ammo[wp.ammo];
-    text(c, n, rx + 150, ry + 35, { size: 22, color: n ? A.col : '#ff5a5a' });
-    text(c, A.name, rx + 214, ry + 36, { size: 9, color: '#8a94aa' });
+    const A = AMMO[wp.ammo], n = p.ammo[wp.ammo], low = n <= A.max * 0.12, blink = low && Math.sin(G.time * 9) > 0;
+    text(c, n, rx + 150, ry + 35, { size: 22, color: !n ? '#ff5a5a' : blink ? '#ff9a3a' : A.col });
+    text(c, n ? (low ? 'LOW!' : A.name) : 'EMPTY', rx + 214, ry + 36, { size: 9, color: low || !n ? '#ff7a59' : '#8a94aa' });
   } else text(c, wp.melee ? 'MELEE' : '∞', rx + 166, ry + 35, { size: wp.melee ? 16 : 26, color: '#d8e0f0' });
   // grenades (on phones the count is on the NADE button)
   const gx = rx - 64;
@@ -122,13 +124,14 @@ function drawHUD(c, p) {
   drawSkull(c, W / 2 - 52, 23, 9);
   text(c, `${G.kills} / ${G.killGoal}`, W / 2 + 10, 24, { size: 15, color: '#e8eef8' });
   if (left === 0 && !G.allDead) { G.allDead = true; toast('EVERY ZOMBIE IS GONE!', '#7CFC4A'); }
+  drawGoal(c, p);
   const coinsX = touchUI ? W - 170 : W - 20;
   drawCoin(c, coinsX - 92, 24, 11, 1);
   text(c, p.coins, coinsX, 24, { size: 18, align: 'right', color: p.coinFlash > 0 ? '#fff6c8' : '#ffd23f', stroke: 'rgba(0,0,0,0.7)', lw: 4 });
 
   // the boss
   if (G.boss && G.boss.state !== 'dead') {
-    const z = G.boss, bw = 420, x0 = W / 2 - bw / 2, y0 = 50;
+    const z = G.boss, bw = 420, x0 = W / 2 - bw / 2, y0 = 92;
     text(c, z.T.name, W / 2, y0, { size: 14, font: FONT, color: '#ff8a8a', stroke: '#000', lw: 4 });
     fillRR(c, x0, y0 + 10, bw, 12, 6, 'rgba(0,0,0,0.6)');
     fillRR(c, x0 + 2, y0 + 12, (bw - 4) * clamp(z.hp / z.maxHp, 0, 1), 8, 4, '#e8323a');
@@ -141,7 +144,7 @@ function drawHUD(c, p) {
   G.toasts.forEach((m, i) => {
     const a = clamp(3 - m.t, 0, 1);
     c.globalAlpha = a;
-    text(c, m.msg, W / 2, 96 + i * 26 + (G.boss ? 30 : 0), { size: 15, color: m.col, stroke: 'rgba(0,0,0,0.85)', lw: 5 });
+    text(c, m.msg, W / 2, 98 + i * 26 + (G.boss ? 40 : 0), { size: 15, color: m.col, stroke: 'rgba(0,0,0,0.85)', lw: 5 });
     c.globalAlpha = 1;
   });
   if (G.banner) {
@@ -152,6 +155,7 @@ function drawHUD(c, p) {
     if (b.sub) text(c, b.sub, 0, 36, { size: 15, color: '#fff', stroke: '#000', lw: 5 });
     c.restore(); c.globalAlpha = 1;
   }
+  drawTip(c);
   if (touchUI) drawTouch(c);
 }
 function bar(c, x, y, w, h, f, col) { fillRR(c, x, y, w, h, h / 2, 'rgba(255,255,255,0.12)'); if (f > 0) fillRR(c, x, y, Math.max(h, w * clamp(f, 0, 1)), h, h / 2, col); }
@@ -193,6 +197,7 @@ function drawMinimap(c, p, mx, my, R) {
     circle(c, (z.x - p.x) * S, (z.y - p.y) * S, z.T.boss ? 4 : 2, z.T.boss ? '#ff2a2a' : '#ff6a5a');
   }
   c.restore();
+  drawGoalOnMinimap(c, p, mx, my, R, S);
   // you: an arrow pointing up
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(mx, my - 6); c.lineTo(mx + 4.5, my + 5); c.lineTo(mx, my + 2.5); c.lineTo(mx - 4.5, my + 5); c.closePath(); c.fill();
   c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 2; c.beginPath(); c.arc(mx, my, R, 0, Math.PI * 2); c.stroke();
@@ -212,6 +217,7 @@ function drawBigMap(c, p) {
     c.fillStyle = col; c.fillRect(ox + x * S, oy + y * S, S, S);
   }
   for (const it of G.items) if (it.I && it.I.key && M.seen[cellAt(it.x, it.y)]) circle(c, ox + it.x * S, oy + it.y * S, S * 0.6, KEY_COLS[it.I.key]);
+  drawGoalOnBigMap(c, ox, oy, S);
   c.save(); c.translate(ox + p.x * S, oy + p.y * S); c.rotate(p.a + Math.PI / 2);
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, -S * 1.1); c.lineTo(S * 0.8, S * 0.9); c.lineTo(0, S * 0.4); c.lineTo(-S * 0.8, S * 0.9); c.closePath(); c.fill();
   c.restore();
@@ -221,6 +227,7 @@ function drawBigMap(c, p) {
 function drawTouch(c) {
   c.save();
   for (const k in TBTN) {
+    if (TBTN[k].when && !TBTN[k].when()) continue;
     const b = TBTN[k], down = (k === 'fire' && touch.fire) || touch.btns[k] > 0;
     c.globalAlpha = down ? 0.75 : 0.42;
     circle(c, b.x, b.y, b.r, k === 'fire' ? '#c0392b' : '#24303a');

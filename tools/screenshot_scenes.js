@@ -22,11 +22,12 @@
     return best;
   }
   function setup(lv, gun, types, o = {}) {
+    save.tipsOff = true;
     startLevel(lv); hideAll(); G.state = 'play'; G.godMode = true; G.banner = null;
     const p = G.me, s = bestSpot(o.outdoors);
     if (s) { p.x = s.x; p.y = s.y; p.a = s.a; }
     if (!p.owned.includes(gun)) p.owned.push(gun);
-    p.weapon = gun; for (const k in p.ammo) p.ammo[k] = 99;
+    p.weapon = gun; for (const k in p.ammo) p.ammo[k] = AMMO[k].max;
     for (const z of G.zombies) if (!z.T.boss) { z.x = -50; }
     types.forEach((t, k) => {
       const d = 2.6 + (k % 5) * 1.3 + rand(0.4), side = ((k * 7) % 5 - 2) * 0.75 + rand(-0.2, 0.2);
@@ -51,7 +52,20 @@
       const lv = byId('hospital');
       setup(lv, 'minigun', ['walker', 'walker'], { fire: 2 });
       const p = G.me, b = G.zombies.find(z => z.T.boss);
-      if (b) { b.x = p.x + Math.cos(p.a) * 3.2; b.y = p.y + Math.sin(p.a) * 3.2; b.state = 'chase'; G.boss = b; b.hp = b.maxHp * 0.62; b.spec = 0.5; }
+      if (b) { b.x = p.x + Math.cos(p.a) * 3.2; b.y = p.y + Math.sin(p.a) * 3.2; b.state = 'chase'; G.boss = b; b.hp = b.maxHp * 0.62; b.spec = 0.5; G.guideT = 0; updateGuide(0); }
+      window.step = () => {};
+    },
+    // the help: the objective and its arrow, the route on the minimap, what's under the crosshair, a tip
+    help: () => {
+      save.tipsOff = true;
+      startLevel(byId('hospital')); hideAll(); G.state = 'play'; G.godMode = true; G.banner = null;
+      const p = G.me, crate = G.decor.find(d => d.name === 'crate' && Math.hypot(d.x - p.x, d.y - p.y) < 12) || G.decor.find(d => d.name === 'crate');
+      for (let a = 0; a < 6.28; a += 0.1) {
+        const x = crate.x + Math.cos(a) * 2.2, y = crate.y + Math.sin(a) * 2.2, c = cellAt(x, y);
+        if (cellFree(c) && !(G.solid[c] && G.solid[c].length) && canSee(x, y, crate.x, crate.y)) { p.x = x; p.y = y; p.a = a + Math.PI + 0.04; break; }
+      }
+      for (let i = 0; i < 30; i++) step(1 / 60);
+      G.tip = { id: 'crate', msg: TIPS.crate, t: 1 };
       window.step = () => {};
     },
     map: () => { save.beaten = [0, 1]; startMap(2, null); G.mapT = 6; G.mapChar = 70; window.step = () => {}; },

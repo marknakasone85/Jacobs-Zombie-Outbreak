@@ -24,14 +24,14 @@ const ZTYPES = table({
   slime:     { hp: 90,  speed: 0.7,  dmg: 8,  r: 0.3,  coins: 2, body: 'slime', split: ['blob', 2] },
   blob:      { hp: 25,  speed: 1.2,  dmg: 4,  r: 0.18, coins: 0.5, body: 'slime', small: true },
   gator:     { hp: 160, speed: 1.2,  dmg: 14, r: 0.38, coins: 4, body: 'gator', charge: [1.5, 3.5, 5, 0.45, 3] },
-  mannequin: { hp: 90,  speed: 3.2,  dmg: 10, r: 0.26, coins: 2, voice: 'walker', statue: true },
+  mannequin: { hp: 70,  speed: 3.2,  dmg: 10, r: 0.26, coins: 2, voice: 'walker', statue: true },
   // bosses
-  nurse:       { hp: 1800, speed: 0.95, dmg: 18, r: 0.5, coins: 120, voice: 'boss', boss: true, name: 'THE HEAD NURSE' },
-  roadhulk:    { hp: 3800, speed: 1.0,  dmg: 28, r: 0.55, coins: 150, voice: 'roadhulk', boss: true, name: 'THE ROAD HULK', charge: [2.5, 9, 5.5, 1.4, 4] },
-  conductor:   { hp: 3600, speed: 1.05, dmg: 26, r: 0.55, coins: 160, voice: 'boss', boss: true, name: 'THE CONDUCTOR', charge: [2.5, 10, 6, 1.3, 5] },
-  mascot:      { hp: 4200, speed: 0.9,  dmg: 22, r: 0.55, coins: 180, body: 'mascot', boss: true, name: 'THE MEGA MASCOT' },
-  ratking:     { hp: 4000, speed: 1.1,  dmg: 22, r: 0.55, coins: 180, body: 'rat', boss: true, name: 'THE RAT KING' },
-  patientzero: { hp: 8000, speed: 1.0,  dmg: 30, r: 0.6, coins: 300, voice: 'boss', boss: true, name: 'PATIENT ZERO', charge: [3, 9, 5.5, 1.2, 7] },
+  nurse:       { hp: 1200, speed: 0.9,  dmg: 14, r: 0.5, coins: 120, voice: 'boss', boss: true, name: 'THE HEAD NURSE', hint: 'KEEP MOVING ROUND HER. WHEN SHE RAISES HER ARM, STEP SIDEWAYS: THE SYRINGES FLY STRAIGHT' },
+  roadhulk:    { hp: 2700, speed: 1.0,  dmg: 28, r: 0.55, coins: 150, voice: 'roadhulk', boss: true, name: 'THE ROAD HULK', hint: 'WHEN HE ROARS HE CHARGES: STEP OUT OF THE WAY, THEN SHOOT HIM WHILE HE IS DIZZY', charge: [2.5, 9, 5.5, 1.4, 4] },
+  conductor:   { hp: 2600, speed: 1.05, dmg: 26, r: 0.55, coins: 160, voice: 'boss', boss: true, name: 'THE CONDUCTOR', hint: 'HE CHARGES AND WHISTLES FOR RUNNERS: STEP ASIDE AND KEEP SHOOTING', charge: [2.5, 10, 6, 1.3, 5] },
+  mascot:      { hp: 3000, speed: 0.9,  dmg: 22, r: 0.55, coins: 180, body: 'mascot', boss: true, name: 'THE MEGA MASCOT', hint: 'IT HOPS AT YOU: KEEP MOVING SO IT LANDS WHERE YOU WERE' },
+  ratking:     { hp: 2800, speed: 1.1,  dmg: 22, r: 0.55, coins: 180, body: 'rat', boss: true, name: 'THE RAT KING', hint: 'IT CALLS RATS: BACK OFF AND THROW A GRENADE INTO THE CROWD' },
+  patientzero: { hp: 5600, speed: 1.0,  dmg: 30, r: 0.6, coins: 300, voice: 'boss', boss: true, name: 'PATIENT ZERO', hint: 'STEP SIDEWAYS TO DODGE THE ACID, AND OUT OF THE WAY WHEN IT CHARGES', charge: [3, 9, 5.5, 1.2, 7] },
 });
 const ZLETTERS = table({ w: 'walker', r: 'runner', c: 'crawler', u: 'brute', f: 'bloater', s: 'spitter', x: 'bombie', q: 'riot', e: 'screamer', d: 'dog', t: 'rat', v: 'bat', i: 'spider', o: 'slime', g: 'gator', m: 'mannequin' });
 const DIFFS = table({
@@ -57,10 +57,11 @@ function spawnZombie(type, x, y, o = {}) {
   const T = ZTYPES[type]; if (!T) return null;
   const D = diff();
   const hp = Math.round(T.hp * D.hp * (T.boss ? bossTeam() : 1));
+  const skin = o.skin || pick((G.level && G.level.skins) || ['civilian']);
   const z = {
     type, T, x, y, a: rand(Math.PI * 2), hp, maxHp: hp, state: 'idle', cd: rand(0.5, 1.5), atkT: 0, hurtT: 0, flash: 0,
     step: rand(10), kx: 0, ky: 0, rage: 0, burn: 0, z: 0, voice: rand(0.88, 1.12), groan: rand(2, 9), think: rand(0.3),
-    art: zombieArt(type, o.skin || pick((G.level && G.level.skins) || ['civilian'])), sees: false, timer: rand(1, 3),
+    art: zombieArt(type, skin), skin: type === 'walker' ? skin : '', sees: false, timer: rand(1, 3),
     shield: T.shield ? Math.round(T.shield * D.hp) : 0, wander: rand(Math.PI * 2), deadT: 0, id: ++G.zid,
   };
   if (T.fly) z.z = T.fly;
@@ -178,7 +179,7 @@ function updateZombies(dt) {
     if (d < T.r + p.r + REACH) {
       z.a = Math.atan2(dy, dx);
       if (z.cd <= 0) {
-        z.cd = T.atkCd || (T.boss ? 1.5 : 1.0); z.atkT = 0.35; z.bitPending = 0.16;
+        z.cd = T.atkCd || (T.boss ? 1.5 : 1.0); z.atkT = T.boss ? 0.5 : 0.35; z.bitPending = T.boss ? 0.4 : 0.16;   // a boss lunges slowly enough to step back from
         Sound.zombie(z, 'attack');
       }
     }
@@ -189,6 +190,7 @@ function updateZombies(dt) {
         if (Math.hypot(p.x - z.x, p.y - z.y) < T.r + p.r + REACH + 0.15) {
           hurtPlayer(p, T.dmg * D.dmg, z);
           if (T.boss || T.heavy) { const a = Math.atan2(p.y - z.y, p.x - z.x); p.kx += Math.cos(a) * 5; p.ky += Math.sin(a) * 5; }   // knocked back out of reach
+          if (T.boss) z.atkT = 0.75;   // and the boss stops for a moment: time to get away
         }
       }
     }
@@ -256,7 +258,7 @@ function specialAI(z, p, d, dt) {
   if (T.charge) return chargeAI(z, p, d, dt, T.charge);
   if (T.spit && z.sees && d > 2.2 && d < T.spit[1] && z.cd <= 0) {
     z.cd = T.spit[0] * rand(0.8, 1.2); z.atkT = 0.4; z.a = Math.atan2(p.y - z.y, p.x - z.x);
-    enemyShot(z, p, 'acid', T.spit[2] * diff().dmg, 6.5);
+    enemyShot(z, p, 'acid', T.spit[2] * diff().dmg, 6.5, 0, 0.35);
     Sound.play('acid', z);
     return true;
   }
@@ -317,6 +319,7 @@ function bossWakes(z) {
   G.boss = z;
   Sound.zombie(z, 'roar');
   banner(z.T.name, 'BOSS FIGHT!');
+  if (z.T.hint) bossTip(z.T.hint);
   shake(0.6);
 }
 function bossAI(z, p, d, dt) {
@@ -325,12 +328,22 @@ function bossAI(z, p, d, dt) {
   z.timer -= dt; z.timer2 = (z.timer2 ?? 6) - dt;
   const mad = z.hp < z.maxHp * 0.5;   // angrier below half health
   switch (z.type) {
-    case 'nurse':
-      if (z.sees && z.timer <= 0 && d > 1.8) {
-        z.timer = (mad ? 2.2 : 3.2) * rand(0.85, 1.15); z.spec = 0.5; z.atkT = 0.3;
-        const n = mad ? 5 : 3;
-        for (let k = 0; k < n; k++) enemyShot(z, p, 'syringe', 14 * D.dmg, 7, (k - (n - 1) / 2) * 0.16);
-        Sound.play('toss', z);
+    case 'nurse':   // made fairer (the owner found the fight unfair): a clear wind-up, then slow syringes thrown
+      // straight at where you are, so a step sideways dodges them
+      if (z.wind > 0) {
+        z.wind -= dt; z.spec = 0.2; z.a = Math.atan2(p.y - z.y, p.x - z.x);
+        if (z.wind <= 0) {
+          z.atkT = 0.3;
+          const n = mad ? 4 : 3;
+          for (let k = 0; k < n; k++) enemyShot(z, p, 'syringe', 8 * D.dmg, 5, (k - (n - 1) / 2) * 0.2, 0);
+          Sound.play('toss', z);
+        }
+        return true;   // she stands still while she aims
+      }
+      if (z.sees && z.timer <= 0 && d > 1.8 && d < 11) {
+        z.timer = (mad ? 2.8 : 3.8) * rand(0.85, 1.15); z.wind = 0.75;
+        Sound.play('windup', z);
+        return true;
       }
       return false;
     case 'roadhulk': case 'conductor':
@@ -375,7 +388,7 @@ function bossAI(z, p, d, dt) {
       if (z.sees && z.timer <= 0 && d > 2) {
         z.timer = (mad ? 2.2 : 3.2); z.spec = 0.5; z.atkT = 0.3;
         const n = mad ? 7 : 5;
-        for (let k = 0; k < n; k++) enemyShot(z, p, 'acid', 12 * D.dmg, 6.5, (k - (n - 1) / 2) * 0.13);
+        for (let k = 0; k < n; k++) enemyShot(z, p, 'acid', 12 * D.dmg, 6.5, (k - (n - 1) / 2) * 0.13, 0.2);
         Sound.play('acid', z);
       }
       if (z.timer2 <= 0) {
@@ -434,6 +447,7 @@ function killZombie(z, o = {}) {
   Sound.zombie(z, 'die');
   gooBurst(z.x, z.y, z.T.boss ? 40 : z.T.small ? 6 : 14, z.T.r);
   dropCoins(z.x, z.y, z.T.coins);
+  dropLoot(z);
   const T = z.T;
   if (T.pop) { Sound.play('splat', z); explode(z.x, z.y, T.pop[0] * diff().dmg, T.pop[1], { gas: true, by: null }); }
   if (T.bomb) setTimeout(() => { if (G.zombies.includes(z)) bombieBlast(z); }, 120);
@@ -451,14 +465,16 @@ function bossDown(z) {
   if (G.boss === z) G.boss = null;
   shake(1); flashScreen('#ffffff', 0.6);
   banner(z.T.name + ' IS DOWN!', 'THE EXIT IS OPEN!');
+  G.guideT = 0; tip('exit');
   Sound.play('levelup');
   for (let k = 0; k < 4; k++) setTimeout(() => { if (G.level) explode(z.x + rand(-0.6, 0.6), z.y + rand(-0.6, 0.6), 0, 1.2, { by: null, quiet: k > 0 }); }, k * 220);
 }
 
 // A zombie throws or spits something at player p. spread = angle offset for a fan of shots.
-function enemyShot(z, p, kind, dmg, speed, spread = 0) {
-  const d = Math.hypot(p.x - z.x, p.y - z.y), lead = d / speed;
-  const tx = p.x + (p.vx || 0) * lead * 0.6, ty = p.y + (p.vy || 0) * lead * 0.6;
+// lead = how much it aims ahead of where you're running (0 = straight at you, so stepping aside dodges it).
+function enemyShot(z, p, kind, dmg, speed, spread = 0, lead = 0.6) {
+  const d = Math.hypot(p.x - z.x, p.y - z.y), ahead = d / speed * lead;
+  const tx = p.x + (p.vx || 0) * ahead, ty = p.y + (p.vy || 0) * ahead;
   const a = Math.atan2(ty - z.y, tx - z.x) + spread;
   G.shots.push({ kind, x: z.x + Math.cos(a) * (z.T.r + 0.1), y: z.y + Math.sin(a) * (z.T.r + 0.1), z: z.T.boss ? 0.55 : 0.45, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz: 0, dmg, enemy: true, life: 4, r: 0.15 });
 }

@@ -12,18 +12,20 @@ const G = {
 };
 
 // ---- Saving ----
-const newPlayerSave = () => ({ owned: ['bat', 'pistol'], ammo: { bullets: 0, shells: 0, rockets: 0, fuel: 0, cells: 0 }, grenades: 3, coins: 0, armor: 0, maxHp: 100, weapon: 'pistol' });
+const newPlayerSave = () => ({ owned: STARTER.slice(), ammo: { bullets: PISTOL_MIN, shells: 0, rockets: 0, fuel: 0, cells: 0 }, grenades: 3, coins: 0, armor: 0, maxHp: 100, weapon: 'pistol' });
 const int = (v, d) => (Number.isFinite(+v) ? Math.floor(+v) : d);
 function cleanSave(s) {
-  const o = { v: 1, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, player: newPlayerSave(), best: {} };
+  const o = { v: 1, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, tips: {}, player: newPlayerSave(), best: {} };
   if (!s || typeof s !== 'object') return o;
   o.unlocked = clamp(int(s.unlocked, 1), 1, LEVELS.length);
   o.beaten = Array.isArray(s.beaten) ? [...new Set(s.beaten.filter(i => Number.isInteger(i) && i >= 0 && i < LEVELS.length))] : [];
   o.diff = typeof s.diff === 'string' && own(DIFFS, s.diff) ? s.diff : 'normal';
   o.muted = !!s.muted; o.sens = clamp(+s.sens || 1, 0.3, 3); o.showMap = s.showMap === 0 ? 0 : 1;
+  o.guide = s.guide !== false; o.tipsOff = s.tipsOff === true;
+  if (s.tips && typeof s.tips === 'object') for (const id in TIPS) if (own(s.tips, id) && s.tips[id]) o.tips[id] = 1;
   const P = s.player && typeof s.player === 'object' ? s.player : {};
-  if (Array.isArray(P.owned)) o.player.owned = [...new Set(['bat', 'pistol', ...P.owned.filter(id => typeof id === 'string' && own(WEAPONS, id))])];
-  for (const k in AMMO) o.player.ammo[k] = clamp(int(P.ammo && P.ammo[k], 0), 0, AMMO[k].max);
+  if (Array.isArray(P.owned)) o.player.owned = [...new Set([...STARTER, ...P.owned.filter(id => typeof id === 'string' && own(WEAPONS, id))])];
+  for (const k in AMMO) o.player.ammo[k] = clamp(int(P.ammo && P.ammo[k], k === 'bullets' ? PISTOL_MIN : 0), 0, AMMO[k].max);
   o.player.grenades = clamp(int(P.grenades, 3), 0, GRENADE.max);
   o.player.coins = clamp(int(P.coins, 0), 0, 1e7);
   o.player.armor = clamp(int(P.armor, 0), 0, MAX_ARMOR);
@@ -92,7 +94,7 @@ function updatePlay(dt) {
     else if (a === 'next') cycleWeapon(p, 1);
     else if (a === 'prev') cycleWeapon(p, -1);
     else if (a === 'map') { G.showMap = (G.showMap + 1) % 3; if (G.showMap < 2) { save.showMap = G.showMap; writeSave(); } }
-    else if (a === 'use') p.wantUse = true;
+    else if (a === 'use') { if (!useThing(p)) p.wantUse = true; }
     else if (a.startsWith('slot')) slotWeapon(p, +a.slice(4));
   }
   updatePlayer(p, dt);
@@ -100,6 +102,9 @@ function updatePlay(dt) {
   updateDoors(dt);
   updateZombies(dt);
   updateShots(dt);
+  updateTracers(dt);
+  updateGuide(dt);
+  updateTips(dt);
   updateCoins(dt);
   updateClouds(dt);
   updateParts(dt);
@@ -113,7 +118,7 @@ function updatePlay(dt) {
   G.hitMark = Math.max(0, (G.hitMark || 0) - dt);
   G.playT += dt;
   G.aimT = (G.aimT || 0) - dt;
-  if (G.aimT <= 0) { G.aimT = 0.08; G.aimOn = onTarget(p); }
+  if (G.aimT <= 0) { G.aimT = 0.08; G.aimOn = onTarget(p); G.look = p.dead ? null : lookAt(p); }
 }
 // Is a zombie right under the crosshair?
 function onTarget(p) {
@@ -151,8 +156,8 @@ function render() {
 // ---- Levels ----
 function resetWorld() {
   Object.assign(G, {
-    zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [], fx: [], coins: [], clouds: [], decals: [], toasts: [],
-    banner: null, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
+    zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [], fx: [], coins: [], clouds: [], decals: [], toasts: [], tracers: [], holes: [], look: null, broke: 0,
+    banner: null, goal: null, tip: null, tipQ: [], guideT: 0, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
     shake: 0, light: 0, flashA: 0, zid: 0, allDead: false, drawList: [], zgrid: null, playT: 0, runCoins: 0,
   });
 }
@@ -185,9 +190,14 @@ function startLevel(i) {
   G.attract = null;
   const p = makePlayer(0);
   p.x = start.x; p.y = start.y; p.a = start.a;
+  p.ammo.bullets = Math.max(p.ammo.bullets, PISTOL_MIN);   // never start a level with an empty pistol
+  const wp = WEAPONS[p.weapon];
+  if (wp.ammo && !p.ammo[wp.ammo]) p.weapon = 'pistol';
   G.players = [p]; G.me = p;
   G.levelSnap = JSON.parse(JSON.stringify(save.player));
   placeThings(L, things);
+  setupProps();
+  G.levelKeys = keyOrder(p);
   G.killGoal = G.zombies.reduce((n, z) => n + brood(z.type), 0);
   buildFlow();
   G.state = 'play';
@@ -283,6 +293,8 @@ function setupMenus() {
   $('quitBtn').onclick = () => { keepCoins(); showTitle(); };
   $('sens').oninput = e => { save.sens = clamp(+e.target.value, 0.3, 3); writeSave(); };
   $('pauseSound').onclick = () => { Sound.init(); Sound.setMuted(!save.muted); renderPause(); };
+  $('guideBtn').onclick = () => { save.guide = !save.guide; writeSave(); renderPause(); Sound.play('click'); };
+  $('tipsBtn').onclick = () => { save.tipsOff = !save.tipsOff; if (!save.tipsOff) save.tips = {}; writeSave(); renderPause(); Sound.play('click'); };   // back on = every tip shows again
   $('tryBtn').onclick = () => startLevel(G.lv);
   $('overQuit').onclick = () => showTitle();
   $('winGo').onclick = () => {
@@ -324,6 +336,9 @@ function renderPause() {
   const p = G.me;
   $('pauseInfo').textContent = G.level ? `${G.level.name}  ·  ${G.kills} / ${G.killGoal} zombies  ·  secrets ${G.secretsFound} / ${G.secretsTotal}` : '';
   if (p) $('pauseKeys').innerHTML = ['red', 'blue', 'yellow'].filter(k => p.keys[k]).map(k => `<span class="key" style="background:${KEY_COLS[k]}"></span>`).join('') || '<span class="sub">No keycards yet</span>';
+  $('pauseMission').innerHTML = missionHTML();
+  $('guideBtn').textContent = save.guide ? 'HELP ARROW: ON' : 'HELP ARROW: OFF';
+  $('tipsBtn').textContent = save.tipsOff ? 'TIPS: OFF' : 'TIPS: ON';
 }
 function showWin(final) {
   G.winFinal = final;
@@ -340,11 +355,11 @@ function showWin(final) {
 
 // ---- The shop ----
 const GEAR = [
-  { id: 'bullets', name: 'Bullets x80', note: 'SMG, rifle, minigun', price: 25, icon: 'bullets', give: p => addAmmo(p, 'bullets', 80) },
-  { id: 'shells', name: 'Shells x20', note: 'Shotguns', price: 25, icon: 'shells', give: p => addAmmo(p, 'shells', 20) },
-  { id: 'fuel', name: 'Fuel x120', note: 'Flamethrower', price: 40, icon: 'fuel', give: p => addAmmo(p, 'fuel', 120) },
-  { id: 'rockets', name: 'Rockets x8', note: 'Rocket launcher', price: 60, icon: 'rockets', give: p => addAmmo(p, 'rockets', 8) },
-  { id: 'cells', name: 'Cells x40', note: 'Laser cannon', price: 60, icon: 'cells', give: p => addAmmo(p, 'cells', 40) },
+  { id: 'bullets', name: 'Bullets x50', note: 'Pistol, SMG, rifle, minigun', price: 25, icon: 'bullets', give: p => addAmmo(p, 'bullets', 50) },
+  { id: 'shells', name: 'Shells x12', note: 'Shotguns', price: 25, icon: 'shells', give: p => addAmmo(p, 'shells', 12) },
+  { id: 'fuel', name: 'Fuel x80', note: 'Flamethrower', price: 40, icon: 'fuel', give: p => addAmmo(p, 'fuel', 80) },
+  { id: 'rockets', name: 'Rockets x6', note: 'Rocket launcher', price: 60, icon: 'rockets', give: p => addAmmo(p, 'rockets', 6) },
+  { id: 'cells', name: 'Cells x30', note: 'Laser cannon', price: 60, icon: 'cells', give: p => addAmmo(p, 'cells', 30) },
   { id: 'nades', name: 'Grenades x3', note: 'Press G to throw', price: 40, icon: 'grenades', give: p => { if (p.grenades >= GRENADE.max) return false; p.grenades = Math.min(GRENADE.max, p.grenades + 3); } },
   { id: 'armor', name: 'Armor vest', note: 'Full armor (100)', price: 75, icon: 'armor', give: p => { if (p.armor >= MAX_ARMOR) return false; p.armor = MAX_ARMOR; } },
   { id: 'hp150', name: 'Health Boost', note: '150 health every level', price: 500, icon: 'medkit', give: p => { if (p.maxHp >= 150) return false; p.maxHp = 150; } },

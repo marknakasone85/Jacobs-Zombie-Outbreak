@@ -127,13 +127,19 @@ function rayDist(x, y, dx, dy, max = 64) {
   const sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
   let sdx = (dx < 0 ? x - mx : mx + 1 - x) * ddx, sdy = (dy < 0 ? y - my : my + 1 - y) * ddy;
   for (let n = 0; n < 200; n++) {
-    let t;
-    if (sdx < sdy) { t = sdx; sdx += ddx; mx += sx; } else { t = sdy; sdy += ddy; my += sy; }
+    let t, side;
+    if (sdx < sdy) { t = sdx; sdx += ddx; mx += sx; side = 0; } else { t = sdy; sdy += ddy; my += sy; side = 1; }
     if (t > max) return max;
     if (mx < 0 || my < 0 || mx >= M.w || my >= M.h) return t;
     const i = my * M.w + mx;
     if (cellBlocks(i)) {
-      if (M.kind[i] === K_DOOR) return Math.min(max, t + 0.5 * (M.door[i].axis === 'x' ? ddx : ddy));   // doors sit in the middle of their cell
+      if (M.kind[i] === K_DOOR) {   // doors sit in the middle of their cell (the same test as the 3D view)
+        const across = M.door[i].axis === 'x' ? 0 : 1;
+        if (side !== across) continue;
+        const tm = t + 0.5 * (across === 0 ? ddx : ddy);
+        if (tm > (across === 0 ? sdy : sdx)) continue;   // leaves the cell before it reaches the panel
+        return Math.min(max, tm);
+      }
       return t;
     }
   }

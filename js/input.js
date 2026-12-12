@@ -3,10 +3,10 @@
 //
 //   Keyboard: W/S or Up/Down move, A/D step sideways, Left/Right turn, mouse looks around (click the game first),
 //   click / Space / Ctrl shoot, G or right-click grenade, Q or the mouse wheel change weapon, 1-7 pick a weapon,
-//   Shift sprint, E open a door, M or Tab map, Esc or P pause.
+//   Shift sprint, E open a door or search something, M or Tab map, Esc or P pause.
 //   Touch: left thumb moves (a stick appears where you touch), right thumb drags to look, FIRE (drag it to aim too),
-//   and buttons for grenade, weapon and map.
-//   Controller: left stick move, right stick look, RT shoot, LT/B grenade, LB/RB weapon, Y map, Start pause.
+//   and buttons for grenade, weapon and map (USE appears when you can search something or open a door).
+//   Controller: left stick move, right stick look, RT shoot, LT/B grenade, LB/RB weapon, X open/search, Y map, Start pause.
 
 const keys = Object.create(null);
 const INP = { fwd: 0, side: 0, turn: 0, look: 0, fire: false, run: false };
@@ -74,6 +74,7 @@ const TBTN = {
   next: { x: 892, y: 262, r: 36, label: 'GUN' },
   map: { x: 912, y: 160, r: 26, label: 'MAP' },
   pause: { x: 32, y: 32, r: 24, label: 'II' },
+  use: { x: 736, y: 318, r: 34, label: 'USE', when: () => !!(G.look && (G.look.kind === 'search' || G.look.kind === 'searched' || G.look.kind === 'door')) },   // only there when something can be used
 };
 function touchPos(t) {
   const r = G.canvas.getBoundingClientRect();
@@ -91,7 +92,7 @@ function onTouch(e) {
     seen.add(id);
     if (e.type === 'touchstart') {
       let hit = null;
-      for (const k in TBTN) { const b = TBTN[k]; if (Math.hypot(p.x - b.x, p.y - b.y) < b.r + 10) hit = k; }
+      for (const k in TBTN) { const b = TBTN[k]; if ((!b.when || b.when()) && Math.hypot(p.x - b.x, p.y - b.y) < b.r + 10) hit = k; }
       if (hit === 'fire') { touch.fire = { id, x: p.x, y: p.y }; }
       else if (hit) { actionQ.push(hit); touch.btns[hit] = 0.15; }
       else if (p.x < W * 0.42 && !touch.stick) touch.stick = { id, ox: p.x, oy: p.y, x: p.x, y: p.y };

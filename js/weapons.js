@@ -5,10 +5,12 @@
 // dmg = per bullet (pellets = bullets per shot), cd = seconds between shots, spread = radians, pierce = extra
 // zombies a bullet goes through, ammo = which ammo it uses (none = never runs out), auto = hold to keep firing.
 const WEAPONS = table({
-  bat:         { name: 'Baseball Bat', melee: true, dmg: 32, reach: 1.15, arc: 0.75, cd: 0.5, knock: 3.5, price: 0, sound: 'bat', hit: 'bonk', slot: 1 },
+  knuckles:    { name: 'Brass Knuckles', melee: true, punch: true, dmg: 22, reach: 0.95, arc: 0.6, cd: 0.34, knock: 1.6, price: 0, sound: 'jab', hit: 'punch', slot: 1 },
+  machete:     { name: 'Machete', melee: true, dmg: 42, reach: 1.15, arc: 0.8, cd: 0.46, knock: 1.6, price: 0, sound: 'sword', hit: 'slice', slot: 1 },
+  bat:         { name: 'Baseball Bat', melee: true, dmg: 36, reach: 1.2, arc: 0.85, cd: 0.5, knock: 3.5, price: 40, sound: 'bat', hit: 'bonk', slot: 1 },
   axe:         { name: 'Fire Axe', melee: true, dmg: 85, reach: 1.2, arc: 0.7, cd: 0.62, knock: 2, price: 150, sound: 'axe', hit: 'chop', slot: 1 },
   saber:       { name: 'Laser Sword', melee: true, dmg: 130, reach: 1.55, arc: 0.9, cd: 0.42, knock: 1.5, price: 700, sound: 'saber', hit: 'zap', cuts: true, slot: 1 },
-  pistol:      { name: '9mm Pistol', dmg: 20, cd: 0.3, spread: 0.012, price: 0, sound: 'pistol', slot: 2 },
+  pistol:      { name: '9mm Pistol', dmg: 20, cd: 0.3, spread: 0.012, ammo: 'bullets', price: 0, sound: 'pistol', slot: 2 },
   shotgun:     { name: 'Pump Shotgun', dmg: 13, pellets: 8, cd: 0.85, spread: 0.085, ammo: 'shells', price: 60, sound: 'shotgun', slot: 3, knock: 1.5 },
   smg:         { name: 'SMG', dmg: 14, cd: 0.075, spread: 0.035, ammo: 'bullets', auto: true, price: 150, sound: 'smg', slot: 4 },
   rifle:       { name: '7.62 Battle Rifle', dmg: 44, cd: 0.14, spread: 0.008, pierce: 1, ammo: 'bullets', auto: true, price: 300, sound: 'rifle', slot: 4 },
@@ -18,15 +20,18 @@ const WEAPONS = table({
   minigun:     { name: '7.62 Minigun', dmg: 24, cd: 0.045, spread: 0.05, pierce: 1, ammo: 'bullets', auto: true, spin: 0.45, price: 1000, sound: 'mini', slot: 4 },
   laser:       { name: 'Laser Cannon', dmg: 170, cd: 0.5, pierce: 12, ammo: 'cells', price: 1400, sound: 'laser', slot: 7, beam: true },
 });
-const WEAPON_ORDER = ['bat', 'axe', 'saber', 'pistol', 'shotgun', 'autoshotgun', 'smg', 'rifle', 'minigun', 'flamer', 'rocket', 'laser'];
-// Ammo: the most you can carry, a pickup, and what a new gun comes with.
+const WEAPON_ORDER = ['knuckles', 'machete', 'bat', 'axe', 'saber', 'pistol', 'shotgun', 'autoshotgun', 'smg', 'rifle', 'minigun', 'flamer', 'rocket', 'laser'];
+const STARTER = ['knuckles', 'machete', 'pistol'];   // everyone has these; they can't be sold
+// Ammo matters (the owner asked for it): every gun uses some, even the pistol. max = the most you can carry,
+// pick = an ammo box in the level, give = what a new gun comes with, drop = a little clip some zombies drop.
 const AMMO = table({
-  bullets: { name: 'BULLETS', max: 400, pick: 40, give: 80, col: '#ffd23f' },
-  shells:  { name: 'SHELLS', max: 80, pick: 10, give: 20, col: '#ff7a59' },
-  rockets: { name: 'ROCKETS', max: 40, pick: 4, give: 8, col: '#ff5a5a' },
-  fuel:    { name: 'FUEL', max: 300, pick: 60, give: 120, col: '#ff9a3a' },
-  cells:   { name: 'CELLS', max: 120, pick: 20, give: 40, col: '#5ab0ff' },
+  bullets: { name: 'BULLETS', max: 200, pick: 30, give: 60, drop: 10, col: '#ffd23f', spr: 'bullets' },
+  shells:  { name: 'SHELLS', max: 50, pick: 10, give: 16, drop: 4, col: '#ff7a59', spr: 'shells' },
+  rockets: { name: 'ROCKETS', max: 20, pick: 3, give: 6, drop: 1, col: '#ff5a5a', spr: 'rockets' },
+  fuel:    { name: 'FUEL', max: 200, pick: 40, give: 80, drop: 20, col: '#ff9a3a', spr: 'fuel' },
+  cells:   { name: 'CELLS', max: 100, pick: 15, give: 30, drop: 6, col: '#5ab0ff', spr: 'cells' },
 });
+const PISTOL_MIN = 60;   // the pistol starts every level with at least this many bullets, so you're never stuck
 const GRENADE = { dmg: 160, blast: 2.7, fuse: 1.6, max: 9 };
 
 // ---- Shooting ----
@@ -49,13 +54,14 @@ function updateWeapon(p, dt, firing) {
   if (wp.spin && p.spinV < 0.6) return;
   if (!hasAmmo(p, wp)) {
     if (!p.emptyT || G.time - p.emptyT > 0.6) { p.emptyT = G.time; Sound.play('click'); toast('OUT OF ' + AMMO[wp.ammo].name + '!', '#ff9a3a'); }
+    if (p === G.me && typeof tip === 'function') tip('empty');
     if (!wp.auto || !p.autoSwitched) { p.autoSwitched = true; bestWeapon(p); }
     return;
   }
   p.autoSwitched = false;
   p.cool = wp.cd;
   if (wp.melee) { p.swing = 0; p.swung = false; Sound.play(wp.sound, p); return; }
-  if (wp.ammo) p.ammo[wp.ammo]--;
+  if (wp.ammo) { p.ammo[wp.ammo]--; if (p === G.me && p.ammo[wp.ammo] <= AMMO[wp.ammo].max * 0.12 && typeof tip === 'function') tip('lowammo'); }
   p.kick = 1; p.flash = 1; G.light = Math.max(G.light, wp.flame ? 0.35 : 0.8);
   if (wp.sound && !wp.spin) Sound.play(wp.sound, p);
   else if (wp.spin && Math.random() < 0.5) Sound.play('mini', p);
@@ -70,12 +76,20 @@ function updateWeapon(p, dt, firing) {
 // A little X on the crosshair when a shot lands (red when it was the last hit).
 function hitMark(p, z) { if (p !== G.me) return; G.hitMark = z.state === 'dead' ? 0.3 : Math.max(G.hitMark || 0, 0.12); G.hitKill = z.state === 'dead'; }
 const hasAmmo = (p, wp) => !wp.ammo || p.ammo[wp.ammo] > 0;
-// Out of ammo: change to the best gun that still has some.
+// Out of ammo: change to the best gun that still has some, or else the best melee weapon.
 function bestWeapon(p) {
   for (let k = WEAPON_ORDER.length - 1; k >= 0; k--) {
     const id = WEAPON_ORDER[k], wp = WEAPONS[id];
     if (id !== p.weapon && p.owned.includes(id) && !wp.melee && hasAmmo(p, wp)) return switchWeapon(p, id);
   }
+  const melee = bestMelee(p);
+  if (melee && melee !== p.weapon) { switchWeapon(p, melee); if (p === G.me) toast('MELEE TIME: ' + WEAPONS[melee].name.toUpperCase() + '!', '#7CFC4A'); }
+}
+// The strongest melee weapon you own (the brass knuckles at least).
+function bestMelee(p) {
+  let best = null;
+  for (const id of WEAPON_ORDER) if (WEAPONS[id].melee && p.owned.includes(id)) best = id;
+  return best;
 }
 function switchWeapon(p, id) {
   if (!p.owned.includes(id) || id === p.weapon || p.nextWeapon === id) return;
@@ -111,7 +125,7 @@ function aimAssist(p, wp) {
   return best;
 }
 
-// A bullet: straight line, hits the nearest zombies (and barrels) before the wall.
+// A bullet: straight line, hits the nearest zombies (and barrels and crates) before the wall. Leaves a tracer.
 function hitscan(p, a, wp) {
   const dx = Math.cos(a), dy = Math.sin(a);
   const wall = rayDist(p.x, p.y, dx, dy, 40);
@@ -129,22 +143,79 @@ function hitscan(p, a, wp) {
     if (t <= 0 || t > wall) continue;
     if (Math.abs(rx * dy - ry * dx) < b.r) hits.push({ t, b });
   }
+  const pr = propsOnRay(p.x, p.y, dx, dy, wall);
+  if (pr) hits.push({ t: pr.t, d: pr.d });
   hits.sort((u, v) => u.t - v.t);
-  let left = 1 + (wp.pierce || 0);
+  let left = 1 + (wp.pierce || 0), endT = wall, endZ = EYE + rand(-1, 1) * (wp.spread || 0.01) * Math.min(wall, 10) * 0.6, impact = null;
   for (const h of hits) {
-    if (h.b) { hitBarrel(h.b, wp.dmg, p); left = 0; addPart(h.b.x - dx * 0.3, h.b.y - dy * 0.3, 0.3, 0, 0, 0.2, 0.15, 0xff30d0ff, 0.04, true); break; }
+    if (h.b) { hitBarrel(h.b, wp.dmg, p); left = 0; endT = h.t - h.b.r * 0.8; addPart(h.b.x - dx * 0.3, h.b.y - dy * 0.3, 0.3, 0, 0, 0.2, 0.15, 0xff30d0ff, 0.04, true); break; }
+    if (h.d) { hitProp(h.d, wp.dmg, p); left = 0; endT = h.t - h.d.hitR * 0.7; endZ = Math.min(endZ, 0.35); impact = { x: p.x + dx * endT, y: p.y + dy * endT, z: endZ, nx: -dx, ny: -dy, hole: false }; break; }
     const res = hurtZombie(h.z, wp.dmg * (p.dmgMul || 1), p, { knock: wp.knock || 1 });
     const hx = p.x + dx * (h.t - h.z.T.r * 0.6), hy = p.y + dy * (h.t - h.z.T.r * 0.6);
+    endT = h.t - h.z.T.r * 0.6; endZ = 0.3 + h.z.z + rand(0.25);
     if (res === 'shield') { sparks(hx, hy, 0.45, 4); left = 0; break; }
-    goo(hx, hy, 0.25 + h.z.z + rand(0.25), 3);
+    goo(hx, hy, endZ, 3);
     hitMark(p, h.z);
     if (--left <= 0) break;
   }
-  if (left > 0 && wall < 40) {   // hit the wall: a puff of dust and a spark
-    const hx = p.x + dx * (wall - 0.05), hy = p.y + dy * (wall - 0.05);
-    addPart(hx, hy, rand(0.3, 0.7), 0, 0, 0.12, 0.25, 0xff9aa0a8, 0.04);
-    if (Math.random() < 0.5) addPart(hx, hy, rand(0.3, 0.7), rand(-1, 1), rand(-1, 1), 0.1, 0.15, 0xff60e0ff, 0.03, true);
+  if (left > 0) {
+    endT = wall;
+    if (wall < 40) {   // hit the wall: sparks, dust and a bullet hole (when the tracer gets there)
+      const hx = p.x + dx * wall, hy = p.y + dy * wall;
+      const ci = cellAt(hx + dx * 0.03, hy + dy * 0.03);
+      const across = Math.floor(hx + dx * 0.03) !== Math.floor(hx - dx * 0.03);
+      impact = { x: hx, y: hy, z: clamp(endZ, 0.04, 0.96), nx: across ? -Math.sign(dx) : 0, ny: across ? 0 : -Math.sign(dy), hole: !(ci >= 0 && G.map.kind[ci] === K_DOOR) };
+      endZ = impact.z;
+    }
   }
+  addTracer(p, a, endT, endZ, wp, impact);
+}
+// ---- Tracers ----
+// A bright streak flies from the gun to where the bullet stopped (the shot itself already hit: this is just to see
+// it). When it gets to a wall: sparks, a puff of dust and a bullet hole that stays (the last 90).
+const TRACER = { speed: 80, len: 3.2 };
+function addTracer(p, a, endT, endZ, wp, impact) {
+  const ca = Math.cos(p.a), sa = Math.sin(p.a);
+  const sx = p.x + ca * 0.32 - sa * 0.075, sy = p.y + sa * 0.32 + ca * 0.075;   // the muzzle: ahead, right of and below your eyes
+  const ex = p.x + Math.cos(a) * endT, ey = p.y + Math.sin(a) * endT;
+  G.tracers.push({ sx, sy, sz: 0.5, ex, ey, ez: endZ, L: Math.max(0.01, Math.hypot(ex - sx, ey - sy)), t: 0, pellet: !!wp.pellets, impact });
+}
+function updateTracers(dt) {
+  for (const r of G.tracers) {
+    r.t += dt;
+    const head = r.t * TRACER.speed;
+    if (r.impact && head >= r.L) { bulletImpact(r.impact); r.impact = null; }
+    if (head - TRACER.len >= r.L) r.dead = true;
+  }
+  G.tracers = G.tracers.filter(r => !r.dead);
+}
+// What the 3D view draws for each tracer (a line: see View.draw).
+function tracerLines(list) {
+  for (const r of G.tracers) {
+    const h = Math.min(r.L, r.t * TRACER.speed), tl = Math.max(0, h - TRACER.len), at = u => [r.sx + (r.ex - r.sx) * u / r.L, r.sy + (r.ey - r.sy) * u / r.L, r.sz + (r.ez - r.sz) * u / r.L];
+    if (h - tl < 0.05) continue;
+    const A = at(tl), B = at(h);
+    list.push({ line: true, x: (A[0] + B[0]) / 2, y: (A[1] + B[1]) / 2, ax: A[0], ay: A[1], az: A[2], bx: B[0], by: B[1], bz: B[2], near: 0.01,
+      head: 0xffe0faff, tail: 0xff2a90ff, alpha: r.pellet ? 0.7 : 1, wide: r.pellet ? 2.5 : 6 });
+  }
+}
+function bulletImpact(h) {
+  const x = h.x + h.nx * 0.04, y = h.y + h.ny * 0.04;
+  for (let k = 0; k < 4; k++) addPart(x, y, h.z, h.nx * rand(0.8, 2.6) + rand(-1, 1), h.ny * rand(0.8, 2.6) + rand(-1, 1), rand(0.2, 1.6), 0.022, pick([0xff40e0ff, 0xffa0f8ff, 0xffffffff, 0xff30a0ff]), 0.7, true);
+  for (let k = 0; k < 3; k++) addPart(x, y, h.z, h.nx * rand(0.3, 0.9) + rand(-0.3, 0.3), h.ny * rand(0.3, 0.9) + rand(-0.3, 0.3), rand(0.05, 0.4), rand(0.018, 0.03), pick([0xff8a949a, 0xff6a7278, 0xffa8b0b4]), 0.15);
+  G.fx.push({ x, y, z: h.z - 0.06, pic: 'spark', life: 0.07, t: 0, size: 0.12, bright: true });
+  if (h.hole) {
+    if (G.holes.length > 90) G.holes.shift();
+    const pic = holePic();
+    G.holes.push({ x: h.x + h.nx * 0.012, y: h.y + h.ny * 0.012, z: h.z - 0.02, pic, scale: 0.045 / pic.h });
+  }
+  if (Math.random() < 0.2) Sound.play('ricochet', { x, y });
+}
+function holePic() {
+  return holePic.pic || (holePic.pic = makePic(8, 8, c => {
+    c.fillStyle = '#4a4640'; c.beginPath(); c.arc(4, 4, 3.6, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#0c0b0a'; c.beginPath(); c.arc(4, 4, 2.4, 0, Math.PI * 2); c.fill();
+  }));
 }
 function meleeHit(p, wp) {
   let hit = false;
@@ -160,7 +231,8 @@ function meleeHit(p, wp) {
     hit = true;
   }
   for (const b of G.barrels) if (!b.gone && Math.hypot(b.x - p.x, b.y - p.y) < wp.reach + b.r && Math.abs(angDiff(p.a, Math.atan2(b.y - p.y, b.x - p.x))) < wp.arc) { hitBarrel(b, wp.dmg, p); hit = true; }
-  if (hit) { Sound.play(wp.hit, p); shake(0.1); if (wp === WEAPONS.bat && Math.random() < 0.15) toast('HOME RUN!', '#ffd23f'); }
+  for (const d of G.decor.slice()) if (d.hp && !d.broken && Math.hypot(d.x - p.x, d.y - p.y) < wp.reach + d.hitR && Math.abs(angDiff(p.a, Math.atan2(d.y - p.y, d.x - p.x))) < wp.arc) { hitProp(d, wp.dmg * 1.5, p); hit = true; }
+  if (hit) { Sound.play(wp.hit, p); shake(wp.punch ? 0.06 : 0.1); if (wp === WEAPONS.bat && Math.random() < 0.15) toast('HOME RUN!', '#ffd23f'); }
   makeNoise(p.x, p.y, 4);
 }
 function fireFlame(p, wp) {
@@ -286,6 +358,7 @@ function explode(x, y, dmg, radius, o = {}) {
     const a = Math.atan2(p.y - y, p.x - x); p.kx += Math.cos(a) * 4 * k; p.ky += Math.sin(a) * 4 * k;
   }
   for (const b of G.barrels) if (!b.gone && Math.hypot(b.x - x, b.y - y) < radius + b.r) hitBarrel(b, 999, o.by, 0.12 + Math.random() * 0.15);
+  blastProps(x, y, radius * 0.8, o.by);
 }
 
 // ---- Barrels: shoot them! ----

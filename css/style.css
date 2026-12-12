@@ -95,11 +95,18 @@ h3 { font-family: 'Bungee'; font-weight: 400; font-size: 15px; margin: 10px 0 6p
 .credits { font-size: 16px; line-height: 1.7; color: var(--text); }
 .credits b { color: var(--gold); }
 .keys { display: flex; gap: 8px; justify-content: center; margin: 6px 0; }
+.mission { display: inline-flex; flex-direction: column; gap: 4px; margin: 6px auto 4px; padding: 8px 16px; border-radius: 10px; background: rgba(255,255,255,0.05); text-align: left; font-family: 'Bungee', 'Arial Black', sans-serif; font-size: 13px; }
+.mission .mrow { display: flex; align-items: center; gap: 10px; }
+.mission .tick { display: inline-flex; width: 18px; height: 18px; border-radius: 5px; border: 2px solid rgba(255,255,255,0.35); align-items: center; justify-content: center; color: #7CFC4A; font-size: 13px; }
+.mission .done span:last-child { opacity: 0.55; text-decoration: line-through; }
 .key { display: inline-block; width: 30px; height: 18px; border-radius: 4px; box-shadow: 0 0 10px currentColor; }
 .slider { display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font-size: 14px; margin-top: 10px; }
 .slider input { width: 200px; accent-color: var(--green); }
 .how { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; text-align: left; }
 .how > div { background: rgba(255, 255, 255, .04); border-radius: 14px; padding: 4px 14px 10px; }
+.how > div.wide { grid-column: 1 / -1; columns: 2 260px; column-gap: 22px; }
+.how > div.wide h3 { column-span: all; }
+.how > div.wide p { break-inside: avoid; }
 .how p { font-size: 13.5px; line-height: 1.45; color: #d6e2da; margin: 6px 0; }
 
 #rotate { display: none; position: fixed; inset: 0; z-index: 50; background: #030504; color: var(--text); font-family: 'Bungee'; font-size: 18px; text-align: center; align-items: center; justify-content: center; padding: 30px; }

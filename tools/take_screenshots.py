@@ -24,6 +24,7 @@ CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 SCENES = {
     'hospital': 'hospital', 'downtown': 'downtown', 'subway': 'subway', 'mall': 'mall',
     'sewers': 'sewers', 'lab': 'secret-lab', 'boss': 'boss-fight', 'map': 'journey-map', 'shop': 'gun-shop',
+    'help': 'help',
 }
 
 

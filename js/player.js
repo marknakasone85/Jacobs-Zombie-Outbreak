@@ -52,7 +52,8 @@ function updatePlayer(p, dt) {
   const ci = cellAt(p.x, p.y); if (ci >= 0) G.map.seen[ci] = 1;
   markSeen(p);
   pickUps(p);
-  updateWeapon(p, dt, INP.fire && G.state === 'play');
+  updateSearch(p, dt);
+  updateWeapon(p, dt, INP.fire && G.state === 'play' && !p.search);
 }
 function bumpDoor(p, di) {
   const why = tryDoor(di, p, false);
@@ -61,7 +62,7 @@ function bumpDoor(p, di) {
   if (p.lockT && G.time - p.lockT < 1.2) return;
   p.lockT = G.time;
   if (why === 'boss') { toast(`DEFEAT ${G.level.bossName || 'THE BOSS'} TO OPEN THE EXIT!`, '#ff5a5a'); Sound.play('locked'); }
-  else if (own(KEY_COLS, why)) { toast(`YOU NEED THE ${why.toUpperCase()} KEYCARD`, KEY_COLS[why]); Sound.play('locked'); }
+  else if (own(KEY_COLS, why)) { toast(`YOU NEED THE ${why.toUpperCase()} KEYCARD`, KEY_COLS[why]); Sound.play('locked'); if (p === G.me) tip('locked'); }
 }
 // The map shows cells you've seen: a quick fan of rays every few frames.
 function markSeen(p) {

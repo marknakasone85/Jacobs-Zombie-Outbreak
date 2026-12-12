@@ -17,6 +17,7 @@ Game by Jacob (age 9) with his Dad. Made with Claude Code.
 | ![The Subway](screenshots/subway.jpg) | ![Mega Mall](screenshots/mall.jpg) |
 | ![The Sewers](screenshots/sewers.jpg) | ![Boss fight: The Head Nurse](screenshots/boss-fight.jpg) |
 | ![The journey map](screenshots/journey-map.jpg) | ![The gun shop](screenshots/gun-shop.jpg) |
+| ![Help on screen: the objective arrow, the route on the minimap, what's under the crosshair, a tip](screenshots/help.jpg) | |
 
 ## How to play
 Double-click `index.html`. No installing, no internet needed: every picture and sound is made by the game itself.
@@ -27,16 +28,24 @@ Double-click `index.html`. No installing, no internet needed: every picture and 
 | Look | the mouse (click the game first) | drag with the right thumb | right stick |
 | Shoot | click, Space or Ctrl | hold FIRE (drag it to aim too) | RT |
 | Grenade | G or right-click | NADE | LT or B |
-| Change weapon | Q, mouse wheel, 1-7 | GUN | LB / RB |
+| Change weapon | Q, mouse wheel, 1-7 (1 = machete, knuckles) | GUN | LB / RB |
+| Open a door, search | walk into it, or E | walk into it, USE | X |
 | Map | M (twice for the big map) | MAP | Y |
 | Pause | Esc or P | II | Start |
 
+- **The arrow at the top shows what to do next and which way to go**: find the keycards, beat the boss, get to the
+  exit. The dots on the minimap and the big map show the way too. (HELP ARROW in the pause menu turns it off.)
+- **Tips** pop up the first time something new happens. The pause menu has the mission list, and TIPS: ON shows
+  every tip again.
+- **Look at something** and the words under the crosshair say what it is and what to do with it.
 - Walk into doors to open them. Coloured doors need the keycard of that colour.
-- The exit opens once the boss of that place is beaten.
+- The exit opens once the boss of that place is beaten. Each boss comes with a tip on how to beat it.
+- **Ammo runs out**, even for the pistol (it starts every level with at least 60 bullets). Grab ammo boxes, break
+  **crates and trash cans** (hit or shoot them), **search** desks, cars, lockers and machines (E), and some zombies
+  drop ammo (cops and soldiers most). Out of ammo? The **machete** and the **brass knuckles** never run out.
 - Zombies drop coins, and more are hidden everywhere (some behind **secret walls**: push walls that look a bit
-  different). Spend them in the gun shop between levels.
+  different). Spend them in the gun shop between levels: guns, ammo, armor.
 - Shoot the red barrels when zombies are next to them. Green ones leave a cloud that hurts zombies.
-- The pistol never runs out of ammo. Other guns need ammo: pick it up or buy it.
 - If the zombies get you, you keep the coins you picked up and try the level again.
 
 ## The places
@@ -54,8 +63,10 @@ them), screamers that make the others go wild, zombie dogs, rats, bats, spiders 
 that split, gators in the sewer water, and mannequins that only move when you're not looking.
 
 ## Weapons
-Baseball Bat, Fire Axe, Laser Sword, 9mm Pistol, Pump Shotgun, Auto Shotgun, SMG, 7.62 Battle Rifle, 7.62 Minigun,
-Flamethrower, Rocket Launcher and Laser Cannon, plus grenades.
+You start with the **Brass Knuckles**, the **Machete** and the **9mm Pistol**. The shop and the levels have the
+Baseball Bat, Fire Axe, Laser Sword, Pump Shotgun, Auto Shotgun, SMG, 7.62 Battle Rifle, 7.62 Minigun, Flamethrower,
+Rocket Launcher and Laser Cannon, plus grenades. Every shot leaves a tracer, and bullets spark and leave holes in the
+walls.
 
 ## What the files do
 | File | What it does |
@@ -69,8 +80,10 @@ Flamethrower, Rocket Launcher and Laser Cannon, plus grenades.
 | `js/zombieart.js` | every zombie and boss, drawn in code |
 | `js/gunart.js` | the weapons in your hands and the shop pictures |
 | `js/zombies.js` | what each zombie can do, and the bosses |
-| `js/weapons.js` | weapons, rockets, grenades, explosions, barrels, particles |
-| `js/items.js` | pickups, coins, keycards, decorations |
+| `js/weapons.js` | weapons, ammo, tracers and bullet holes, rockets, grenades, explosions, barrels, particles |
+| `js/items.js` | pickups, coins, keycards, decorations, the ammo zombies drop |
+| `js/props.js` | things you can break or search, and the words under the crosshair |
+| `js/guide.js` | the objective and its arrow, the route on the map, the tips, the mission list |
 | `js/player.js`, `js/input.js` | you, and the keyboard, mouse, touch and controller |
 | `js/hud.js` | health, ammo, coins, the kill counter, the minimap |
 | `js/story.js` | the journey map, COMMANDER on the radio, the ending |
@@ -80,7 +93,7 @@ Flamethrower, Rocket Launcher and Laser Cannon, plus grenades.
 | `tools/check_levels.py` | checks every map (keys before their doors, the exit reachable...) |
 | `tools/make_artifact.py` | makes the Claude Artifact version of the page |
 | `tools/take_screenshots.py`, `tools/screenshot_scenes.js` | retake the pictures in `screenshots/` (headless Chrome) |
-| `tools/test_helpers.js` | test helpers for the browser console, including a bot that plays a whole level |
+| `tools/test_helpers.js` | test helpers for the browser console: bots that play a whole level (one finds its way only by the arrow, one lives on the ammo it finds) |
 
 ## License
 MIT (see `LICENSE`). The fonts in `css/fonts` are under the SIL Open Font License.

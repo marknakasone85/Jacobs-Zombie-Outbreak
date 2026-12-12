@@ -208,8 +208,36 @@ const View = (() => {
     }
     list.length = n;
     list.sort((a, b) => b._d - a._d);
+    // A tracer: a glowing line from (ax, ay, az) (the tail, dim) to (bx, by, bz) (the head, bright), hidden behind walls.
+    const NEAR_L = 0.15;
+    function line(s) {
+      const ax = s.ax - px, ay = s.ay - py, bx = s.bx - px, by = s.by - py;
+      let dA = invDet * (-plY * ax + plX * ay), tA = invDet * (dirY * ax - dirX * ay), zA = s.az, uA = 0;
+      let dB = invDet * (-plY * bx + plX * by), tB = invDet * (dirY * bx - dirX * by), zB = s.bz, uB = 1;
+      if (dA < NEAR_L && dB < NEAR_L) return;
+      if (dA < NEAR_L) { const f = (NEAR_L - dA) / (dB - dA); tA += (tB - tA) * f; zA += (zB - zA) * f; uA = f; dA = NEAR_L; }
+      if (dB < NEAR_L) { const f = (NEAR_L - dB) / (dA - dB); tB += (tA - tB) * f; zB += (zA - zB) * f; uB = 1 - f; dB = NEAR_L; }
+      const xA = (RW / 2) * (1 + tA / dA), yA = hz + (EYE - zA) * FOCAL / dA, xB = (RW / 2) * (1 + tB / dB), yB = hz + (EYE - zB) * FOCAL / dB;
+      const n = Math.min(700, Math.ceil(Math.max(Math.abs(xB - xA), Math.abs(yB - yA))) + 1);
+      const iA = 1 / dA, iB = 1 / dB, head = s.head, tail = s.tail, alpha = s.alpha;
+      for (let i = 0; i <= n; i++) {
+        const f = i / n, xx = Math.round(xA + (xB - xA) * f), yy = Math.round(yA + (yB - yA) * f);
+        if (xx < 0 || xx >= RW || yy < 0 || yy >= RH) continue;
+        const iz = iA + (iB - iA) * f, d = 1 / iz;
+        if (zbuf[xx] < d) continue;
+        const u = ((uA * iA) * (1 - f) + (uB * iB) * f) / iz;   // 0 at the tail, 1 at the head (perspective-correct)
+        const a = alpha * (0.3 + 0.7 * u), cr = ((tail & 255) + ((head & 255) - (tail & 255)) * u), cg = (((tail >> 8) & 255) + (((head >> 8) & 255) - ((tail >> 8) & 255)) * u), cb = (((tail >> 16) & 255) + (((head >> 16) & 255) - ((tail >> 16) & 255)) * u);
+        const wide = d < s.wide ? 2 : 1;   // thicker up close
+        for (let w = 0; w < wide; w++) {
+          const j = (yy + w) * RW + xx; if (yy + w >= RH) break;
+          const o = buf[j], m = 1 - a;
+          buf[j] = (0xff000000 | (((((o >> 16) & 255) * m + cb * a) | 0) << 16) | (((((o >> 8) & 255) * m + cg * a) | 0) << 8) | (((o & 255) * m + cr * a) | 0)) >>> 0;
+        }
+      }
+    }
     for (const s of list) {
       const depth = s._d, scr = (RW / 2) * (1 + s._tx / depth), k = FOCAL / depth;
+      if (s.line) { line(s); continue; }
       if (s.dot) {   // a particle: a little square of colour
         const sz = Math.min(14, Math.max(1, s.size * k)), bx = scr - sz / 2, by = hz + (EYE - s.z) * k - sz / 2;
         const x0 = Math.max(0, bx | 0), x1 = Math.min(RW - 1, (bx + sz) | 0), yA = Math.max(0, by | 0), yB = Math.min(RH - 1, (by + sz) | 0);

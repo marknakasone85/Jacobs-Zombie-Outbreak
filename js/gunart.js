@@ -805,6 +805,27 @@ const [drawGunView, drawThrowHand, drawGunIcon] = (() => {
     tube(S, [0, 9.0, 0], [0, 72, 0], 1.05, 1.0, M.saber, { n: 8 });
     tube(S, [0, 72, 0], [0, 73, 0], 1.0, 0.45, M.saber, { n: 8 });
   }
+  // The machete: a black grip with two rivets, a small guard and a long blade that widens near the tip (edge = -x).
+  function machete(S) {
+    lathe(S, [0, -11.5, 0], [0, 4.2, 0], [[0, 1.45], [0.05, 1.62], [0.11, 1.4], [0.5, 1.5], [0.92, 1.38], [1, 1.5]], M.rubber, { n: 8, sx: 0.78 });
+    for (const y of [-7, -1.8]) lathe(S, [0, y, -1.25], [0, y, 1.25], [[0, 0.42], [1, 0.42]], M.chrome, { n: 6, ref: [1, 0, 0] });
+    box(S, -2.4, 4.0, -0.75, 1.6, 5.3, 0.75, M.dark);                                      // the guard
+    ext(S, 'xy', [[-1.7, 5.1], [1.45, 5.1], [1.6, 26], [1.45, 40], [0.6, 47.5], [-1.2, 50.5], [-3.4, 50.2], [-4.1, 45.5], [-3.6, 30], [-2.7, 13]], -0.3, 0.3, M.chrome);
+    box(S, 0.95, 5.6, -0.36, 1.55, 40, 0.36, M.steel);                                     // the thick back of the blade
+  }
+  // Brass knuckles, worn on the fist: four rings round the fingers, the striking bar in front of them, and the
+  // bar in the palm. Same frame as fist() with GRIP_MELEE (fingers at FINGER_Y, knuckles towards +x/+z).
+  function knuckles(S) {
+    const bx = 3.0, bz = 2.15;
+    tube(S, [bx, 0.9, bz], [bx, -8.9, bz], 0.85, 0.85, M.brass, { n: 6, sx: 0.7 });       // the striking bar
+    for (const y of [-1.45, -3.5, -5.5, -7.35]) {
+      lathe(S, [2.25, y, 0.35], [1.1, y, 2.45], [[0, 1.3], [1, 1.3]], M.brass, { n: 10, caps: false });   // a finger ring
+      seg(S, [bx + 0.3, y, bz + 0.2], [bx + 0.85, y, bz + 0.45], 0.62, M.brass);             // a rounded bump on the bar
+    }
+    tube(S, [-0.1, 0.6, -0.4], [-0.1, -8.6, -0.4], 0.95, 0.95, M.brass, { n: 8 });          // the bar in the palm
+    seg(S, [bx, 0.9, bz], [-0.1, 0.6, -0.4], 0.5, M.brass);
+    seg(S, [bx, -8.9, bz], [-0.1, -8.6, -0.4], 0.5, M.brass);
+  }
   const GRIP_MELEE = { w: 1.4, f: 1.4, b: -1.4 };
 
   // ---- The weapons table --------------------------------------------------------------------------------------------
@@ -826,7 +847,14 @@ const [drawGunView, drawThrowHand, drawGunIcon] = (() => {
   const SWING = (idle, idleZ, roll = [0, -1, 0.3]) => [[0, idle[0], idle[1], idleZ], [0.18, [19, -7, 30], [0.55, 0.62, 0.56], [-0.3, -0.5, 0.8]],
     [0.45, [10, -8, 32], [-0.8, 0.15, 0.58], [0, 1, 0]], [0.72, [1, -10.5, 39], [-0.85, -0.3, 0.45], roll],
     [1, [-7, -19, 34], [-0.6, -0.65, 0.45], roll]];
+  // A straight punch: wind up, jab towards the middle of the screen, come back. Palm down, knuckles forward, so you
+  // see the back of the glove and the brass on top of the fingers.
+  const PUNCH = [[0, [9.5, -7, 25], [-0.92, 0.32, 0.2], [0.1, 0.2, 0.97]], [0.14, [11, -8.2, 22], [-0.9, 0.38, 0.2], [0.1, 0.25, 0.96]],
+    [0.36, [3, -5, 38], [-0.98, 0.12, 0.15], [0, 0.1, 1]], [0.55, [4, -5.5, 36], [-0.98, 0.12, 0.15], [0, 0.1, 1]],
+    [1, [9.5, -7, 25], [-0.92, 0.32, 0.2], [0.1, 0.2, 0.97]]];
   const MELEE = table({
+    knuckles: { b: knuckles, two: false, fist: true, tip: 4, trail: null, keys: PUNCH },
+    machete: { b: machete, two: false, tip: 48, trail: '#ffffff', keys: SWING([[13.5, -11, 32], [-0.1, 0.38, 0.92]], [0, -0.9, 0.42], [0, 1, 0]) },
     bat: { b: bat, two: true, tip: 60, trail: '#ffffff', keys: SWING([[14, -11.5, 33], [-0.07, 0.3, 0.95]], [-0.8, 0, 0.6]) },
     axe: { b: axe, two: true, tip: 57, trail: '#ffffff', keys: SWING([[14, -11.5, 33], [-0.12, 0.42, 0.9]], [0, -0.9, 0.42], [0, 1, 0]) },
     saber: { b: saber, two: false, tip: 70, trail: '#7dff8a', halo: { r: 4, rgb: [60, 255, 90], a: 0.75 },
@@ -981,7 +1009,7 @@ const [drawGunView, drawThrowHand, drawGunIcon] = (() => {
       const q = sw >= 0 ? Math.round(clamp(sw, 0, 1) * SWING_STEPS) : -1;
       const spr = cached(id + '|sw' + q, () => meleeSprite(id, q / SWING_STEPS));
       warmLater(id, Array.from({ length: SWING_STEPS + 1 }, (_, i) => [id + '|sw' + i, () => meleeSprite(id, i / SWING_STEPS)]));
-      if (sw >= 0) swingTrail(c, g, sw);
+      if (sw >= 0 && g.trail) swingTrail(c, g, sw);
       if (spr) {
         c.drawImage(spr.cv, spr.x, spr.y);
         if (spr.halo) drawHalo(c, spr.halo, spr.halo.a * (0.82 + 0.12 * Math.sin(t * 31) + 0.06 * Math.sin(t * 13)));

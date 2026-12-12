@@ -72,7 +72,8 @@ because two top-level functions with the same name in different files silently r
   weapon switching, so draw with the bottom centre of the screen at (240, 270). s = `{ t, kick, flash, swing, spin }`.
 - `drawThrowHand(c, t)`: an arm throwing a grenade, t 0..1.
 - `drawGunIcon(c, id, x, y, w, h)`: a side view of the weapon fitted into that box (shop cards and the HUD).
-- Weapon ids: bat, axe, saber, pistol, shotgun, smg, rifle, autoshotgun, flamer, rocket, minigun, laser.
+- Weapon ids: knuckles, machete, bat, axe, saber, pistol, shotgun, smg, rifle, autoshotgun, flamer, rocket, minigun, laser.
+  (knuckles and machete were added in v0.2: `knuckles()` is worn on the fist and `PUNCH` is a jab, palm down.)
 
 ### js/levels.js - the maps
 - `LEVELS` = array of level objects, in play order. Each map is an array of strings (rows), at most 64x64, closed by
@@ -98,9 +99,15 @@ because two top-level functions with the same name in different files silently r
   indoors or kind of a mix... first person shooter... traveling around trying to survive the zombies... all the
   different types". There is a local git repo, but no GitHub repo or public page yet: creating them is the owner's
   call (Parts 1 and 2 are public repos with GitHub Pages, so ask before making this one public).
-- Part 3's private Claude Artifact: see "The Claude Artifact" below.
-- Kid-friendly: green zombie goo, never red blood; health packs have a GREEN cross. No real brand names, logos,
-  insignia or real aircraft markings (real calibres like "7.62" are fine).
+- Version 0.2 (2026-12-12, the owner's first play of the Artifact): ammo matters, the machete and brass knuckles,
+  bullet tracers and holes, things to break and search, the objective arrow and tips, and a fair Head Nurse. The owner
+  liked the minimap (top right), the kill counter in the middle and seeing coins, armor and health.
+- Part 3's private Claude Artifact: see "The Claude Artifact" below. After each finished, tested change: rebuild and
+  republish it (the owner plays it there), and commit here.
+- Part 3 is for "kind of mature kids": the owner said on 2026-12-12 that the violence and blood level doesn't matter,
+  but it must be clear and playable for them (instructions on screen, what the objective is, where to go). The goo is
+  still green like Parts 1 and 2 (no need to change it unless the owner asks). Health packs have a GREEN cross. No
+  real brand names, logos, insignia or real aircraft markings (real calibres like "7.62" are fine).
 - Keep it small and easy to deploy: no build tools, no npm, no outside scripts, fonts, trackers or analytics.
   Fonts are in `css/fonts` (OFL). `index.html` has a Content-Security-Policy line that enforces this.
 - License: MIT (`LICENSE`, copyright Mark A. Nakasone), like Parts 1 and 2.
@@ -130,6 +137,29 @@ because two top-level functions with the same name in different files silently r
   is looking: `anyoneLooks`), `drops` (spiders hang from the ceiling until you're close), `fly` (bats).
   Bosses: `bossAI` per type; `summon()` adds helpers (and adds them to `G.killGoal`). `brood(type)` counts a zombie
   plus what splits out of it, for the kill counter.
+- Ammo matters (the owner asked on 2026-12-12): every gun uses ammo, the pistol too (bullets). Everyone has `STARTER`
+  (brass knuckles, machete, pistol; they can't be lost, old saves get them and keep their bat). The pistol starts every
+  level with at least `PISTOL_MIN` (60) bullets so nobody is ever stuck. `AMMO` has max/pick/give/drop; out of ammo
+  switches to the best gun with ammo, else the best melee (`bestWeapon`, `bestMelee`). Zombies drop clips (`dropLoot`
+  in items.js: cops, soldiers and hazmat walkers often, big zombies sometimes, others 20%, twice as likely when you're
+  low; bosses drop a pile and a medkit). The HUD blinks LOW!/EMPTY.
+- Things to break or search (js/props.js, the owner asked how you interact with objects): `PROPS` by decoration name.
+  Breakables (`hp`: crate, trash can, computer, chair, plant, cone, table, drip stand) take bullets (`propsOnRay` in
+  `hitscan`), melee (x1.5) and blasts (`blastProps` in `explode`) and may drop loot (`propLoot`). Searchables (desk,
+  vending machine, dumpster, cars, jeep, kiosk, bed, cart, sandbags): E / X / USE (`useThing`, `startSearch`, 0.7 s
+  ring), once each, about two in three find something (`searchFind`). `lookAt` says what's under the crosshair (doors
+  and keycards too) and `drawLookLabel` draws it. A new decoration that should do something needs a PROPS line.
+- Help on screen (js/guide.js): `findGoal` = a boss fight going on, else the nearest keycard you can reach, else the
+  boss, else the exit. `guideField` (BFS through doors you can open, round desks/cars/lamp posts) gives the route;
+  the arrow aims at the farthest route point you can walk straight to (`clearWalk`). Drawn by `drawGoal` (under the kill
+  counter), `drawGoalOnMinimap`, `drawGoalOnBigMap`. Tips: `TIPS` (text per controls), `tip(id)` shows each once per
+  browser (`save.tips`), triggered in `updateTips` and at events (locked door, keycard, empty gun...). Bosses have a
+  `hint` in ZTYPES shown every time they wake (`bossTip`). Pause menu: mission list (`missionHTML`, keycards in the order
+  you need them: `keyOrder`), HELP ARROW (`save.guide`) and TIPS (`save.tipsOff`; turning tips back on shows them all
+  again). New levels work with all of this by themselves.
+- Tracers (2026-12-12, the owner asked to see bullet trajectories): `hitscan` adds a tracer from the muzzle to where the
+  bullet stopped; the 3D view draws it as a `line` sprite (render.js, hidden behind walls, perspective-correct); when
+  it reaches a wall: sparks, dust and a bullet hole (`G.holes`, the last 90; none on doors, which move).
 - Weapons (js/weapons.js): `WEAPONS` (hitscan bullets with `pellets`/`spread`/`pierce`, `melee` arcs, `flame`
   particles that set zombies on fire, `rocket`s, the `beam` laser), `AMMO` types, `GRENADE`. `aimAssist` nudges shots
   towards a zombie that's nearly under the crosshair (more on touch and controllers: `p.coarseAim`).
@@ -162,6 +192,17 @@ because two top-level functions with the same name in different files silently r
 - Things right in front of the camera are skipped (`near`, and particles closer than 0.45), or flames fill the screen.
 - Flamethrower flames start small and grow as they fly (items.js `buildDrawList`).
 
+## Bosses must be fair
+- 2026-12-12 the owner found The Head Nurse "unfair": she threw 3-5 fast syringes aimed ahead of you (impossible to
+  dodge, 14 each) and had 1800 health. Now: a 0.75 s wind-up (arm raised, `windup` sound, she stands still), then 3
+  (4 below half health) slow syringes (speed 5, 8 damage) thrown straight at where you are (`enemyShot` lead 0), every
+  3.8 s (2.8). Health 1200, bite 14. Syringes glow. Every boss bite now has a 0.4 s lunge you can step back from, and
+  the boss stops for a moment after a bite. A bot that circles her wins every time with only the starting pistol
+  (60 bullets) and keeps 68-100 health; standing still still gets you hurt.
+- With ammo that runs out, the other bosses had too much health: Road Hulk 2700, Conductor 2600, Mega Mascot 3000,
+  Rat King 2800, Patient Zero 5600. Patient Zero's acid and spitters aim less far ahead (lead 0.2 and 0.35).
+- Keep new boss attacks dodgeable: a clear wind-up, projectiles you can see and sidestep, and a `hint`.
+
 ## Balance notes (v0.1)
 - Bosses bite every 1.5 s (not 1.0) and a boss or brute bite knocks you back out of reach. The Head Nurse has 1800
   health. A dumb bot with only the pistol still died at the first boss even on EASY, so watch for "too hard" reports
@@ -171,7 +212,13 @@ because two top-level functions with the same name in different files silently r
 - `tools/test_helpers.js` (load it in the page's console, see its first lines): `view(lv, {out, seed, gun, zombies})`
   jumps into a level, `botStep(secs)`, and `autoPlay(lv)`: a bot that plays a whole level (keycards in order, doors,
   the boss, the exit) in god mode. Run `autoPlay` on every level after any map or door change: all six end in 'win'.
-- `python3 tools/take_screenshots.py [scene ...]` retakes the README pictures (scenes in tools/screenshot_scenes.js).
+- `guidePlay(lv)`: a bot that finds its way ONLY by the objective arrow (all six levels win: the arrow really leads
+  through each level). `ammoPlay(lv, opts)`: follows the arrow with real ammo (starter weapons plus earlier levels'
+  guns, or opts.owned/opts.ammo) and reports the share of time spent with melee. v0.2 numbers (normal, no shopping,
+  never breaks crates or searches): Hospital ~20%, Downtown ~16%, Subway 20-35%, Mall 20-55%, Sewers and Lab ~0%.
+  Rerun both after any change to levels, weapons, ammo or the guide.
+- `python3 tools/take_screenshots.py [scene ...]` retakes the README pictures (scenes in tools/screenshot_scenes.js;
+  `help` shows the objective arrow, the minimap route, the crosshair label and a tip).
 - `python3 tools/dev_server.py 8801` (or `outbreak` in .claude/launch.json when the session starts in this folder),
   then http://127.0.0.1:8801/. It shows the whole folder, so it only listens on this computer. Stop it afterwards.
 - A hidden pane doesn't animate: drive the game from the page with `step(1/60)` and `render()`.

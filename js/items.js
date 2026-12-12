@@ -66,6 +66,33 @@ function addItem(ch, x, y) {
   G.items.push({ x, y, ch, I, pic, scale: h / pic.h, z: 0, bob: rand(6) });
 }
 
+// Zombies sometimes drop a little ammo: cops, soldiers and hazmat zombies often, big ones now and then, others
+// rarely. Twice as likely when you're running low, so you're never stuck for long. Bosses drop a pile and a medkit.
+const ARMED_SKINS = ['cop', 'soldier', 'hazmat'];
+function dropLoot(z) {
+  const p = nearestPlayer(z.x, z.y) || G.me;
+  if (!p) return;
+  const kinds = ammoKinds(p);
+  if (z.T.boss) {
+    kinds.forEach((k, i) => dropAmmo(z.x + Math.cos(i * 2) * 0.35, z.y + Math.sin(i * 2) * 0.35, k, AMMO[k].pick * 2));
+    addItem('j', z.x, z.y);
+    return;
+  }
+  const armed = ARMED_SKINS.includes(z.skin), low = kinds.some(k => p.ammo[k] < AMMO[k].max * 0.15);
+  let chance = armed ? 0.5 : z.T.hp >= 150 ? 0.45 : z.T.small ? 0.04 : 0.2;
+  if (low) chance *= 2;
+  if (Math.random() > chance || !kinds.length) return;
+  // armed zombies carry bullets; anything else drops the ammo you're lowest on
+  const k = armed && kinds.includes('bullets') ? 'bullets' : kinds.sort((a, b) => p.ammo[a] / AMMO[a].max - p.ammo[b] / AMMO[b].max)[0];
+  dropAmmo(z.x, z.y, k, AMMO[k].drop * (z.T.hp >= 150 ? 2 : 1));
+}
+// The kinds of ammo your guns use.
+function ammoKinds(p) { const s = new Set(); for (const id of p.owned) { const a = own(WEAPONS, id) && WEAPONS[id].ammo; if (a) s.add(a); } return [...s]; }
+function dropAmmo(x, y, kind, n) {
+  const A = AMMO[kind], pic = sprPic(A.spr), h = sprH(A.spr, 0.2) * 0.8;
+  G.items.push({ x, y, I: { spr: A.spr, ammo: kind }, n, pic, scale: h / pic.h, z: 0, bob: rand(6), drop: true });
+}
+
 // Coins that fly out of a zombie. value = coins; fractions are a chance (a rat drops a coin now and then).
 function dropCoins(x, y, value) {
   let n = Math.floor(value) + (Math.random() < value % 1 ? 1 : 0);
@@ -118,12 +145,14 @@ function pickUps(p) {
     const I = it.I;
     if (I.heal) { if (p.hp >= p.maxHp) continue; p.hp = Math.min(p.maxHp, p.hp + I.heal); toast(`+${I.heal} HEALTH`, '#7CFC4A'); Sound.play('heal'); flashScreen('#7CFC4A', 0.25); }
     else if (I.armor) { if (p.armor >= MAX_ARMOR) continue; p.armor = Math.min(MAX_ARMOR, p.armor + I.armor); toast(`+${I.armor} ARMOR`, '#5ab0ff'); Sound.play('armor'); flashScreen('#5ab0ff', 0.25); }
-    else if (I.ammo) { const A = AMMO[I.ammo]; if (p.ammo[I.ammo] >= A.max) continue; p.ammo[I.ammo] = Math.min(A.max, p.ammo[I.ammo] + A.pick); toast(`+${A.pick} ${A.name}`, A.col); Sound.play('pickup'); }
+    else if (I.ammo) { const A = AMMO[I.ammo], n = it.n || A.pick; if (p.ammo[I.ammo] >= A.max) continue; p.ammo[I.ammo] = Math.min(A.max, p.ammo[I.ammo] + n); toast(`+${n} ${A.name}`, A.col); Sound.play('pickup'); }
     else if (I.nades) { if (p.grenades >= GRENADE.max) continue; p.grenades = Math.min(GRENADE.max, p.grenades + I.nades); toast(`+${I.nades} GRENADES`, '#7CFC4A'); Sound.play('pickup'); }
     else if (I.coins) { gainCoins(p, I.coins); if (I.coins > 5) toast(`+${I.coins} COINS`, '#ffd23f'); }
     else if (I.key) {
       for (const q of G.players) q.keys[I.key] = true;
       banner(I.key.toUpperCase() + ' KEYCARD!', 'IT OPENS THE ' + I.key.toUpperCase() + ' DOORS');
+      if (p === G.me) tip('key');
+      G.guideT = 0;
       Sound.play('keycard'); flashScreen(KEY_COLS[I.key], 0.35);
       makeNoise(it.x, it.y, 12);   // something heard you...
     }
@@ -135,7 +164,9 @@ function pickUps(p) {
 // ---- What the 3D view draws ----
 function buildDrawList() {
   const list = G.drawList; list.length = 0;
-  for (const d of G.decor) list.push(d);
+  for (const d of G.decor) { if (d.flash) d.flash = Math.max(0, d.flash - 0.15); list.push(d); }
+  for (const h of G.holes) list.push(h);
+  tracerLines(list);
   for (const b of G.barrels) if (!b.gone) { b.flash = Math.max(0, (b.flash || 0) - 0.15); list.push(b); }
   for (const g of G.decals) { const pic = sprPic('goo'); list.push({ x: g.x, y: g.y, pic, scale: g.size / pic.w, z: 0 }); }
   const t = G.time;
@@ -149,8 +180,8 @@ function buildDrawList() {
   for (const z of G.zombies) { const s = zombieSprite(z); if (s) list.push(s); }
   for (const s of G.shots) {
     const name = s.kind === 'flame' ? 'flame' + (Math.floor(s.t * 12) & 1) : s.kind;
-    const pic = sprPic(name), size = s.kind === 'flame' ? 0.1 + s.t * 0.55 : s.kind === 'grenade' ? 0.12 : s.kind === 'syringe' ? 0.35 : s.kind === 'rocket' ? 0.22 : 0.22;
-    list.push({ x: s.x, y: s.y, z: s.z - size / 2, pic, scale: size / pic.h, bright: s.kind !== 'grenade' && s.kind !== 'syringe', near: s.kind === 'flame' ? 0.7 : 0.25 });
+    const pic = sprPic(name), size = s.kind === 'flame' ? 0.1 + s.t * 0.55 : s.kind === 'grenade' ? 0.12 : s.kind === 'syringe' ? 0.42 : s.kind === 'rocket' ? 0.22 : 0.22;
+    list.push({ x: s.x, y: s.y, z: s.z - size / 2, pic, scale: size / pic.h, bright: s.kind !== 'grenade', near: s.kind === 'flame' ? 0.7 : 0.25 });
   }
   for (const f of G.fx) {
     const name = f.anim ? f.pic + Math.min(f.anim - 1, Math.floor(f.t / f.life * f.anim)) : f.pic, pic = sprPic(name);

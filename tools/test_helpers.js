@@ -115,3 +115,68 @@ window.autoPlay = function (lv, maxSecs = 900) {
   keys.KeyW = false; mouseDown = false;
   return { level: LEVELS[lv].name, state: G.state, secs: Math.round(t), kills: G.kills + '/' + G.killGoal, log };
 };
+
+// Like autoPlay, but it finds its way ONLY by following the objective arrow (G.goal.ax/ay, what the player sees at
+// the top of the screen), so it shows the arrow really leads through the whole level. Logs each objective.
+window.guidePlay = function (lv, maxSecs = 900) {
+  view(lv, { gun: 'minigun' });
+  const p = G.me, log = [];
+  let t = 0, last = '', best = 1e9, stuckT = 0;
+  while (t < maxSecs && G.state === 'play') {
+    for (const k in p.ammo) p.ammo[k] = 99;
+    const g = G.goal;
+    if (g && g.text !== last) { log.push(`${Math.round(t)}s: ${g.text} (${g.steps} steps)`); last = g.text; best = 1e9; stuckT = 0; }
+    let foe = null, fd = 1e9;
+    for (const z of G.zombies) { if (z.state === 'dead' || z.state === 'hang') continue; const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < 7 && d < fd && canSee(p.x, p.y, z.x, z.y)) { fd = d; foe = z; } }
+    const walkA = g && g.ax !== undefined ? Math.atan2(g.ay - p.y, g.ax - p.x) : p.a;
+    if (foe) { p.a = Math.atan2(foe.y - p.y, foe.x - p.x); mouseDown = true; keys.KeyW = false; if (!(fd < 4 || (g && g.kind === 'boss'))) { p.vx = Math.cos(walkA) * WALK; p.vy = Math.sin(walkA) * WALK; } }
+    else { mouseDown = false; p.a = walkA; keys.KeyW = true; if (g && g.kind === 'exit' && g.steps <= 1) actionQ.push('use'); }
+    for (let i = 0; i < 6; i++) step(1 / 60);
+    t += 0.1;
+    const d = g ? g.steps : 1e9;
+    if (d < best) { best = d; stuckT = 0; } else stuckT += 0.1;
+    if (stuckT > 25 && !foe) { log.push(`STUCK at ${p.x.toFixed(1)},${p.y.toFixed(1)}: ${g && g.text}`); break; }
+  }
+  keys.KeyW = false; mouseDown = false;
+  return { level: LEVELS[lv].name, state: G.state, secs: Math.round(t), kills: G.kills + '/' + G.killGoal, log };
+};
+
+// Ammo test: plays level lv by following the arrow (like guidePlay, god mode) but with real ammo: it starts with
+// what a player would have (the starter weapons plus the guns from earlier levels, each with its starting ammo, or
+// opts.owned / opts.ammo) and never gets free ammo. Reports how much of the level was spent with an empty gun.
+window.ammoPlay = function (lv, opts = {}, maxSecs = 900) {
+  view(lv, {});
+  const p = G.me, log = [];
+  p.owned = opts.owned || [...STARTER, ...LEVELS.slice(0, lv).flatMap(L => L.weapons || [])];
+  for (const k in p.ammo) p.ammo[k] = 0;
+  p.ammo.bullets = PISTOL_MIN;
+  if (!opts.owned) for (const id of p.owned) { const a = WEAPONS[id].ammo; if (a && id !== 'pistol') p.ammo[a] = Math.min(AMMO[a].max, p.ammo[a] + AMMO[a].give); }
+  Object.assign(p.ammo, opts.ammo || {});
+  p.weapon = 'pistol'; bestWeapon(p); p.weapon = p.nextWeapon || p.weapon; p.nextWeapon = null;
+  let t = 0, meleeT = 0, emptyN = 0, last = '', best = 1e9, stuckT = 0, wasMelee = false;
+  const startAmmo = Object.assign({}, p.ammo);
+  while (t < maxSecs && G.state === 'play') {
+    const g = G.goal;
+    if (g && g.text !== last) { last = g.text; best = 1e9; stuckT = 0; }
+    // the best gun with ammo, else melee (what a player would do)
+    const melee = WEAPONS[p.weapon].melee;
+    if (melee && !wasMelee) emptyN++;
+    wasMelee = melee;
+    if (melee) { meleeT += 0.1; if (ammoKinds(p).some(k => p.ammo[k] > 0) && !p.nextWeapon) bestWeapon(p); }
+    let foe = null, fd = 1e9;
+    for (const z of G.zombies) { if (z.state === 'dead' || z.state === 'hang') continue; const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < 7 && d < fd && canSee(p.x, p.y, z.x, z.y)) { fd = d; foe = z; } }
+    const walkA = g && g.ax !== undefined ? Math.atan2(g.ay - p.y, g.ax - p.x) : p.a;
+    if (foe) {
+      p.a = Math.atan2(foe.y - p.y, foe.x - p.x); mouseDown = !melee || fd < 1.4; keys.KeyW = melee && fd > 1.1;
+      if (!melee && !(fd < 4 || (g && g.kind === 'boss'))) { p.vx = Math.cos(walkA) * WALK; p.vy = Math.sin(walkA) * WALK; }
+    } else { mouseDown = false; p.a = walkA; keys.KeyW = true; }
+    for (let i = 0; i < 6; i++) step(1 / 60);
+    t += 0.1;
+    const d = g ? g.steps : 1e9;
+    if (d < best) { best = d; stuckT = 0; } else stuckT += 0.1;
+    if (stuckT > 40 && !foe) { log.push(`STUCK: ${g && g.text}`); break; }
+  }
+  keys.KeyW = false; mouseDown = false;
+  return { level: LEVELS[lv].name, state: G.state, secs: Math.round(t), meleeSecs: Math.round(meleeT), timesEmpty: emptyN, kills: G.kills + '/' + G.killGoal,
+    start: JSON.stringify(startAmmo), end: JSON.stringify(p.ammo), log };
+};
