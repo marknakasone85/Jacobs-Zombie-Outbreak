@@ -19,7 +19,7 @@ hospital -> downtown streets -> subway -> shopping mall -> sewers -> the secret 
 - The 3D view is a software raycaster (js/render.js) drawn into a 480x270 pixel buffer (`RW`, `RH`), scaled up
   with no smoothing (chunky retro pixels). The HUD and menus are drawn on top at 960x540 (`W`, `H`).
 - The world is a grid of square cells. 1 cell = 1 world unit. Walls are 1 unit tall. The player's eye is at
-  height `EYE` (0.6). x grows to the east (right on the map), y grows to the south (down on the map).
+  height `EYE` (0.5 since v0.3; it was 0.6: see "Aiming"). x grows to the east (right on the map), y grows to the south (down on the map).
   Angle 0 = east, PI/2 = south.
 - Every texture and sprite is a **Pic**: `{ w, h, px: Uint32Array }` (see js/util.js: `makePic`, `picFromCanvas`).
   Pixels are 0xAABBGGRR; 0 = see-through. Draw art with normal canvas 2D calls inside `makePic(w, h, (c, w, h) => {...})`.
@@ -99,6 +99,7 @@ because two top-level functions with the same name in different files silently r
   indoors or kind of a mix... first person shooter... traveling around trying to survive the zombies... all the
   different types". There is a local git repo, but no GitHub repo or public page yet: creating them is the owner's
   call (Parts 1 and 2 are public repos with GitHub Pages, so ask before making this one public).
+- Version 0.3 (2026-12-12): aiming up and down and headshots (the owner noticed aiming was left-right only).
 - Version 0.2 (2026-12-12, the owner's first play of the Artifact): ammo matters, the machete and brass knuckles,
   bullet tracers and holes, things to break and search, the objective arrow and tips, and a fair Head Nurse. The owner
   liked the minimap (top right), the kill counter in the middle and seeing coins, armor and health.
@@ -197,6 +198,26 @@ because two top-level functions with the same name in different files silently r
     in `MELEE`/`SWING`; the throw in `THROW`.
 - Things right in front of the camera are skipped (`near`, and particles closer than 0.45), or flames fill the screen.
 - Flamethrower flames start small and grow as they fly (items.js `buildDrawList`).
+
+## Aiming up and down, headshots (v0.3)
+- The owner (2026-12-12): aiming was "one-dimensional": no headshots, and a crawler got hit while the crosshair was
+  over it. Now you look up and down (`p.pitch`, at most `PITCH_MAX` = 0.36 rad; the view shears: `cam.hz` moves by
+  tan(pitch) x FOCAL) with the mouse, a touch drag, the right stick or Page Up / Page Down (End = straight ahead), and
+  every shot has an up/down slope: `hitscan(p, a, wp, slope)`, `shotEnd` (a wall, the floor, an indoor ceiling, or the
+  sky over a wall), rockets, flames, grenades and the laser follow it.
+- `zBody(z)` = how high a zombie is now (lo, hi, where the head starts) from its art (`hw`) and `HEADS` (measured on
+  each picture: empty rows above the head, the neck). Dogs, rats, bats, spiders, slimes and gators have no head zone.
+  A head hit does `HEADSHOT` (2) times the damage (`BOSS_HEADSHOT` 1.5), goes over riot shields (`o.head`), shows a
+  gold hit marker, a ring on the crosshair when it's on a head, and HEADSHOT! when it kills (counted on the win screen).
+- `EYE` went from 0.6 to 0.5 because walkers are 0.72 tall with the head from about 0.53 up: at 0.6 every level shot
+  was a headshot. Now the crosshair rests on the chest and you raise it a little for the head.
+- `aimUpDown(p, a)`: if you're on a zombie, the shot goes where you aim. Otherwise help onto the nearest one lined up:
+  touch/controller within 0.2 (to the chest), mouse within 0.018 (to the nearest edge, the shoulders rather than the
+  head), AIM UP/DOWN: AUTO always (`save.aimAuto`, keeps you looking straight ahead, like the old games). Help never
+  makes a headshot. Something at your feet or overhead beyond `PITCH_MAX` is hit when you look all the way down/up
+  (touch/controller: halfway). With a mouse, a level shot over a crawler, rat or dog misses.
+- Looking up past the top of a sky panorama shows the sky's top colour (`topColour` in render.js), not a repeated row.
+- The test bots aim with `aimAt(p, z)` (the chest) in tools/test_helpers.js, and stop when they get no kills for 90 s.
 
 ## Bosses must be fair
 - 2026-12-12 the owner found The Head Nurse "unfair": she threw 3-5 fast syringes aimed ahead of you (impossible to

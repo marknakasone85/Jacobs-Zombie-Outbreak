@@ -6,7 +6,7 @@
 // Things far away fade into the level's fog colour. Very bright pixels (glowing eyes, lit signs, fire) stay
 // bright in the dark. A gunshot lights up the room for a moment (cam.flash).
 
-const EYE = 0.6;                          // eye height (walls are 1 tall)
+const EYE = 0.5;                          // eye height (walls are 1 tall)
 const FOV = 74 * Math.PI / 180;           // how wide you can see
 const PLANE = Math.tan(FOV / 2);
 const FOCAL = (RW / 2) / PLANE;           // pixels per world unit at distance 1
@@ -73,7 +73,7 @@ const View = (() => {
     span.hz = hz;
     const floorT = M.floor, ceilT = M.ceil, kind = M.kind;
     const waterId = G.waterFrame ?? 0;
-    const sky = (typeof SKY !== 'undefined' && L && SKY[L.sky || 'night']) || null;
+    const sky = (typeof SKY !== 'undefined' && L && SKY[L.sky || 'night']) || null, skyTop = sky ? topColour(sky) : 0;
 
     // ---- 1. floors and ceilings ----
     const r0x = dirX - plX, r0y = dirY - plY, r1x = dirX + plX, r1y = dirY + plY;
@@ -95,7 +95,7 @@ const View = (() => {
       const stX = rowD * (r1x - r0x) / RW, stY = rowD * (r1y - r0y) / RW;
       let fx = px + rowD * r0x, fy = py + rowD * r0y;
       const row = y * RW;
-      const skyRow = sky ? clamp(sky.h - 1 - Math.floor((hz - y) * 1.05), 0, sky.h - 1) * sky.w : 0;
+      const skyRow = sky ? clamp(sky.h - 1 - Math.floor((hz - y) * 1.05), 0, sky.h - 1) * sky.w : 0, over = sky && Math.floor((hz - y) * 1.05) > sky.h - 1;   // over = looking up past the top of the panorama
       let lastT = -2, tp = null;
       for (let x = 0; x < RW; x++, fx += stX, fy += stY) {
         const cx = fx | 0, cy = fy | 0;
@@ -107,9 +107,9 @@ const View = (() => {
           if (kind[i] === K_WALL) t = -3;
         }
         if (t === -1) {
-          if (!isFloor) { buf[row + x] = sky ? sky.px[skyRow + skyCol[x]] : 0xff000000; continue; }
+          if (!isFloor) { buf[row + x] = sky ? (over ? skyTop : sky.px[skyRow + skyCol[x]]) : 0xff000000; continue; }
           t = waterId;
-        } else if (t === -3) { buf[row + x] = isFloor ? 0xff101010 : sky ? sky.px[skyRow + skyCol[x]] : 0xff080808; continue; }
+        } else if (t === -3) { buf[row + x] = isFloor ? 0xff101010 : sky ? (over ? skyTop : sky.px[skyRow + skyCol[x]]) : 0xff080808; continue; }
         if (t !== lastT) { lastT = t; tp = TEXLIST[t].px; }
         const tx = ((fx - cx) * TEXS) & 63, ty = ((fy - cy) * TEXS) & 63;
         buf[row + x] = lit(tp[ty * TEXS + tx], l);
@@ -270,6 +270,14 @@ const View = (() => {
     }
     vc.putImageData(img, 0, 0);
     return vc;
+  }
+  // The colour above the top of a sky panorama (seen when you look up): the top rows' colour without the stars.
+  function topColour(sky) {
+    if (sky._top) return sky._top;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < sky.w * 3; i++) { const c = sky.px[i], cr = c & 255, cg = (c >> 8) & 255, cb = (c >> 16) & 255; if (cr + cg + cb > 300) continue; r += cr; g += cg; b += cb; n++; }
+    n = n || 1;
+    return (sky._top = (0xff000000 | ((b / n) << 16) | ((g / n) << 8) | (r / n)) >>> 0);
   }
   function whiten(c, f) {
     const k = (f * 200) | 0, r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;

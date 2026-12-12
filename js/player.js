@@ -4,11 +4,13 @@
 const WALK = 3.3, SPRINT = 4.8;           // cells per second
 const TURN = 2.7;                         // radians per second with the arrow keys / a stick at full tilt
 const P_RADIUS = 0.24;
+const PITCH_MAX = 0.36;                   // how far you can look up or down (radians)
+const PITCH_RATE = 1.5;                   // radians per second with a stick or Page Up / Page Down
 
 function makePlayer(id, from) {
   const s = from || save.player;
   return {
-    id, x: 0, y: 0, a: 0, r: P_RADIUS, vx: 0, vy: 0, kx: 0, ky: 0,
+    id, x: 0, y: 0, a: 0, pitch: 0, r: P_RADIUS, vx: 0, vy: 0, kx: 0, ky: 0,
     hp: 100, maxHp: s.maxHp || 100, armor: s.armor || 0, keys: {},
     owned: s.owned.slice(), ammo: Object.assign({ bullets: 0, shells: 0, rockets: 0, fuel: 0, cells: 0 }, s.ammo),
     grenades: s.grenades, coins: s.coins, weapon: s.weapon && s.owned.includes(s.weapon) ? s.weapon : 'pistol',
@@ -25,6 +27,9 @@ function updatePlayer(p, dt) {
   p.a += INP.look; INP.look = 0;
   p.a += INP.turn * TURN * dt * (INP.run ? 1.15 : 1);
   p.a = (p.a + Math.PI * 4) % (Math.PI * 2);
+  // looking up and down (AIM UP/DOWN: AUTO keeps you looking straight ahead and aims for you)
+  p.pitch = save.aimAuto ? 0 : clamp(p.pitch - INP.lookY + INP.pitch * PITCH_RATE * dt, -PITCH_MAX, PITCH_MAX);
+  INP.lookY = 0;
   // moving
   const water = G.map.water[cellAt(p.x, p.y)] ? 0.7 : 1;
   const sp = (INP.run ? SPRINT : WALK) * water;

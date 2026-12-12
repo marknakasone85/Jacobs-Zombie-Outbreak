@@ -41,6 +41,21 @@ const DIFFS = table({
   insane: { name: 'INSANE', hp: 2,   dmg: 2,   speed: 1.15 },
 });
 const diff = () => DIFFS[save.diff] || DIFFS.normal;
+// Where the head is, measured on each zombie's picture: [empty rows above the head, the neck], as parts of the picture's
+// height from the top. Kinds not listed (dogs, rats, bats, spiders, slimes, gators) have no head to aim for.
+const HEADS = table({
+  walker: [0.03, 0.26], runner: [0.03, 0.26], spitter: [0.03, 0.26], bombie: [0.03, 0.26], screamer: [0.03, 0.26],
+  mannequin: [0.03, 0.26], riot: [0.02, 0.26], crawler: [0.03, 0.29], brute: [0.06, 0.24], bloater: [0.07, 0.24],
+  nurse: [0.03, 0.29], conductor: [0.03, 0.29], patientzero: [0.12, 0.24], roadhulk: [0.03, 0.24], mascot: [0.02, 0.16],
+  ratking: [0.05, 0.27],
+});
+const HEADSHOT = 2, BOSS_HEADSHOT = 1.5;   // how much more a hit on the head does
+// How high a zombie's body is now: lo..hi above the floor, and head = where the head starts (null = no head).
+function zBody(z) {
+  if (z.state === 'hang' || z.state === 'drop') { const lo = 0.68 * (z.state === 'hang' ? 1 : Math.min(1, z.z)); return { lo, hi: lo + 0.26, head: null }; }
+  const H = z.art ? z.art.hw : 0.7, lo = z.z || 0, hd = own(HEADS, z.type) ? HEADS[z.type] : null;
+  return { lo, hi: lo + H * (1 - (hd ? hd[0] : 0)), head: hd ? lo + H * (1 - hd[1]) : null };
+}
 const WAKE_SEE = 15;      // how far a zombie can spot you
 const REACH = 0.42;       // how close (beyond both bodies) a bite reaches
 
@@ -420,7 +435,7 @@ function summon(z, type, n) {
 function hurtZombie(z, dmg, from, o = {}) {
   if (z.state === 'dead' || dmg <= 0) return false;
   if (z.state === 'hang' || z.state === 'drop') { z.state = 'drop'; }
-  if (z.shield > 0 && from && !o.blast && !o.fire && !o.cuts) {
+  if (z.shield > 0 && from && !o.blast && !o.fire && !o.cuts && !o.head) {   // a headshot goes over the shield
     const toHit = Math.atan2(from.y - z.y, from.x - z.x);
     if (Math.abs(angDiff(z.a, toHit)) < 1.15) {
       z.shield -= dmg;

@@ -216,6 +216,7 @@ const TIPS = table({
   coins: 'COINS BUY GUNS, AMMO AND ARMOR IN THE SHOP BETWEEN LEVELS. YOU CAN SELL THINGS BACK THERE TOO',
   secret: 'A SECRET! SOME WALLS THAT LOOK A LITTLE DIFFERENT SLIDE OPEN WHEN YOU WALK INTO THEM',
   melee: 'MELEE HITS EVERY ZOMBIE IN FRONT OF YOU. GET CLOSE, HIT, STEP BACK',
+  aim: { keys: 'MOVE THE MOUSE UP AND DOWN TO AIM. HIT THE HEAD FOR DOUBLE DAMAGE, AND AIM LOW FOR CRAWLERS AND RATS', touch: 'DRAG UP AND DOWN TO AIM. HIT THE HEAD FOR DOUBLE DAMAGE', pad: 'THE RIGHT STICK AIMS UP AND DOWN TOO. HIT THE HEAD FOR DOUBLE DAMAGE' },
 });
 const TIP_SEEN_BY = table({ broke: 'crate', searched: 'search' });   // doing it yourself means you know it
 const URGENT = ['empty', 'health', 'boss', 'bosshint', 'exit', 'locked'];
@@ -252,6 +253,7 @@ function updateTips(dt) {
   if (!p || p.dead) return;
   if (T > 1.5) tip('move');
   if (T > 9) tip('goal');
+  if (T > 16 && !save.aimAuto) tip('aim');
   if (L) { if (L.kind === 'door' && L.name === 'DOOR') tip('door'); else if (L.kind === 'break') tip('crate'); else if (L.kind === 'search') tip('search'); else if (L.kind === 'barrel') tip('barrel'); }
   if (G.boss && G.boss.state !== 'dead') tip('boss');
   if (p.hp < 35) tip('health');

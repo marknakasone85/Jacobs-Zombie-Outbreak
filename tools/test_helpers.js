@@ -5,6 +5,13 @@
 // G.testing stops the game pausing itself when the window is hidden. God mode stops damage.
 G.testing = true;
 
+// Point player p at zombie z: left-right and up-down (at the chest, the way a player would).
+window.aimAt = function (p, z) {
+  const b = zBody(z), d = Math.max(0.3, Math.hypot(z.x - p.x, z.y - p.y)), zc = b.head !== null ? b.lo + (b.head - b.lo) * 0.7 : (b.lo + b.hi) / 2;
+  p.a = Math.atan2(z.y - p.y, z.x - p.x);
+  p.pitch = clamp(Math.atan((zc - EYE) / d), -PITCH_MAX, PITCH_MAX);
+};
+
 // Jump into level lv at a spot with a long view (opts.out: outdoors only; opts.seed: another spot),
 // holding opts.gun, with opts.zombies standing in front of you (awake).
 window.view = function (lv, opts = {}) {
@@ -45,7 +52,7 @@ window.botStep = function (secs) {
       const d = Math.hypot(z.x - p.x, z.y - p.y);
       if (d < bd && d < 14 && canSee(p.x, p.y, z.x, z.y)) { bd = d; best = z; }
     }
-    if (best) { p.a = Math.atan2(best.y - p.y, best.x - p.x); mouseDown = true; } else mouseDown = false;
+    if (best) { aimAt(p, best); mouseDown = true; } else mouseDown = false;
     step(1 / 60);
   }
   mouseDown = false;
@@ -95,19 +102,20 @@ window.autoPlay = function (lv, maxSecs = 900) {
     // a zombie in sight and close? shoot it
     let foe = null, fd = 1e9;
     for (const z of G.zombies) { if (z.state === 'dead' || z.state === 'hang') continue; const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < 9 && d < fd && canSee(p.x, p.y, z.x, z.y)) { fd = d; foe = z; } }
-    if (foe && (fd < 5 || g.boss)) { p.a = Math.atan2(foe.y - p.y, foe.x - p.x); mouseDown = true; keys.KeyW = false; }
+    if (foe && (fd < 5 || g.boss)) { aimAt(p, foe); mouseDown = true; keys.KeyW = false; }
     else {
-      mouseDown = !!foe; if (foe) p.a = Math.atan2(foe.y - p.y, foe.x - p.x);
+      mouseDown = !!foe; if (foe) aimAt(p, foe);
       const pa = path(g.x, g.y);
       if (pa && pa.length > 1) {
         const nx = pa[1] % M.w + 0.5, ny = (pa[1] / M.w | 0) + 0.5;
-        if (!foe) p.a = Math.atan2(ny - p.y, nx - p.x);
+        if (!foe) { p.a = Math.atan2(ny - p.y, nx - p.x); p.pitch = 0; }
         else { const a = Math.atan2(ny - p.y, nx - p.x); p.vx = Math.cos(a) * WALK; p.vy = Math.sin(a) * WALK; }
         keys.KeyW = !foe;
       } else { keys.KeyW = true; p.a = Math.atan2(g.y - p.y, g.x - p.x); }
     }
     for (let i = 0; i < 6; i++) step(1 / 60);
     t += 0.1;
+    if (G.kills !== (window.__k0 ?? -1)) { window.__k0 = G.kills; window.__idle = 0; } else if ((window.__idle = (window.__idle || 0) + 0.1) > 90) { log.push(`NO KILLS FOR 90 s at ${p.x.toFixed(1)},${p.y.toFixed(1)}`); break; }
     const pl = path(g.x, g.y), d = pl ? pl.length : Math.hypot(g.x - p.x, g.y - p.y) + 999;   // progress = steps left on the path
     if (d < lastD) { lastD = d; stuckT = 0; } else stuckT += 0.1;
     if (stuckT > 25 && !foe) { log.push(`STUCK at ${p.x.toFixed(1)},${p.y.toFixed(1)} going to ${g.what}`); break; }
@@ -129,10 +137,11 @@ window.guidePlay = function (lv, maxSecs = 900) {
     let foe = null, fd = 1e9;
     for (const z of G.zombies) { if (z.state === 'dead' || z.state === 'hang') continue; const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < 7 && d < fd && canSee(p.x, p.y, z.x, z.y)) { fd = d; foe = z; } }
     const walkA = g && g.ax !== undefined ? Math.atan2(g.ay - p.y, g.ax - p.x) : p.a;
-    if (foe) { p.a = Math.atan2(foe.y - p.y, foe.x - p.x); mouseDown = true; keys.KeyW = false; if (!(fd < 4 || (g && g.kind === 'boss'))) { p.vx = Math.cos(walkA) * WALK; p.vy = Math.sin(walkA) * WALK; } }
-    else { mouseDown = false; p.a = walkA; keys.KeyW = true; if (g && g.kind === 'exit' && g.steps <= 1) actionQ.push('use'); }
+    if (foe) { aimAt(p, foe); mouseDown = true; keys.KeyW = false; if (!(fd < 4 || (g && g.kind === 'boss'))) { p.vx = Math.cos(walkA) * WALK; p.vy = Math.sin(walkA) * WALK; } }
+    else { mouseDown = false; p.a = walkA; p.pitch = 0; keys.KeyW = true; if (g && g.kind === 'exit' && g.steps <= 1) actionQ.push('use'); }
     for (let i = 0; i < 6; i++) step(1 / 60);
     t += 0.1;
+    if (G.kills !== (window.__k0 ?? -1)) { window.__k0 = G.kills; window.__idle = 0; } else if ((window.__idle = (window.__idle || 0) + 0.1) > 90) { log.push(`NO KILLS FOR 90 s at ${p.x.toFixed(1)},${p.y.toFixed(1)}`); break; }
     const d = g ? g.steps : 1e9;
     if (d < best) { best = d; stuckT = 0; } else stuckT += 0.1;
     if (stuckT > 25 && !foe) { log.push(`STUCK at ${p.x.toFixed(1)},${p.y.toFixed(1)}: ${g && g.text}`); break; }
@@ -167,11 +176,12 @@ window.ammoPlay = function (lv, opts = {}, maxSecs = 900) {
     for (const z of G.zombies) { if (z.state === 'dead' || z.state === 'hang') continue; const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < 7 && d < fd && canSee(p.x, p.y, z.x, z.y)) { fd = d; foe = z; } }
     const walkA = g && g.ax !== undefined ? Math.atan2(g.ay - p.y, g.ax - p.x) : p.a;
     if (foe) {
-      p.a = Math.atan2(foe.y - p.y, foe.x - p.x); mouseDown = !melee || fd < 1.4; keys.KeyW = melee && fd > 1.1;
+      aimAt(p, foe); mouseDown = !melee || fd < 1.4; keys.KeyW = melee && fd > 1.1;
       if (!melee && !(fd < 4 || (g && g.kind === 'boss'))) { p.vx = Math.cos(walkA) * WALK; p.vy = Math.sin(walkA) * WALK; }
-    } else { mouseDown = false; p.a = walkA; keys.KeyW = true; }
+    } else { mouseDown = false; p.a = walkA; p.pitch = 0; keys.KeyW = true; }
     for (let i = 0; i < 6; i++) step(1 / 60);
     t += 0.1;
+    if (G.kills !== (window.__k0 ?? -1)) { window.__k0 = G.kills; window.__idle = 0; } else if ((window.__idle = (window.__idle || 0) + 0.1) > 90) { log.push(`NO KILLS FOR 90 s at ${p.x.toFixed(1)},${p.y.toFixed(1)}`); break; }
     const d = g ? g.steps : 1e9;
     if (d < best) { best = d; stuckT = 0; } else stuckT += 0.1;
     if (stuckT > 40 && !foe) { log.push(`STUCK: ${g && g.text}`); break; }

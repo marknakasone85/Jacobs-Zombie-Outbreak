@@ -3,20 +3,22 @@
 //
 //   Keyboard: W/S or Up/Down move, A/D step sideways, Left/Right turn, mouse looks around (click the game first),
 //   click / Space / Ctrl shoot, G or right-click grenade, Q or the mouse wheel change weapon, 1-7 pick a weapon,
-//   Shift sprint, E open a door or search something, M or Tab map, Esc or P pause.
+//   Shift sprint, E open a door or search something, M or Tab map, Esc or P pause. The mouse also looks up and down
+//   (Page Up / Page Down without a mouse, End = look straight ahead).
 //   Touch: left thumb moves (a stick appears where you touch), right thumb drags to look, FIRE (drag it to aim too),
 //   and buttons for grenade, weapon and map (USE appears when you can search something or open a door).
-//   Controller: left stick move, right stick look, RT shoot, LT/B grenade, LB/RB weapon, X open/search, Y map, Start pause.
+//   Controller: left stick move, right stick look (up and down too), RT shoot, LT/B grenade, LB/RB weapon, X open/search, Y map, Start pause.
 
 const keys = Object.create(null);
-const INP = { fwd: 0, side: 0, turn: 0, look: 0, fire: false, run: false };
+const INP = { fwd: 0, side: 0, turn: 0, look: 0, lookY: 0, pitch: 0, fire: false, run: false };   // lookY: mouse/touch up-down (radians), pitch: stick/keys up-down (-1..1)
 const KEYMAP = table({
   KeyW: 'fwd', ArrowUp: 'fwd', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', KeyD: 'right',
   ArrowLeft: 'turnL', ArrowRight: 'turnR', Space: 'fire', ControlLeft: 'fire', ControlRight: 'fire', KeyJ: 'fire',
-  ShiftLeft: 'run', ShiftRight: 'run',
+  ShiftLeft: 'run', ShiftRight: 'run', PageUp: 'lookUp', PageDown: 'lookDown',
 });
 const ACTIONS = table({
   KeyG: 'nade', KeyQ: 'next', KeyE: 'use', KeyF: 'use', KeyM: 'map', Tab: 'map', Escape: 'pause', KeyP: 'pause',
+  End: 'center', Home: 'center',
   Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4', Digit5: 'slot5', Digit6: 'slot6', Digit7: 'slot7',
 });
 const actionQ = [];
@@ -49,7 +51,7 @@ function setupInput(cv) {
   addEventListener('mousemove', e => {
     if (!inGame() || touch.on) return;
     // with the pointer locked, the mouse turns you; without (some browsers refuse), moving over the game still turns
-    if (locked() || e.target === cv) INP.look += (e.movementX || 0) * 0.0026 * (save.sens || 1);
+    if (locked() || e.target === cv) { INP.look += (e.movementX || 0) * 0.0026 * (save.sens || 1); INP.lookY += (e.movementY || 0) * 0.0026 * (save.sens || 1); }
   });
   cv.addEventListener('wheel', e => { if (inGame()) { e.preventDefault(); actionQ.push(e.deltaY > 0 ? 'next' : 'prev'); } }, { passive: false });
   document.addEventListener('pointerlockchange', () => { if (!locked() && G.state === 'play' && !touch.on && !G.noPauseOnUnlock) actionQ.push('pause'); G.noPauseOnUnlock = false; });
@@ -99,8 +101,8 @@ function onTouch(e) {
       else if (!touch.look) touch.look = { id, x: p.x, y: p.y };
     } else if (e.type === 'touchmove') {
       if (touch.stick && touch.stick.id === id) { touch.stick.x = p.x; touch.stick.y = p.y; }
-      if (touch.look && touch.look.id === id) { INP.look += (p.x - touch.look.x) * 0.0085 * (save.sens || 1); touch.look.x = p.x; touch.look.y = p.y; }
-      if (touch.fire && touch.fire.id === id) { INP.look += (p.x - touch.fire.x) * 0.0085 * (save.sens || 1); touch.fire.x = p.x; touch.fire.y = p.y; }
+      if (touch.look && touch.look.id === id) { INP.look += (p.x - touch.look.x) * 0.0085 * (save.sens || 1); INP.lookY += (p.y - touch.look.y) * 0.006 * (save.sens || 1); touch.look.x = p.x; touch.look.y = p.y; }
+      if (touch.fire && touch.fire.id === id) { INP.look += (p.x - touch.fire.x) * 0.0085 * (save.sens || 1); INP.lookY += (p.y - touch.fire.y) * 0.006 * (save.sens || 1); touch.fire.x = p.x; touch.fire.y = p.y; }
     } else {
       if (touch.stick && touch.stick.id === id) touch.stick = null;
       if (touch.look && touch.look.id === id) touch.look = null;
@@ -115,7 +117,7 @@ function pollPads(dt) {
   let list = [];
   try { list = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []; } catch (e) { list = []; }
   if (list.length !== PADS.count) { if (list.length > PADS.count && G.state === 'play') toast('CONTROLLER READY!', '#7CFC4A'); PADS.count = list.length; }
-  const out = { fwd: 0, side: 0, turn: 0, fire: false, run: false };
+  const out = { fwd: 0, side: 0, turn: 0, pitch: 0, fire: false, run: false };
   const now = {};
   for (const gp of list) {
     const b = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.4));
@@ -123,6 +125,7 @@ function pollPads(dt) {
     out.side += ax(0); out.fwd -= ax(1);
     if (b(12)) out.fwd += 1; if (b(13)) out.fwd -= 1; if (b(14)) out.side -= 1; if (b(15)) out.side += 1;
     const rx = ax(2); out.turn += Math.sign(rx) * rx * rx;
+    const ry = ax(3); out.pitch -= Math.sign(ry) * ry * ry;   // right stick up = look up
     if (b(7) || b(0)) out.fire = true;
     if (b(10)) out.run = true;
     const map = { nade: b(6) || b(1), prev: b(4), next: b(5), map: b(3), pause: b(9), use: b(2) };
@@ -151,6 +154,7 @@ function readInput(dt) {
     if (d > 6) { fwd = clamp(fwd - dy / d * m, -1, 1); side = clamp(side + dx / d * m, -1, 1); }
   }
   INP.fwd = fwd; INP.side = side; INP.turn = turn;
+  INP.pitch = clamp(pad.pitch + (k('PageUp') ? 1 : 0) - (k('PageDown') ? 1 : 0), -1, 1);
   INP.fire = mouseDown || k('Space') || k('ControlLeft') || k('ControlRight') || k('KeyJ') || pad.fire || !!touch.fire;
   INP.run = k('ShiftLeft') || k('ShiftRight') || pad.run;
   for (const b in touch.btns) touch.btns[b] = Math.max(0, touch.btns[b] - dt);

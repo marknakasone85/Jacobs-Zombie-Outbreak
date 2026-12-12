@@ -283,6 +283,7 @@ const Sound = (() => {
       for (let i = 0; i < 4; i++) click(b, 0.05 + Math.random() * 0.25, 900 + Math.random() * 1500, 0.5, 5);
     },
     windup(x) { const b = bus(x, 0.6, 0.2); osc(b, { type: 'sawtooth', dur: 0.6, f0: 220, f1: 660, vol: 0.18, atk: 0.3 }); nz(b, { dur: 0.6, type: 'bandpass', f0: 600, f1: 2200, q: 2, vol: 0.25, atk: 0.4 }); },   // a rising whine: something's coming
+    headshot(x) { const b = bus(x, 0.8, 0.15), p = shaper(b, punch); nz(p, { dur: 0.07, type: 'bandpass', f0: 1600, f1: 700, q: 1.4, vol: 0.9 }); osc(p, { dur: 0.08, f0: 260, f1: 120, vol: 0.5 }); osc(b, { type: 'triangle', at: 0.02, dur: 0.12, f0: 1400, f1: 1800, vol: 0.12 }); },   // a crunch and a little ding
     ping() { const b = bus(undefined, 0.35, 0.2); osc(b, { type: 'sine', dur: 0.12, f0: 880, vol: 0.3 }); osc(b, { type: 'sine', at: 0.09, dur: 0.2, f0: 1320, vol: 0.28 }); },   // a soft two-note chime: a tip or a new objective
     rummage(x) { const b = bus(x, 0.5, 0.1); for (let i = 0; i < 5; i++) nz(b, { at: i * 0.12 + Math.random() * 0.05, dur: 0.09, type: 'bandpass', f0: 1200 + Math.random() * 1600, q: 1.2, vol: 0.35 }); },   // digging through stuff
     ricochet(x) { const b = bus(x, 0.35, 0.15); const f = 2600 + Math.random() * 1800; osc(b, { type: 'triangle', dur: 0.16, f0: f, f1: f * 0.55, vol: 0.12 }); nz(b, { dur: 0.025, type: 'highpass', f0: 3000, vol: 0.4 }); },   // pyew
@@ -763,7 +764,7 @@ const Sound = (() => {
     step(x) { const b = bus(x, 0.18, 0.02, 0, 0.6); nz(b, { dur: 0.06, f0: 500, f1: 120, vol: 0.6 }); },
     pin() { const b = bus(undefined, 0.45, 0.3); [880, 1320].forEach((f, i) => osc(b, { type: 'triangle', at: i * 0.09, dur: 0.22, f0: f, vol: 0.3 })); },
   };
-  const LIMITS = { ricochet: 60, smash: 40, step: 120, door: 120, pickup: 60, coin: 45, hurt: 100, mini: PHONE ? 70 : 0, smg: PHONE ? 70 : 0, land: 80, clang: 50, zap: 40, thud: 60, splat: 60, clink: 60, crack: 50, beep: 80, drumhit: 60, slime: 70, splash: 80, fuse: 60, scream: 250, bigboom: PHONE ? 300 : 70 };   // phones: at most about 3 big booms a second (the bomb run)
+  const LIMITS = { headshot: 70, ricochet: 60, smash: 40, step: 120, door: 120, pickup: 60, coin: 45, hurt: 100, mini: PHONE ? 70 : 0, smg: PHONE ? 70 : 0, land: 80, clang: 50, zap: 40, thud: 60, splat: 60, clink: 60, crack: 50, beep: 80, drumhit: 60, slime: 70, splash: 80, fuse: 60, scream: 250, bigboom: PHONE ? 300 : 70 };   // phones: at most about 3 big booms a second (the bomb run)
   const EXTRAS = new Set(['coin', 'jump', 'land', 'clang', 'thud', 'zap', 'splat', 'clink', 'crack', 'drumhit']);   // can wait when it's busy
   function play(name, x, extra) {
     if (x === null) x = undefined;

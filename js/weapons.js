@@ -69,12 +69,15 @@ function updateWeapon(p, dt, firing) {
   if (wp.flame) return fireFlame(p, wp);
   if (wp.rocket) return fireRocket(p, wp);
   if (wp.beam) return fireBeam(p, wp);
-  const base = p.a + aimAssist(p, wp);
-  for (let k = 0; k < (wp.pellets || 1); k++) hitscan(p, base + rand(-1, 1) * wp.spread * (k ? 1 : 0.4), wp);
+  const base = p.a + aimAssist(p, wp), sl = aimUpDown(p, base);
+  for (let k = 0; k < (wp.pellets || 1); k++) { const f = k ? 1 : 0.4; hitscan(p, base + rand(-1, 1) * wp.spread * f, wp, sl + rand(-1, 1) * wp.spread * f * 0.7); }
   if (wp.pellets) shake(0.12);
 }
-// A little X on the crosshair when a shot lands (red when it was the last hit).
-function hitMark(p, z) { if (p !== G.me) return; G.hitMark = z.state === 'dead' ? 0.3 : Math.max(G.hitMark || 0, 0.12); G.hitKill = z.state === 'dead'; }
+// A little X on the crosshair when a shot lands (red when it was the last hit, gold on the head).
+function hitMark(p, z, head) {
+  if (p !== G.me) return;
+  G.hitMark = z.state === 'dead' ? 0.3 : Math.max(G.hitMark || 0, 0.12); G.hitKill = z.state === 'dead'; G.hitHead = !!head;
+}
 const hasAmmo = (p, wp) => !wp.ammo || p.ammo[wp.ammo] > 0;
 // Out of ammo: change to the best gun that still has some, or else the best melee weapon.
 function bestWeapon(p) {
@@ -125,60 +128,119 @@ function aimAssist(p, wp) {
   return best;
 }
 
-// A bullet: straight line, hits the nearest zombies (and barrels and crates) before the wall. Leaves a tracer.
-function hitscan(p, a, wp) {
+// Up/down: where you look (p.pitch), helped onto the zombie the shot is lined up with: a lot on touch screens and
+// controllers, a little with a mouse, all the way with AIM UP/DOWN: AUTO. The help aims at the chest (or the edge of
+// the body you nearly hit), so headshots are yours. Returns the slope (height gained per cell).
+function aimUpDown(p, a) {
+  const s0 = Math.tan(p.pitch || 0), dx = Math.cos(a), dy = Math.sin(a), end = shotEnd(p.x, p.y, dx, dy, s0).t;
+  const col = [];
+  for (const z of G.zombies) {
+    if (z.state === 'dead') continue;
+    const rx = z.x - p.x, ry = z.y - p.y, t = rx * dx + ry * dy;
+    if (t <= 0.15 || t > 40 || Math.abs(rx * dy - ry * dx) > z.T.r * (z.T.small ? 1.35 : 1.1)) continue;
+    if (!canSee(p.x, p.y, z.x, z.y)) continue;
+    const b = zBody(z);
+    col.push({ z, t, b, lo: (b.lo - EYE) / t, hi: (b.hi - EYE) / t });
+  }
+  col.sort((u, v) => u.t - v.t);
+  for (const c of col) if (c.t < end && s0 >= c.lo && s0 <= c.hi) return s0;   // you're on one already
+  // Something right at your feet (or overhead) is lower (higher) than you can look: looking down (up) as far as you
+  // can is enough (on touch screens and controllers, halfway).
+  const lim = Math.tan(PITCH_MAX), reach = p.coarseAim ? lim * 0.5 : lim - 0.03;
+  for (const c of col) {
+    if ((s0 <= -reach && c.hi < -lim) || (s0 >= reach && c.lo > lim)) { const b = c.b, zc = b.head !== null ? b.lo + (b.head - b.lo) * 0.7 : (b.lo + b.hi) / 2; return (zc - EYE) / c.t; }
+  }
+  for (const c of col) {
+    const tol = save.aimAuto ? 9 : p.coarseAim ? 0.2 : 0.018, err = s0 < c.lo ? c.lo - s0 : s0 - c.hi;
+    if (err > tol) continue;
+    const b = c.b;
+    if (save.aimAuto || p.coarseAim) { const zc = b.head !== null ? b.lo + (b.head - b.lo) * 0.7 : (b.lo + b.hi) / 2; return (zc - EYE) / c.t; }
+    if (s0 < c.lo) return c.lo + (c.hi - c.lo) * 0.12;                                   // just under it
+    return b.head !== null ? (b.head - 0.03 - EYE) / c.t : c.hi - (c.hi - c.lo) * 0.12;    // just over it: the shoulders, not the head
+  }
+  return s0;
+}
+// Where a shot along (dx, dy), climbing s per cell, stops in the level: { t, kind: 'wall' | 'floor' | 'ceil' | 'sky', z }.
+function shotEnd(x, y, dx, dy, s) {
+  const M = G.map, wall = rayDist(x, y, dx, dy, 40);
+  if (s < -1e-4) { const t = (EYE - 0.01) / -s; if (t < wall) return { t, kind: 'floor', z: 0.01 }; }
+  if (s > 1e-4) {
+    for (let t = (0.99 - EYE) / s; t < wall; t += 0.2) { const c = cellAt(x + dx * t, y + dy * t); if (c >= 0 && !M.out[c]) return { t, kind: 'ceil', z: 0.99 }; }
+  }
+  const z = EYE + s * wall;
+  if (z > 1) {   // over the top of the wall? (buildings outdoors are taller)
+    const c = cellAt(x + dx * (wall + 0.03), y + dy * (wall + 0.03)), before = cellAt(x + dx * (wall - 0.03), y + dy * (wall - 0.03));
+    const top = c >= 0 && before >= 0 && M.out[before] && M.kind[c] === K_WALL ? G.tallH[M.tex[c]] : 1;
+    if (z > top) return { t: wall, kind: 'sky', z };
+  }
+  return { t: wall, kind: 'wall', z };
+}
+// A bullet: a straight line (up/down slope s), hits the nearest zombies (and barrels and crates) before the wall,
+// the floor or the ceiling. On the head it does HEADSHOT times the damage. Leaves a tracer.
+function hitscan(p, a, wp, s = 0) {
   const dx = Math.cos(a), dy = Math.sin(a);
-  const wall = rayDist(p.x, p.y, dx, dy, 40);
+  const E = shotEnd(p.x, p.y, dx, dy, s);
   const hits = [];
   for (const z of G.zombies) {
-    if (z.state === 'dead' || z.state === 'hang') continue;
+    if (z.state === 'dead') continue;
     const rx = z.x - p.x, ry = z.y - p.y, t = rx * dx + ry * dy;
-    if (t <= 0 || t > wall) continue;
+    if (t <= 0 || t > E.t) continue;
     const e = Math.abs(rx * dy - ry * dx), rr = z.T.r * (z.T.small ? 1.35 : 1.1);
-    if (e < rr) hits.push({ t, z });
+    if (e >= rr) continue;
+    const h = EYE + s * t, b = zBody(z);
+    if (h < b.lo - 0.02 || h > b.hi + 0.02) continue;   // over its head or under it
+    hits.push({ t, z, h, head: b.head !== null && h >= b.head });
   }
   for (const b of G.barrels) {
     if (b.gone) continue;
     const rx = b.x - p.x, ry = b.y - p.y, t = rx * dx + ry * dy;
-    if (t <= 0 || t > wall) continue;
+    if (t <= 0 || t > E.t || EYE + s * t > b.pic.h * b.scale + 0.02) continue;
     if (Math.abs(rx * dy - ry * dx) < b.r) hits.push({ t, b });
   }
-  const pr = propsOnRay(p.x, p.y, dx, dy, wall);
+  const pr = propsOnRay(p.x, p.y, dx, dy, E.t, s);
   if (pr) hits.push({ t: pr.t, d: pr.d });
   hits.sort((u, v) => u.t - v.t);
-  let left = 1 + (wp.pierce || 0), endT = wall, endZ = EYE + rand(-1, 1) * (wp.spread || 0.01) * Math.min(wall, 10) * 0.6, impact = null;
+  let left = 1 + (wp.pierce || 0), endT = E.t, endZ = E.z, impact = null;
   for (const h of hits) {
-    if (h.b) { hitBarrel(h.b, wp.dmg, p); left = 0; endT = h.t - h.b.r * 0.8; addPart(h.b.x - dx * 0.3, h.b.y - dy * 0.3, 0.3, 0, 0, 0.2, 0.15, 0xff30d0ff, 0.04, true); break; }
-    if (h.d) { hitProp(h.d, wp.dmg, p); left = 0; endT = h.t - h.d.hitR * 0.7; endZ = Math.min(endZ, 0.35); impact = { x: p.x + dx * endT, y: p.y + dy * endT, z: endZ, nx: -dx, ny: -dy, hole: false }; break; }
-    const res = hurtZombie(h.z, wp.dmg * (p.dmgMul || 1), p, { knock: wp.knock || 1 });
-    const hx = p.x + dx * (h.t - h.z.T.r * 0.6), hy = p.y + dy * (h.t - h.z.T.r * 0.6);
-    endT = h.t - h.z.T.r * 0.6; endZ = 0.3 + h.z.z + rand(0.25);
-    if (res === 'shield') { sparks(hx, hy, 0.45, 4); left = 0; break; }
-    goo(hx, hy, endZ, 3);
-    hitMark(p, h.z);
+    if (h.b) { hitBarrel(h.b, wp.dmg, p); left = 0; endT = h.t - h.b.r * 0.8; endZ = EYE + s * endT; addPart(h.b.x - dx * 0.3, h.b.y - dy * 0.3, endZ, 0, 0, 0.2, 0.15, 0xff30d0ff, 0.04, true); break; }
+    if (h.d) { hitProp(h.d, wp.dmg, p); left = 0; endT = h.t - h.d.hitR * 0.7; endZ = EYE + s * endT; impact = { x: p.x + dx * endT, y: p.y + dy * endT, z: endZ, nx: -dx, ny: -dy, kind: 'prop' }; break; }
+    const mul = h.head ? (h.z.T.boss ? BOSS_HEADSHOT : HEADSHOT) : 1;
+    const res = hurtZombie(h.z, wp.dmg * mul * (p.dmgMul || 1), p, { knock: wp.knock || 1, head: h.head });
+    endT = h.t - h.z.T.r * 0.6; endZ = h.h;
+    const hx = p.x + dx * endT, hy = p.y + dy * endT;
+    if (res === 'shield') { sparks(hx, hy, h.h, 4); left = 0; break; }
+    goo(hx, hy, h.h, 3);
+    if (h.head) headHit(p, h.z, hx, hy, h.h);
+    hitMark(p, h.z, h.head);
     if (--left <= 0) break;
   }
   if (left > 0) {
-    endT = wall;
-    if (wall < 40) {   // hit the wall: sparks, dust and a bullet hole (when the tracer gets there)
-      const hx = p.x + dx * wall, hy = p.y + dy * wall;
+    endT = E.t; endZ = E.z;
+    const hx = p.x + dx * E.t, hy = p.y + dy * E.t;
+    if (E.kind === 'wall') {   // sparks, dust and a bullet hole (when the tracer gets there)
       const ci = cellAt(hx + dx * 0.03, hy + dy * 0.03);
       const across = Math.floor(hx + dx * 0.03) !== Math.floor(hx - dx * 0.03);
-      impact = { x: hx, y: hy, z: clamp(endZ, 0.04, 0.96), nx: across ? -Math.sign(dx) : 0, ny: across ? 0 : -Math.sign(dy), hole: !(ci >= 0 && G.map.kind[ci] === K_DOOR) };
-      endZ = impact.z;
-    }
+      impact = { x: hx, y: hy, z: E.z, nx: across ? -Math.sign(dx) : 0, ny: across ? 0 : -Math.sign(dy), kind: 'wall', hole: !(ci >= 0 && G.map.kind[ci] === K_DOOR) };
+    } else if (E.kind !== 'sky') impact = { x: hx, y: hy, z: E.z, nx: -dx * 0.3, ny: -dy * 0.3, kind: E.kind };
   }
-  addTracer(p, a, endT, endZ, wp, impact);
+  addTracer(p, a, endT, endZ, wp, impact, s);
+}
+// A hit on the head: more goo, a crunch, and HEADSHOT! when it was the last hit.
+function headHit(p, z, x, y, h) {
+  goo(x, y, h, 6);
+  if (p !== G.me) return;
+  Sound.play('headshot', z);
+  if (z.state === 'dead') { G.headshots = (G.headshots || 0) + 1; G.headPop = 1; }
 }
 // ---- Tracers ----
 // A bright streak flies from the gun to where the bullet stopped (the shot itself already hit: this is just to see
 // it). When it gets to a wall: sparks, a puff of dust and a bullet hole that stays (the last 90).
 const TRACER = { speed: 80, len: 3.2 };
-function addTracer(p, a, endT, endZ, wp, impact) {
+function addTracer(p, a, endT, endZ, wp, impact, s = 0) {
   const ca = Math.cos(p.a), sa = Math.sin(p.a);
   const sx = p.x + ca * 0.32 - sa * 0.075, sy = p.y + sa * 0.32 + ca * 0.075;   // the muzzle: ahead, right of and below your eyes
   const ex = p.x + Math.cos(a) * endT, ey = p.y + Math.sin(a) * endT;
-  G.tracers.push({ sx, sy, sz: 0.5, ex, ey, ez: endZ, L: Math.max(0.01, Math.hypot(ex - sx, ey - sy)), t: 0, pellet: !!wp.pellets, impact });
+  G.tracers.push({ sx, sy, sz: EYE - 0.1 + s * 0.32, ex, ey, ez: endZ, L: Math.max(0.01, Math.hypot(ex - sx, ey - sy)), t: 0, pellet: !!wp.pellets, impact });
 }
 function updateTracers(dt) {
   for (const r of G.tracers) {
@@ -200,10 +262,10 @@ function tracerLines(list) {
   }
 }
 function bulletImpact(h) {
-  const x = h.x + h.nx * 0.04, y = h.y + h.ny * 0.04;
-  for (let k = 0; k < 4; k++) addPart(x, y, h.z, h.nx * rand(0.8, 2.6) + rand(-1, 1), h.ny * rand(0.8, 2.6) + rand(-1, 1), rand(0.2, 1.6), 0.022, pick([0xff40e0ff, 0xffa0f8ff, 0xffffffff, 0xff30a0ff]), 0.7, true);
+  const x = h.x + h.nx * 0.04, y = h.y + h.ny * 0.04, up = h.kind === 'floor' ? 1 : h.kind === 'ceil' ? -1 : 0;
+  for (let k = 0; k < 4; k++) addPart(x, y, h.z, h.nx * rand(0.8, 2.6) + rand(-1, 1), h.ny * rand(0.8, 2.6) + rand(-1, 1), up ? up * rand(0.8, 2) : rand(0.2, 1.6), 0.022, pick([0xff40e0ff, 0xffa0f8ff, 0xffffffff, 0xff30a0ff]), 0.7, true);
   for (let k = 0; k < 3; k++) addPart(x, y, h.z, h.nx * rand(0.3, 0.9) + rand(-0.3, 0.3), h.ny * rand(0.3, 0.9) + rand(-0.3, 0.3), rand(0.05, 0.4), rand(0.018, 0.03), pick([0xff8a949a, 0xff6a7278, 0xffa8b0b4]), 0.15);
-  G.fx.push({ x, y, z: h.z - 0.06, pic: 'spark', life: 0.07, t: 0, size: 0.12, bright: true });
+  G.fx.push({ x, y, z: clamp(h.z - 0.06, 0, 0.9), pic: 'spark', life: 0.07, t: 0, size: 0.12, bright: true });
   if (h.hole) {
     if (G.holes.length > 90) G.holes.shift();
     const pic = holePic();
@@ -238,28 +300,37 @@ function meleeHit(p, wp) {
 function fireFlame(p, wp) {
   for (let k = 0; k < 2; k++) {
     const a = p.a + rand(-0.12, 0.12), sp = rand(6, 7.5);
-    G.shots.push({ kind: 'flame', x: p.x + Math.cos(p.a) * 0.45, y: p.y + Math.sin(p.a) * 0.45, z: 0.4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: rand(-0.1, 0.25), dmg: wp.dmg, life: 0.6, t: 0, r: 0.2, owner: p, hit: new Set() });
+    const sl = Math.tan(p.pitch || 0);
+    G.shots.push({ kind: 'flame', x: p.x + Math.cos(p.a) * 0.45, y: p.y + Math.sin(p.a) * 0.45, z: EYE - 0.15 + sl * 0.45, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: rand(-0.1, 0.25) + sl * sp * 0.9, dmg: wp.dmg, life: 0.6, t: 0, r: 0.2, owner: p, hit: new Set() });
   }
 }
 function fireRocket(p, wp) {
-  const a = p.a + aimAssist(p, wp) * 0.7, sp = 13;
-  G.shots.push({ kind: 'rocket', x: p.x + Math.cos(a) * 0.3, y: p.y + Math.sin(a) * 0.3, z: 0.42, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 0, dmg: wp.dmg, blast: wp.blast, life: 5, r: 0.12, owner: p });
+  const a = p.a + aimAssist(p, wp) * 0.7, sp = 13, sl = aimUpDown(p, a);
+  G.shots.push({ kind: 'rocket', x: p.x + Math.cos(a) * 0.3, y: p.y + Math.sin(a) * 0.3, z: EYE - 0.08 + sl * 0.3, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: sl * sp, dmg: wp.dmg, blast: wp.blast, life: 5, r: 0.12, owner: p });
   shake(0.2);
 }
 // The laser: straight through up to 12 zombies, all the way to the wall. Leaves a glowing beam for a moment.
 function fireBeam(p, wp) {
-  const a = p.a + aimAssist(p, wp), dx = Math.cos(a), dy = Math.sin(a);
-  const wall = rayDist(p.x, p.y, dx, dy, 40);
+  const a = p.a + aimAssist(p, wp), dx = Math.cos(a), dy = Math.sin(a), sl = aimUpDown(p, a);
+  const E = shotEnd(p.x, p.y, dx, dy, sl), wall = E.t;
   const hits = [];
   for (const z of G.zombies) {
-    if (z.state === 'dead' || z.state === 'hang') continue;
+    if (z.state === 'dead') continue;
     const rx = z.x - p.x, ry = z.y - p.y, t = rx * dx + ry * dy;
-    if (t > 0 && t < wall && Math.abs(rx * dy - ry * dx) < z.T.r * 1.2) hits.push({ t, z });
+    if (t <= 0 || t >= wall || Math.abs(rx * dy - ry * dx) >= z.T.r * 1.2) continue;
+    const h = EYE + sl * t, b = zBody(z);
+    if (h < b.lo - 0.04 || h > b.hi + 0.04) continue;
+    hits.push({ t, z, h, head: b.head !== null && h >= b.head });
   }
   hits.sort((u, v) => u.t - v.t);
-  hits.slice(0, 1 + wp.pierce).forEach(h => { hurtZombie(h.z, wp.dmg * (p.dmgMul || 1), p, { blast: true, knock: 0.5 }); goo(h.z.x, h.z.y, 0.5, 4); hitMark(p, h.z); });
-  for (const b of G.barrels) { if (b.gone) continue; const rx = b.x - p.x, ry = b.y - p.y, t = rx * dx + ry * dy; if (t > 0 && t < wall && Math.abs(rx * dy - ry * dx) < b.r) hitBarrel(b, wp.dmg, p); }
-  for (let t = 0.6; t < wall; t += 0.35) G.fx.push({ x: p.x + dx * t, y: p.y + dy * t, z: 0.37 - 0.12 * Math.max(0, 1 - t / 3), pic: 'beam', life: 0.18, t: 0, size: 0.1, bright: true });
+  hits.slice(0, 1 + wp.pierce).forEach(h => {
+    const mul = h.head ? (h.z.T.boss ? BOSS_HEADSHOT : HEADSHOT) : 1;
+    hurtZombie(h.z, wp.dmg * mul * (p.dmgMul || 1), p, { blast: true, knock: 0.5, head: h.head });
+    goo(h.z.x, h.z.y, h.h, 4); if (h.head) headHit(p, h.z, h.z.x, h.z.y, h.h); hitMark(p, h.z, h.head);
+  });
+  for (const b of G.barrels) { if (b.gone) continue; const rx = b.x - p.x, ry = b.y - p.y, t = rx * dx + ry * dy; if (t > 0 && t < wall && Math.abs(rx * dy - ry * dx) < b.r && EYE + sl * t < b.pic.h * b.scale + 0.03) hitBarrel(b, wp.dmg, p); }
+  const pr = propsOnRay(p.x, p.y, dx, dy, wall, sl); if (pr) hitProp(pr.d, wp.dmg, p);
+  for (let t = 0.6; t < wall; t += 0.35) G.fx.push({ x: p.x + dx * t, y: p.y + dy * t, z: EYE - 0.18 + sl * t - 0.1 * Math.max(0, 1 - t / 3), pic: 'beam', life: 0.18, t: 0, size: 0.1, bright: true });
   shake(0.15);
 }
 
@@ -271,8 +342,8 @@ function startThrow(p) {
   Sound.play('toss', p);
 }
 function throwGrenade(p) {
-  const a = p.a, sp = 7.5;
-  G.shots.push({ kind: 'grenade', x: p.x + Math.cos(a) * 0.3, y: p.y + Math.sin(a) * 0.3, z: 0.55, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 2.2, life: GRENADE.fuse, r: 0.1, owner: p, dmg: GRENADE.dmg, blast: GRENADE.blast });
+  const a = p.a, sl = Math.tan(p.pitch || 0), sp = 7.5 * (1 - Math.max(0, sl) * 0.5);   // look up to throw it higher and further
+  G.shots.push({ kind: 'grenade', x: p.x + Math.cos(a) * 0.3, y: p.y + Math.sin(a) * 0.3, z: EYE, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 2.2 + sl * 7, life: GRENADE.fuse, r: 0.1, owner: p, dmg: GRENADE.dmg, blast: GRENADE.blast });
 }
 
 // ---- Things in the air ----
@@ -293,7 +364,8 @@ function updateShots(dt) {
     const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
     s.z += (s.vz || 0) * dt;
     if (s.kind === 'flame') { s.vx *= Math.pow(0.15, dt); s.vy *= Math.pow(0.15, dt); s.r = 0.2 + s.t * 0.8; }
-    if (!cellFree(cellAt(nx, ny)) || s.z < 0 || s.z > 1) {
+    const top = G.map.out[cellAt(nx, ny)] ? G.maxTall + 1 : 1;   // indoors the ceiling, outdoors the sky
+    if (!cellFree(cellAt(nx, ny)) || s.z < 0 || s.z > top) {
       s.dead = true;
       if (s.kind === 'rocket') explode(s.x, s.y, s.dmg, s.blast, { by: s.owner });
       else if (s.kind === 'acid') { goo(s.x, s.y, s.z, 4); Sound.play('splat', s); }

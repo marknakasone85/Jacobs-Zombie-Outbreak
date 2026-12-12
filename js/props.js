@@ -73,12 +73,12 @@ function propLoot(x, y) {
   else addItem('n', x, y);
 }
 // Bullets, melee and blasts: the nearest breakable thing along a shot (for hitscan), or everything in reach.
-function propsOnRay(px, py, dx, dy, maxT) {
+function propsOnRay(px, py, dx, dy, maxT, s = 0) {
   let best = null, bt = maxT;
   for (const d of G.decor) {
     if (!d.hp || d.broken) continue;
     const rx = d.x - px, ry = d.y - py, t = rx * dx + ry * dy;
-    if (t <= 0 || t >= bt) continue;
+    if (t <= 0 || t >= bt || EYE + s * t > d.pic.h * d.scale + 0.03) continue;   // over the top of it
     if (Math.abs(rx * dy - ry * dx) < d.hitR) { best = d; bt = t; }
   }
   return best ? { d: best, t: bt } : null;

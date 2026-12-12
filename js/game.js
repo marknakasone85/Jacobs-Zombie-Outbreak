@@ -15,13 +15,13 @@ const G = {
 const newPlayerSave = () => ({ owned: STARTER.slice(), had: STARTER.slice(), ammo: { bullets: PISTOL_MIN, shells: 0, rockets: 0, fuel: 0, cells: 0 }, grenades: 3, coins: 0, armor: 0, maxHp: 100, weapon: 'pistol' });
 const int = (v, d) => (Number.isFinite(+v) ? Math.floor(+v) : d);
 function cleanSave(s) {
-  const o = { v: 1, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, tips: {}, player: newPlayerSave(), best: {} };
+  const o = { v: 1, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, aimAuto: false, tips: {}, player: newPlayerSave(), best: {} };
   if (!s || typeof s !== 'object') return o;
   o.unlocked = clamp(int(s.unlocked, 1), 1, LEVELS.length);
   o.beaten = Array.isArray(s.beaten) ? [...new Set(s.beaten.filter(i => Number.isInteger(i) && i >= 0 && i < LEVELS.length))] : [];
   o.diff = typeof s.diff === 'string' && own(DIFFS, s.diff) ? s.diff : 'normal';
   o.muted = !!s.muted; o.sens = clamp(+s.sens || 1, 0.3, 3); o.showMap = s.showMap === 0 ? 0 : 1;
-  o.guide = s.guide !== false; o.tipsOff = s.tipsOff === true;
+  o.guide = s.guide !== false; o.tipsOff = s.tipsOff === true; o.aimAuto = s.aimAuto === true;
   if (s.tips && typeof s.tips === 'object') for (const id in TIPS) if (own(s.tips, id) && s.tips[id]) o.tips[id] = 1;
   const P = s.player && typeof s.player === 'object' ? s.player : {};
   if (Array.isArray(P.owned)) o.player.owned = [...new Set([...STARTER, ...P.owned.filter(id => typeof id === 'string' && own(WEAPONS, id))])];
@@ -95,6 +95,7 @@ function updatePlay(dt) {
     else if (a === 'next') cycleWeapon(p, 1);
     else if (a === 'prev') cycleWeapon(p, -1);
     else if (a === 'map') { G.showMap = (G.showMap + 1) % 3; if (G.showMap < 2) { save.showMap = G.showMap; writeSave(); } }
+    else if (a === 'center') p.pitch = 0;
     else if (a === 'use') { if (!useThing(p)) p.wantUse = true; }
     else if (a.startsWith('slot')) slotWeapon(p, +a.slice(4));
   }
@@ -117,21 +118,25 @@ function updatePlay(dt) {
   G.light = Math.max(0, G.light - dt * 7);
   G.flashA = Math.max(0, G.flashA - dt * 1.5);
   G.hitMark = Math.max(0, (G.hitMark || 0) - dt);
+  G.headPop = Math.max(0, (G.headPop || 0) - dt * 1.4);
   G.playT += dt;
   G.aimT = (G.aimT || 0) - dt;
   if (G.aimT <= 0) { G.aimT = 0.08; G.aimOn = onTarget(p); G.look = p.dead ? null : lookAt(p); }
 }
-// Is a zombie right under the crosshair?
+// Is a zombie right under the crosshair? 'head', 'body' or false.
 function onTarget(p) {
-  const dx = Math.cos(p.a), dy = Math.sin(p.a), wall = rayDist(p.x, p.y, dx, dy, 30);
+  const dx = Math.cos(p.a), dy = Math.sin(p.a), sl = Math.tan(p.pitch || 0), end = shotEnd(p.x, p.y, dx, dy, sl).t;
+  let best = null, bt = end;
   for (const z of G.zombies) {
-    if (z.state === 'dead' || z.state === 'hang') continue;
+    if (z.state === 'dead') continue;
     const rx = z.x - p.x, ry = z.y - p.y, t = rx * dx + ry * dy;
-    if (t > 0 && t < wall && Math.abs(rx * dy - ry * dx) < z.T.r) return true;
+    if (t <= 0 || t >= bt || Math.abs(rx * dy - ry * dx) >= z.T.r) continue;
+    const h = EYE + sl * t, b = zBody(z);
+    if (h < b.lo || h > b.hi) continue;
+    bt = t; best = b.head !== null && h >= b.head ? 'head' : 'body';
   }
-  return false;
+  return best || false;
 }
-
 // ---- Drawing ----
 function render() {
   const c = G.ctx;
@@ -145,7 +150,7 @@ function render() {
   const sh = G.shake;
   const cam = title
     ? { x: G.attract.x, y: G.attract.y, a: G.attract.a, hz: RH / 2, flash: 0 }
-    : { x: p.x, y: p.y, a: p.a + (sh ? rand(-1, 1) * sh * 0.015 : 0), hz: RH / 2 + Math.sin(p.bob * 2) * 1.6 * p.bobAmt + (sh ? rand(-1, 1) * sh * 5 : 0) - (p.dead ? Math.min(1, p.deadT * 1.5) * 50 : 0), flash: G.light };
+    : { x: p.x, y: p.y, a: p.a + (sh ? rand(-1, 1) * sh * 0.015 : 0), hz: RH / 2 + Math.tan(p.pitch || 0) * FOCAL + Math.sin(p.bob * 2) * 1.6 * p.bobAmt + (sh ? rand(-1, 1) * sh * 5 : 0) - (p.dead ? Math.min(1, p.deadT * 1.5) * 50 : 0), flash: G.light };
   buildDrawList();
   const vc = View.draw(cam);
   if (!title) drawHands(vc, p);
@@ -158,7 +163,7 @@ function render() {
 function resetWorld() {
   Object.assign(G, {
     zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [], fx: [], coins: [], clouds: [], decals: [], toasts: [], tracers: [], holes: [], look: null, broke: 0,
-    banner: null, goal: null, tip: null, tipQ: [], guideT: 0, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
+    banner: null, goal: null, headshots: 0, headPop: 0, tip: null, tipQ: [], guideT: 0, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
     shake: 0, light: 0, flashA: 0, zid: 0, allDead: false, drawList: [], zgrid: null, playT: 0, runCoins: 0,
   });
 }
@@ -294,6 +299,7 @@ function setupMenus() {
   $('quitBtn').onclick = () => { keepCoins(); showTitle(); };
   $('sens').oninput = e => { save.sens = clamp(+e.target.value, 0.3, 3); writeSave(); };
   $('pauseSound').onclick = () => { Sound.init(); Sound.setMuted(!save.muted); renderPause(); };
+  $('aimBtn').onclick = () => { save.aimAuto = !save.aimAuto; writeSave(); renderPause(); Sound.play('click'); };   // AUTO: like the old games, it aims up and down for you (no headshots)
   $('guideBtn').onclick = () => { save.guide = !save.guide; writeSave(); renderPause(); Sound.play('click'); };
   $('tipsBtn').onclick = () => { save.tipsOff = !save.tipsOff; if (!save.tipsOff) save.tips = {}; writeSave(); renderPause(); Sound.play('click'); };   // back on = every tip shows again
   $('tryBtn').onclick = () => startLevel(G.lv);
@@ -340,6 +346,7 @@ function renderPause() {
   $('pauseMission').innerHTML = missionHTML();
   $('guideBtn').textContent = save.guide ? 'HELP ARROW: ON' : 'HELP ARROW: OFF';
   $('tipsBtn').textContent = save.tipsOff ? 'TIPS: OFF' : 'TIPS: ON';
+  $('aimBtn').textContent = save.aimAuto ? 'AIM UP/DOWN: AUTO' : 'AIM UP/DOWN: YOU';
 }
 function showWin(final) {
   G.winFinal = final;
@@ -348,7 +355,7 @@ function showWin(final) {
   $('winSub').textContent = final ? 'You found the cure and saved everyone. Thanks for playing!' : `You escaped ${L.name}!`;
   const mins = Math.floor(G.playT / 60), secs = Math.floor(G.playT % 60);
   $('winStats').innerHTML = final ? '<div class="credits">Game by <b>Jacob</b> (age 9), with his Dad<br>Made with Claude Code<br>Part 3 of Jacob\'s Zombie Survival<br><br>THE END... FOR NOW</div>' :
-    `<div class="stat"><b>${G.kills} / ${G.killGoal}</b><span>zombies</span></div><div class="stat"><b>${G.secretsFound} / ${G.secretsTotal}</b><span>secrets</span></div><div class="stat"><b>${G.runCoins}</b><span>coins found</span></div><div class="stat"><b>${mins}:${String(secs).padStart(2, '0')}</b><span>time</span></div>`;
+    `<div class="stat"><b>${G.kills} / ${G.killGoal}</b><span>zombies</span></div><div class="stat"><b>${G.secretsFound} / ${G.secretsTotal}</b><span>secrets</span></div><div class="stat"><b>${G.headshots}</b><span>headshots</span></div><div class="stat"><b>${G.runCoins}</b><span>coins found</span></div><div class="stat"><b>${mins}:${String(secs).padStart(2, '0')}</b><span>time</span></div>`;
   $('winGo').textContent = final ? 'BACK TO THE TITLE' : i >= LEVELS.length - 1 ? 'GET TO THE HELICOPTER!' : 'ON TO THE NEXT PLACE ▶';
   $('winTitle').style.display = final ? 'none' : '';
   show('win');

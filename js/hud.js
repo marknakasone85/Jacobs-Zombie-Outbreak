@@ -72,13 +72,21 @@ function drawHUD(c, p) {
   c.moveTo(cx, cy - gap - 7); c.lineTo(cx, cy - gap); c.moveTo(cx, cy + gap); c.lineTo(cx, cy + gap + 7);
   c.stroke();
   circle(c, cx, cy, 1.5, on ? '#ff4040' : '#fff');
-  if (G.hitMark > 0) {   // a shot landed
-    c.strokeStyle = G.hitKill ? '#ff3030' : '#ffffff'; c.lineWidth = G.hitKill ? 3 : 2;
+  if (on === 'head') { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, gap + 11, 0, Math.PI * 2); c.stroke(); }   // on a head
+  if (G.hitMark > 0) {   // a shot landed (gold on the head)
+    c.strokeStyle = G.hitHead ? '#ffd23f' : G.hitKill ? '#ff3030' : '#ffffff'; c.lineWidth = G.hitKill || G.hitHead ? 3 : 2;
     c.beginPath();
     for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { c.moveTo(cx + sx * 8, cy + sy * 8); c.lineTo(cx + sx * 15, cy + sy * 15); }
     c.stroke();
   }
 
+  if (G.headPop > 0) {   // HEADSHOT! (a kill with a hit on the head)
+    const k = G.headPop, s = 1 + Math.max(0, k - 0.75) * 2;
+    c.globalAlpha = Math.min(1, k * 2.5);
+    c.save(); c.translate(cx, cy - 46); c.scale(s, s);
+    text(c, 'HEADSHOT!', 0, 0, { size: 20, font: FONT, color: '#ffd23f', stroke: '#000', lw: 5 });
+    c.restore(); c.globalAlpha = 1;
+  }
   drawLookLabel(c, p);
 
   // health and armor (bottom left)

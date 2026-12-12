@@ -25,7 +25,7 @@ Double-click `index.html`. No installing, no internet needed: every picture and 
 | | Computer | Phone or tablet | Controller |
 |---|---|---|---|
 | Move | W A S D or the arrow keys | left thumb (a stick appears) | left stick |
-| Look | the mouse (click the game first) | drag with the right thumb | right stick |
+| Look (also up and down) | the mouse (click the game first); Page Up / Page Down, End = straight ahead | drag with the right thumb | right stick |
 | Shoot | click, Space or Ctrl | hold FIRE (drag it to aim too) | RT |
 | Grenade | G or right-click | NADE | LT or B |
 | Change weapon | Q, mouse wheel, 1-7 (1 = machete, knuckles) | GUN | LB / RB |
@@ -33,6 +33,10 @@ Double-click `index.html`. No installing, no internet needed: every picture and 
 | Map | M (twice for the big map) | MAP | Y |
 | Pause | Esc or P | II | Start |
 
+- **Aim up and down.** Bullets go exactly where the crosshair is: aim low for crawlers, rats and dogs, up for bats and
+  the spiders hanging from the ceiling. A hit on the **head** does double damage (HEADSHOT!) and goes over a riot
+  zombie's shield. Your eyes are a little lower than a zombie's head, so raise your aim a bit for headshots. On
+  phones and controllers the game helps your aim onto the body; AIM UP/DOWN: AUTO in the pause menu aims for you.
 - **The arrow at the top shows what to do next and which way to go**: find the keycards, beat the boss, get to the
   exit. The dots on the minimap and the big map show the way too. (HELP ARROW in the pause menu turns it off.)
 - **Tips** pop up the first time something new happens. The pause menu has the mission list, and TIPS: ON shows
