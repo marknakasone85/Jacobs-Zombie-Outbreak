@@ -2,10 +2,14 @@
 // Jacob's Zombie Outbreak (Part 3 of Jacob's Zombie Survival): shared constants and helpers.
 // Every picture and sound is made in code; there are no image or sound files.
 
-const VERSION = '0.3';
+const VERSION = '0.4';
 const W = 960, H = 540;            // the HUD and menus are drawn at 960x540 (16:9), then scaled to fit
 const RES = 2;                     // canvas pixels per HUD pixel (keeps text sharp)
-const RW = 480, RH = 270;          // the 3D view is drawn at this size, then scaled up: chunky retro pixels
+// The 3D view is drawn at this size, then scaled up: chunky retro pixels. Computers get a sharper 640x360 (v0.4);
+// phones and tablets keep 480x270, which is lighter work. Both scale up by whole pixels on the 1920x1080 canvas.
+const HI_RES = !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+const RW = HI_RES ? 640 : 480, RH = HI_RES ? 360 : 270;
+const VS = RH / 270;               // view pixels per pixel of the old 480x270 view (for sizes in pixels)
 const FONT = "'Bungee', 'Arial Black', Impact, sans-serif";
 const SPOOKY = "'Creepster', 'Bungee', Impact, sans-serif";
 const BODY = "'Rubik', 'Trebuchet MS', Arial, sans-serif";

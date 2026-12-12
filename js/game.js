@@ -14,8 +14,22 @@ const G = {
 // ---- Saving ----
 const newPlayerSave = () => ({ owned: STARTER.slice(), had: STARTER.slice(), ammo: { bullets: PISTOL_MIN, shells: 0, rockets: 0, fuel: 0, cells: 0 }, grenades: 3, coins: 0, armor: 0, maxHp: 100, weapon: 'pistol' });
 const int = (v, d) => (Number.isFinite(+v) ? Math.floor(+v) : d);
+// Saves made before the six new levels (v0.4) count levels in the old order: move them to the new places.
+const OLD_LEVELS = ['hospital', 'downtown', 'subway', 'mall', 'sewers', 'lab'];
+function migrateLevels(s) {
+  if (!s || typeof s !== 'object' || s.lvv === LEVEL_LAYOUT) return s;
+  const to = i => (Number.isInteger(i) && i >= 0 && i < OLD_LEVELS.length ? LEVELS.findIndex(L => L.id === OLD_LEVELS[i]) : -1);
+  const out = Object.assign({}, s);
+  out.beaten = Array.isArray(s.beaten) ? s.beaten.map(to).filter(i => i >= 0) : [];
+  const furthest = to(clamp(int(s.unlocked, 1), 1, OLD_LEVELS.length) - 1);   // everything up to the furthest open level is open
+  out.unlocked = furthest + 1;
+  out.best = {};
+  if (s.best && typeof s.best === 'object') for (const k in s.best) { const j = to(+k); if (j >= 0) out.best[j] = s.best[k]; }
+  return out;
+}
 function cleanSave(s) {
-  const o = { v: 1, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, aimAuto: false, tips: {}, player: newPlayerSave(), best: {} };
+  s = migrateLevels(s);
+  const o = { v: 1, lvv: LEVEL_LAYOUT, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, aimAuto: false, tips: {}, player: newPlayerSave(), best: {} };
   if (!s || typeof s !== 'object') return o;
   o.unlocked = clamp(int(s.unlocked, 1), 1, LEVELS.length);
   o.beaten = Array.isArray(s.beaten) ? [...new Set(s.beaten.filter(i => Number.isInteger(i) && i >= 0 && i < LEVELS.length))] : [];
@@ -105,6 +119,7 @@ function updatePlay(dt) {
   updateZombies(dt);
   updateShots(dt);
   updateTracers(dt);
+  updateLights(G.time);
   updateGuide(dt);
   updateTips(dt);
   updateCoins(dt);
@@ -150,13 +165,35 @@ function render() {
   const sh = G.shake;
   const cam = title
     ? { x: G.attract.x, y: G.attract.y, a: G.attract.a, hz: RH / 2, flash: 0 }
-    : { x: p.x, y: p.y, a: p.a + (sh ? rand(-1, 1) * sh * 0.015 : 0), hz: RH / 2 + Math.tan(p.pitch || 0) * FOCAL + Math.sin(p.bob * 2) * 1.6 * p.bobAmt + (sh ? rand(-1, 1) * sh * 5 : 0) - (p.dead ? Math.min(1, p.deadT * 1.5) * 50 : 0), flash: G.light };
+    : { x: p.x, y: p.y, a: p.a + (sh ? rand(-1, 1) * sh * 0.015 : 0), hz: RH / 2 + Math.tan(p.pitch || 0) * FOCAL + (Math.sin(p.bob * 2) * 1.6 * p.bobAmt + (sh ? rand(-1, 1) * sh * 5 : 0) - (p.dead ? Math.min(1, p.deadT * 1.5) * 50 : 0)) * VS, flash: G.light };
   buildDrawList();
-  const vc = View.draw(cam);
-  if (!title) drawHands(vc, p);
+  View.draw(cam);
   c.drawImage(View.canvas(), 0, 0, W, H);
   if (title) { c.fillStyle = 'rgba(4,6,10,0.45)'; c.fillRect(0, 0, W, H); return; }
+  // the weapon in your hands: its own 480x270 layer (js/gunart.js draws at that size), shaded by the light you stand in
+  const gl = gunLayer();
+  gl.clearRect(0, 0, 480, 270);
+  drawHands(gl, p);
+  shadeHands(gl, p);
+  c.drawImage(gl.canvas, 0, 0, W, H);
   drawHUD(c, p);
+}
+function gunLayer() {
+  if (!gunLayer.c) { const cv = document.createElement('canvas'); cv.width = 480; cv.height = 270; gunLayer.c = cv.getContext('2d'); }
+  return gunLayer.c;
+}
+// Darker in the dark, a little of the light's colour (red under an emergency light), bright when the gun fires.
+function shadeHands(gl, p) {
+  const li = lightAt(p.x, p.y);
+  if (li < 0) return;
+  const M = G.lightMap, r = M[li] / 256, g = M[li + 1] / 256, b = M[li + 2] / 256, lum = (r * 3 + g * 5 + b * 2) / 10;
+  const k = 1 - Math.max(p.flash || 0, G.light * 0.8 || 0);
+  const dark = clamp(0.95 - lum, 0, 0.55) * k;
+  gl.save(); gl.globalCompositeOperation = 'source-atop';
+  if (dark > 0.01) { gl.fillStyle = `rgba(0,0,0,${dark.toFixed(3)})`; gl.fillRect(0, 0, 480, 270); }
+  const top = Math.max(r, g, b, 0.01), tint = clamp((top - Math.min(r, g, b)) / top, 0, 1) * 0.22 * k;
+  if (tint > 0.02) { gl.fillStyle = `rgba(${Math.round(r / top * 255)},${Math.round(g / top * 255)},${Math.round(b / top * 255)},${tint.toFixed(3)})`; gl.fillRect(0, 0, 480, 270); }
+  gl.restore();
 }
 
 // ---- Levels ----
@@ -203,6 +240,7 @@ function startLevel(i) {
   G.levelSnap = JSON.parse(JSON.stringify(save.player));
   placeThings(L, things);
   setupProps();
+  buildLights(L);
   G.levelKeys = keyOrder(p);
   G.killGoal = G.zombies.reduce((n, z) => n + brood(z.type), 0);
   buildFlow();
@@ -217,6 +255,7 @@ function startAttract() {
     const { L, things, start } = buildWorld(0);
     G.players = []; G.me = null;
     placeThings(L, things);
+    buildLights(L);
     G.attract = { x: start.x, y: start.y, a: start.a };
   } catch (e) { G.map = null; }
 }

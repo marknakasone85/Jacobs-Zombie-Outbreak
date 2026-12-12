@@ -180,8 +180,9 @@ function buildDrawList() {
   for (const z of G.zombies) { const s = zombieSprite(z); if (s) list.push(s); }
   for (const s of G.shots) {
     const name = s.kind === 'flame' ? 'flame' + (Math.floor(s.t * 12) & 1) : s.kind;
-    const pic = sprPic(name), size = s.kind === 'flame' ? 0.1 + s.t * 0.55 : s.kind === 'grenade' ? 0.12 : s.kind === 'syringe' ? 0.42 : s.kind === 'rocket' ? 0.22 : 0.22;
-    list.push({ x: s.x, y: s.y, z: s.z - size / 2, pic, scale: size / pic.h, bright: s.kind !== 'grenade', near: s.kind === 'flame' ? 0.7 : 0.25 });
+    const E = s.enemy && own(ENEMY_SHOTS, s.kind) ? ENEMY_SHOTS[s.kind] : null;
+    const pic = sprPic(name), size = E ? E.size || 0.22 : s.kind === 'flame' ? 0.1 + s.t * 0.55 : s.kind === 'grenade' ? 0.12 : s.kind === 'rocket' ? 0.22 : 0.22;
+    list.push({ x: s.x, y: s.y, z: s.z - size / 2, pic, scale: size / pic.h, bright: E ? E.bright !== false : s.kind !== 'grenade', near: s.kind === 'flame' ? 0.7 : 0.25, flip: E && E.spin ? (Math.floor(s.t * 10) & 1) === 1 : false });
   }
   for (const f of G.fx) {
     const name = f.anim ? f.pic + Math.min(f.anim - 1, Math.floor(f.t / f.life * f.anim)) : f.pic, pic = sprPic(name);

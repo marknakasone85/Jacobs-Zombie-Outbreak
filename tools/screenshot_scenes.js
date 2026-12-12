@@ -39,6 +39,7 @@
     mouseDown = true;
     for (let i = 0; i < (o.fire || 14); i++) step(1 / 60);
     mouseDown = false;
+    G.banner = null; G.look = null;   // no big banner or crosshair label in these pictures
     window.step = () => {};   // freeze the moment
   }
   const scenes = {
@@ -47,6 +48,12 @@
     subway: () => setup(byId('subway'), 'autoshotgun', ['rat', 'rat', 'rat', 'screamer', 'walker', 'bat', 'runner', 'rat']),
     mall: () => setup(byId('mall'), 'rifle', ['mannequin', 'mannequin', 'brute', 'walker', 'mannequin', 'walker'], { outdoors: true }),
     sewers: () => setup(byId('sewers'), 'flamer', ['slime', 'gator', 'rat', 'spider', 'walker', 'blob', 'rat'], { fire: 24 }),
+    police: () => setup(byId('police'), 'rifle', ['walker', 'riot', 'dog', 'walker', 'walker', 'runner'], { fire: 10 }),
+    school: () => setup(byId('school'), 'shotgun', ['walker', 'walker', 'crawler', 'spitter', 'walker'], { fire: 12 }),
+    stadium: () => setup(byId('stadium'), 'autoshotgun', ['walker', 'brute', 'walker', 'runner', 'walker', 'bloater', 'walker'], { outdoors: true, fire: 12 }),
+    power: () => setup(byId('power'), 'laser', ['walker', 'slime', 'walker', 'spider', 'brute', 'walker'], { fire: 3 }),
+    airport: () => setup(byId('airport'), 'rocket', ['walker', 'walker', 'dog', 'brute', 'walker', 'mannequin', 'walker'], { fire: 14 }),
+    bunker: () => setup(byId('bunker'), 'minigun', ['walker', 'riot', 'walker', 'mannequin', 'brute', 'walker', 'runner'], { fire: 16 }),
     lab: () => setup(byId('lab'), 'rocket', ['walker', 'brute', 'walker', 'spitter', 'bombie', 'walker', 'runner', 'walker'], { outdoors: true, fire: 18 }),
     boss: () => {
       const lv = byId('hospital');

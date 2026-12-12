@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Checks the maps in js/levels.js, so a level can't ship with a door you can't open or a key you can't reach.
+"""Checks the maps in js/levels.js, js/levels_a.js and js/levels_b.js (in the order of LEVEL_ORDER in js/level_order.js),
+so a level can't ship with a door you can't open or a key you can't reach.
 
     python3 tools/check_levels.py                 check every level, print a summary of each
     python3 tools/check_levels.py --png DIR       also draw each map as DIR/<id>.png (one colour per kind of cell)
@@ -29,24 +30,36 @@ from collections import Counter, deque
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEVELS_JS = os.path.join(ROOT, 'js', 'levels.js')
+LEVEL_FILES = [('levels.js', 'LEVELS'), ('levels_a.js', 'LEVELS_A'), ('levels_b.js', 'LEVELS_B')]
+ORDER_JS = os.path.join(ROOT, 'js', 'level_order.js')
 
 # ---- The contract (CLAUDE.md, "js/texart.js" and "js/zombieart.js") ------------------------------------------------
 WALL_TEX = set('''door door_red door_blue door_yellow door_track exit exit_locked brick brick_red concrete concrete_dark
 metal wood tile_white crate_wall hosp_wall hosp_ward hosp_window hosp_sign hosp_curtain hosp_cabinet facade_brick
 facade_stone facade_glass shop_front shop_front2 fence graffiti store_shelves subway_tile subway_sign subway_ad train
 train_door tunnel tunnel_light mall_wall store_clothes store_toys store_food mall_glass mall_pillar sewer_brick
-sewer_slime sewer_pipe sewer_grate army_wall sandbag_wall lab_panel lab_hazard lab_computer lab_tank lab_window'''.split())
+sewer_slime sewer_pipe sewer_grate army_wall sandbag_wall lab_panel lab_hazard lab_computer lab_tank lab_window
+wall_light vent_wall poster_wall crack_wall pipe_wall window_dark fusebox exit_sign
+police_wall police_stripe cell_bars lockers notice_board police_glass records
+school_wall school_brick chalkboard bulletin trophy_case gym_mat cafeteria_wall
+stadium_seats stadium_wall scoreboard concession
+plant_wall turbine plant_pipes control_panel high_voltage generator_wall
+terminal_wall terminal_glass departures baggage_belt hangar_wall plane_side
+bunker_wall blast_door bunker_panel ammo_rack bunker_stripe map_board'''.split())
 FLOOR_TEX = set('''hosp_floor floor_tile concrete_floor asphalt sidewalk grass dirt carpet carpet_red mall_floor platform
-rails sewer_floor metal_floor lab_floor wood_floor water water0 water1 water2 water3'''.split())
-CEIL_TEX = set('ceil_tiles ceil_concrete ceil_pipes ceil_mall ceil_lab sewer_ceil'.split())
+rails sewer_floor metal_floor lab_floor wood_floor water water0 water1 water2 water3
+police_floor school_floor gym_floor turf track plant_floor airport_carpet tarmac runway bunker_floor'''.split())
+CEIL_TEX = set('ceil_tiles ceil_concrete ceil_pipes ceil_mall ceil_lab sewer_ceil ceil_office ceil_plant ceil_bunker ceil_terminal'.split())
 SKIES = {'night', 'dusk'}
 DECOR = set('''barrel barrel_toxic crate trashcan plant lamp_hang chair desk vending bench bed wheelchair ivstand car
 car_blue police hydrant streetlamp cone tree dumpster turnstile column cart fountain palm kiosk cafe_table slime_puddle
-tank specimen pumptank computer sandbags jeep'''.split())
-WALK_THROUGH_DECOR = {'lamp_hang', 'slime_puddle'}      # hangs from the ceiling / lies flat: everything else blocks
-SKINS = set('civilian patient doctor nurse cop worker shopper soldier scientist hazmat sewerman'.split())
-BOSSES = set('nurse roadhulk conductor mascot ratking patientzero'.split())
-WEAPONS = set('bat axe saber pistol shotgun smg rifle autoshotgun flamer rocket minigun laser'.split())
+tank specimen pumptank computer sandbags jeep
+ceil_lamp emergency_light fire_barrel floodlight locker school_desk water_cooler luggage luggage_cart plane_stairs
+generator transformer ammo_crate bunk_bed filing_cabinet barrier forklift goalpost'''.split())
+WALK_THROUGH_DECOR = {'lamp_hang', 'slime_puddle', 'ceil_lamp', 'emergency_light'}   # hang from the ceiling / lie flat: everything else blocks
+SKINS = set('civilian patient doctor nurse cop worker shopper soldier scientist hazmat sewerman athlete janitor pilot firefighter'.split())
+BOSSES = set('nurse roadhulk conductor mascot ratking patientzero captain lunchlady linebacker livewire baggage general'.split())
+WEAPONS = set('knuckles machete bat axe saber pistol shotgun smg rifle autoshotgun flamer rocket minigun laser'.split())
 
 # ---- The legend ---------------------------------------------------------------------------------------------------
 FLOORS = set('.,:~')
@@ -71,6 +84,12 @@ ALLOWED = {
     'mall': 'wcrfsxquem',
     'sewers': 'wcrfsxtveoigu',
     'lab': ''.join(ZOMBIES),
+    'police': 'wcrfsdxqeu',
+    'school': 'wcrfsxeiv',
+    'stadium': 'wcrfsdxqeu',
+    'power': 'wcrfsxqtveiou',
+    'airport': 'wcrfsdxqeum',
+    'bunker': 'wcrfsxqeudtvimo',
 }
 
 
@@ -176,12 +195,28 @@ class JSReader:
         return out
 
 
-def read_levels(path=LEVELS_JS):
-    src = open(path, encoding='utf-8').read()
-    m = re.search(r'\bconst\s+LEVELS\s*=', src)
-    if not m:
-        raise ValueError('no "const LEVELS =" in ' + path)
-    return JSReader(src, m.end()).value()
+def read_levels(path=None):
+    """Every level from the level files, in the order of LEVEL_ORDER (js/level_order.js); others before the last."""
+    found = []
+    for name, var in ([(os.path.basename(path), 'LEVELS')] if path else LEVEL_FILES):
+        full = path or os.path.join(ROOT, 'js', name)
+        if not os.path.exists(full):
+            continue
+        src = open(full, encoding='utf-8').read()
+        m = re.search(r'\bconst\s+%s\s*=' % var, src)
+        if not m:
+            raise ValueError('no "const %s =" in %s' % (var, name))
+        found += JSReader(src, m.end()).value()
+    order = []
+    if os.path.exists(ORDER_JS):
+        m = re.search(r'LEVEL_ORDER\s*=\s*\[([^\]]*)\]', open(ORDER_JS, encoding='utf-8').read())
+        if m:
+            order = re.findall(r"'([^']+)'", m.group(1))
+    out = [next(L for L in found if L.get('id') == i) for i in order if any(L.get('id') == i for L in found)]
+    for L in found:
+        if L not in out:
+            out.insert(max(0, len(out) - 1), L)
+    return out
 
 
 # ---- Checking one level ---------------------------------------------------------------------------------------------
@@ -543,7 +578,7 @@ def main(argv):
     try:
         levels = read_levels()
     except (OSError, ValueError) as e:
-        print('Cannot read js/levels.js:', e)
+        print('Cannot read the level files:', e)
         return 1
     failed = 0
     ids = set()

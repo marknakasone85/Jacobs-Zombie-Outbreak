@@ -8,6 +8,9 @@
 // Then makePic turns them into Pics. Only ZART and makeZombieArt are top-level names: everything else is inside.
 
 const ZART = {};
+// Other files (js/bosses_a.js, js/bosses_b.js) add zombies and bosses here: ZART_EXTRA.push(kit => { ZART.x = ... }).
+// They run at the end of makeZombieArt with `kit` = this file's painter and parts (see the end of makeZombieArt).
+const ZART_EXTRA = [];
 
 function makeZombieArt() {
   const PI = Math.PI;
@@ -1770,5 +1773,10 @@ function makeZombieArt() {
     special: pic(136, 150, () => at(3, 0, 1, () => ratking('special'))), dead: pic(172, 52, ratkingDead),
   } };
 
+  // the painter and the parts, for the extra art in other files (ZART_EXTRA)
+  const kit = { K, RP, lum, put, shape, grp, dim, remap, clip, at, pillow, E, L, B, P, R, D, ln, arc, pic, centred, puddle,
+    splat, stain, spark, hand, face, human, humanFrames, humanDead, bombSticks, riotShield, bigFist, brute, bruteDead,
+    bigMan, bigFrames, aura, BOSS_HW, SKINS, setT: t => { T = t; } };
+  for (const f of ZART_EXTRA) { try { f(kit); } catch (e) { console.error('extra zombie art', e); } }
   return ZART;
 }

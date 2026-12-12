@@ -188,8 +188,8 @@ function updateZombies(dt) {
     // ---- chasing ----
     if (T.statue && anyoneLooks(z)) { z.frozen = true; continue; }   // a mannequin you're looking at can't move
     z.frozen = false;
-    if (T.boss && bossAI(z, p, d, dt)) { separate(z, grid); continue; }
-    if (specialAI(z, p, d, dt)) { separate(z, grid); continue; }
+    if (T.boss) { if (bossAI(z, p, d, dt)) { separate(z, grid); continue; } }   // a boss's trick is all in bossAI
+    else if (specialAI(z, p, d, dt)) { separate(z, grid); continue; }   // (calling both charged the Road Hulk's timer twice)
     // bite
     if (d < T.r + p.r + REACH) {
       z.a = Math.atan2(dy, dx);
@@ -330,6 +330,16 @@ function chargeAI(z, p, d, dt, C) {
 }
 
 // ---- Bosses ----
+// Bosses added in other files (js/bosses_a.js, js/bosses_b.js) put their stats in ZTYPES (Object.assign), their head
+// in HEADS, and their trick here: BOSS_AI[type] = (z, p, d, dt, mad) => true when it moved the boss itself this frame.
+const BOSS_AI = table({});
+// What zombies' shots look like and do. size = world units, bright = glows in the dark, spin = turns as it flies,
+// hit(s, p) after it hits a player, wall(s) when it hits a wall or the floor. enemyShot() returns the shot, so a boss
+// can give it gravity (s.grav: it falls), a bigger r, a longer life ...
+const ENEMY_SHOTS = table({
+  acid: { size: 0.22, bright: true },
+  syringe: { size: 0.42, bright: true },
+});
 function bossWakes(z) {
   G.boss = z;
   Sound.zombie(z, 'roar');
@@ -342,6 +352,7 @@ function bossAI(z, p, d, dt) {
   z.spec = Math.max(0, (z.spec || 0) - dt);
   z.timer -= dt; z.timer2 = (z.timer2 ?? 6) - dt;
   const mad = z.hp < z.maxHp * 0.5;   // angrier below half health
+  if (own(BOSS_AI, z.type)) return !!BOSS_AI[z.type](z, p, d, dt, mad);
   switch (z.type) {
     case 'nurse':   // made fairer (the owner found the fight unfair): a clear wind-up, then slow syringes thrown
       // straight at where you are, so a step sideways dodges them
@@ -491,5 +502,7 @@ function enemyShot(z, p, kind, dmg, speed, spread = 0, lead = 0.6) {
   const d = Math.hypot(p.x - z.x, p.y - z.y), ahead = d / speed * lead;
   const tx = p.x + (p.vx || 0) * ahead, ty = p.y + (p.vy || 0) * ahead;
   const a = Math.atan2(ty - z.y, tx - z.x) + spread;
-  G.shots.push({ kind, x: z.x + Math.cos(a) * (z.T.r + 0.1), y: z.y + Math.sin(a) * (z.T.r + 0.1), z: z.T.boss ? 0.55 : 0.45, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz: 0, dmg, enemy: true, life: 4, r: 0.15 });
+  const s = { kind, x: z.x + Math.cos(a) * (z.T.r + 0.1), y: z.y + Math.sin(a) * (z.T.r + 0.1), z: z.T.boss ? 0.55 : 0.45, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz: 0, dmg, enemy: true, life: 4, r: 0.15 };
+  G.shots.push(s);
+  return s;
 }

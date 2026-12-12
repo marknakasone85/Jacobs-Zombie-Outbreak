@@ -8,25 +8,34 @@
 const MAP_SKIP = 1.0;
 // Where each level is on the map (by its id in LEVELS), and what COMMANDER says before it.
 const STOPS = table({
-  hospital: { x: 150, y: 330, icon: 'hospital', talk: [
+  hospital: { x: 95, y: 300, icon: 'hospital', talk: [
     "*KSSHT* ...this is COMMANDER, at THE SUPER FORTRESS. The fortress held! But the zombies keep coming out of the city.",
     "We need to know where this started. First stop: ST. MERCY HOSPITAL. The first sick patients came from there.",
     "Find the keycards, search the place, and get out. Good luck. Over." ] },
-  downtown: { x: 300, y: 250, icon: 'city', talk: [
+  downtown: { x: 180, y: 215, icon: 'city', talk: [
     "The hospital records point across town, to an old army base. You'll have to cross DOWNTOWN to get there.",
     "Watch out for zombies with BOMBS strapped on. Shoot them when they're in a crowd!" ] },
-  subway: { x: 455, y: 310, icon: 'subway', talk: [
+  subway: { x: 365, y: 228, icon: 'subway', talk: [
     "The bridges are down. Take THE SUBWAY under the river.",
     "It's dark down there. Rats. Bats. And something big that still thinks it's driving the trains." ] },
-  mall: { x: 600, y: 215, icon: 'mall', talk: [
-    "The subway comes up under MEGA MALL. Careful in the clothes shops...",
+  mall: { x: 530, y: 208, icon: 'mall', talk: [
+    "Behind the school's playground is MEGA MALL. Careful in the clothes shops...",
     "Some of those mannequins aren't mannequins. They only move when you're NOT looking!" ] },
-  sewers: { x: 720, y: 330, icon: 'sewer', talk: [
-    "The lab is under the army base, and the gates are full of zombies. The only way in: THE SEWERS.",
+  sewers: { x: 668, y: 218, icon: 'sewer', talk: [
+    "The army base is still on the far side of town. THE SEWERS run under everything: follow them east.",
     "Hold your nose. And look up now and then... spiders." ] },
-  lab: { x: 845, y: 235, icon: 'lab', talk: [
+  lab: { x: 880, y: 300, icon: 'lab', talk: [
     "This is it: THE SECRET LAB. They called the first patient PATIENT ZERO. He's still down there.",
     "The cure is in that lab. Grab it and we'll send a helicopter. You can do this!" ] },
+});
+// The six levels added in v0.4: their radio lines are in the level itself (`radio` in js/levels_a.js / js/levels_b.js).
+Object.assign(STOPS, {
+  police: { x: 265, y: 302, icon: 'police' },
+  school: { x: 452, y: 306, icon: 'school' },
+  stadium: { x: 608, y: 302, icon: 'stadium' },
+  power: { x: 722, y: 328, icon: 'power' },
+  airport: { x: 752, y: 145, icon: 'airport' },
+  bunker: { x: 850, y: 212, icon: 'bunker' },
 });
 const ENDING_TALK = [
   "YOU GOT THE CURE! Helicopter is on its way. Grab the ladder!",
@@ -39,7 +48,11 @@ function startMap(to, next) {
   hideAll();
   Sound.play('radio');
 }
-function mapStop(i) { const L = LEVELS[i]; return L && own(STOPS, L.id) ? STOPS[L.id] : { x: 120 + i * 140, y: 280, icon: 'city', talk: [L ? L.sub || '' : ''] }; }
+function mapStop(i) {
+  const L = LEVELS[i], S = L && own(STOPS, L.id) ? STOPS[L.id] : { x: 120 + i * 70, y: 280, icon: 'city' };
+  const talk = S.talk || (L && Array.isArray(L.radio) && L.radio.length ? L.radio.map(String) : [L ? L.sub || '' : '']);
+  return { x: S.x, y: S.y, icon: S.icon, talk };
+}
 function updateMap(dt) {
   G.mapT += dt;
   const talk = G.mapTo >= 0 ? mapStop(G.mapTo).talk : ENDING_TALK;
@@ -163,9 +176,15 @@ function mapBase() {
   c.fillStyle = '#2c3220'; c.fillRect(780, 150, 160, 220);
   c.strokeStyle = '#8a8f6a'; c.lineWidth = 2; c.setLineDash([4, 3]); c.strokeRect(780, 150, 160, 220); c.setLineDash([]);
   c.fillStyle = '#4a5236'; c.fillRect(800, 170, 50, 30); c.fillRect(870, 280, 50, 40);
+  // the stadium, the power plant (cooling towers) and the airport's runway (v0.4)
+  c.fillStyle = '#26303c'; c.beginPath(); c.ellipse(608, 352, 40, 20, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#245a2c'; c.beginPath(); c.ellipse(608, 352, 24, 10, 0, 0, Math.PI * 2); c.fill();
+  for (const [x, y] of [[684, 372], [708, 378]]) { c.fillStyle = '#3a4048'; c.beginPath(); c.moveTo(x - 11, y + 16); c.quadraticCurveTo(x - 5, y, x - 8, y - 14); c.lineTo(x + 8, y - 14); c.quadraticCurveTo(x + 5, y, x + 11, y + 16); c.closePath(); c.fill(); }
+  c.save(); c.translate(700, 90); c.rotate(-0.18); c.fillStyle = '#2a2e34'; c.fillRect(-90, -9, 180, 18);
+  c.fillStyle = 'rgba(230,230,230,0.5)'; for (let x = -80; x < 80; x += 18) c.fillRect(x, -1, 10, 2); c.restore();
   // the way back to the fortress
   c.strokeStyle = 'rgba(200,200,200,0.25)'; c.lineWidth = 3; c.setLineDash([3, 6]);
-  c.beginPath(); c.moveTo(0, 160); c.quadraticCurveTo(110, 200, 150, 330); c.stroke(); c.setLineDash([]);
+  c.beginPath(); c.moveTo(0, 150); c.quadraticCurveTo(70, 190, 95, 300); c.stroke(); c.setLineDash([]);
   // a vignette
   const g = c.createRadialGradient(W / 2, H / 2, 200, W / 2, H / 2, 620);
   g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.7)');
@@ -181,6 +200,12 @@ function drawStopIcon(c, icon, x, y) {
     case 'mall': c.fillRect(-7, -3, 14, 10); c.beginPath(); c.moveTo(-8, -3); c.lineTo(0, -8); c.lineTo(8, -3); c.closePath(); c.fill(); break;
     case 'sewer': c.beginPath(); c.arc(0, 0, 7, 0, Math.PI * 2); c.stroke(); c.fillRect(-6, -1, 12, 2); c.fillRect(-1, -6, 2, 12); break;
     case 'lab': c.beginPath(); c.moveTo(-3, -7); c.lineTo(3, -7); c.lineTo(3, -2); c.lineTo(7, 6); c.lineTo(-7, 6); c.lineTo(-3, -2); c.closePath(); c.fill(); break;
+    case 'police': c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 3.2 : 7.5; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); break;   // a plain star
+    case 'school': c.fillRect(-7, -2, 14, 9); c.beginPath(); c.moveTo(-8, -2); c.lineTo(0, -8); c.lineTo(8, -2); c.closePath(); c.fill(); c.fillStyle = '#3a4250'; c.fillRect(-1.5, 2, 3, 5); break;
+    case 'stadium': c.beginPath(); c.ellipse(0, 0, 8, 5.5, 0, 0, Math.PI * 2); c.stroke(); c.fillRect(-4, -1, 8, 2); break;
+    case 'power': c.beginPath(); c.moveTo(2, -8); c.lineTo(-5, 1); c.lineTo(0, 1); c.lineTo(-2, 8); c.lineTo(5, -1); c.lineTo(0, -1); c.closePath(); c.fill(); break;   // a lightning bolt
+    case 'airport': c.beginPath(); c.moveTo(0, -8); c.lineTo(1.5, -3); c.lineTo(8, 1); c.lineTo(8, 3); c.lineTo(1.5, 1); c.lineTo(1, 6); c.lineTo(3, 8); c.lineTo(-3, 8); c.lineTo(-1, 6); c.lineTo(-1.5, 1); c.lineTo(-8, 3); c.lineTo(-8, 1); c.lineTo(-1.5, -3); c.closePath(); c.fill(); break;
+    case 'bunker': c.beginPath(); c.arc(0, 3, 8, Math.PI, 0); c.lineTo(8, 6); c.lineTo(-8, 6); c.closePath(); c.fill(); c.fillStyle = '#3a4250'; c.fillRect(-2.5, -1, 5, 7); break;
   }
   c.restore();
 }

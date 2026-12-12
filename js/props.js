@@ -16,6 +16,15 @@ const PROPS = table({
   cone:       { name: 'CONE', hp: 10, loot: 0, bits: [0xff1a6aff, 0xffffffff, 0xff0a4ad0] },
   cafe_table: { name: 'TABLE', hp: 25, loot: 0.05, bits: [0xff3a5a7a, 0xff2a3a4a, 0xffd0d0d0] },
   ivstand:    { name: 'DRIP STAND', hp: 15, loot: 0.05, bits: [0xffd0d0d0, 0xff9a9a9a, 0xff60d0ff] },
+  school_desk: { name: 'SCHOOL DESK', hp: 25, loot: 0.15, bits: [0xff3a6aa8, 0xff2a4a7a, 0xff9a9a9a, 0xff5a8ac8] },
+  water_cooler: { name: 'WATER COOLER', hp: 15, loot: 0.05, bits: [0xffffd0a0, 0xffe0e0e0, 0xffc08040] },
+  luggage:    { name: 'LUGGAGE', hp: 30, loot: 0.5, bits: [0xff2a3a8a, 0xff3a2a2a, 0xff6a8a2a, 0xff2a2a2a] },
+  ammo_crate: { name: 'AMMO CRATE', hp: 40, loot: 0.9, ammoOnly: true, bits: [0xff2a5a3a, 0xff3a6a4a, 0xff1a3a2a, 0xff40c0ff] },
+  locker:     { name: 'LOCKER', search: true },
+  filing_cabinet: { name: 'FILING CABINET', search: true },
+  bunk_bed:   { name: 'BUNK BED', search: true, armed: true },
+  luggage_cart: { name: 'LUGGAGE CART', search: true },
+  forklift:   { name: 'FORKLIFT', search: true },
   desk:       { name: 'DESK', search: true },
   vending:    { name: 'VENDING MACHINE', search: true },
   dumpster:   { name: 'DUMPSTER', search: true },
@@ -61,13 +70,13 @@ function breakProp(d, by) {
   G.fx.push({ x: d.x, y: d.y, z: 0.02, pic: 'puff', life: 0.5, t: 0, size: 0.3 });   // a little dust
   makeNoise(d.x, d.y, 6);
   if (G.me && by === G.me) { G.broke = (G.broke || 0) + 1; if (typeof tip === 'function') tip('broke'); }
-  if (Math.random() < P.loot) propLoot(d.x, d.y);
+  if (Math.random() < P.loot) propLoot(d.x, d.y, P.ammoOnly);
 }
 // What falls out of a crate: ammo for your guns, coins, a health pack or grenades.
-function propLoot(x, y) {
+function propLoot(x, y, ammoOnly) {
   const p = nearestPlayer(x, y) || G.me;
-  const r = Math.random(), kinds = p ? ammoKinds(p) : [];
-  if (r < 0.45 && kinds.length) { const k = pick(kinds); dropAmmo(x, y, k, AMMO[k].drop * 2); }
+  const r = ammoOnly ? 0 : Math.random(), kinds = p ? ammoKinds(p) : [];
+  if (r < 0.45 && kinds.length) { const k = pick(kinds); dropAmmo(x, y, k, AMMO[k].drop * (ammoOnly ? 3 : 2)); }
   else if (r < 0.72) dropCoins(x, y, rand(5, 12));
   else if (r < 0.9) addItem('h', x, y);
   else addItem('n', x, y);

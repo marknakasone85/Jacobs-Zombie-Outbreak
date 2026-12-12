@@ -8,8 +8,12 @@
 keycards and doors, lots of zombies, and a boss at the end of every level.
 
 The Super Fortress held (that was Part 2), but the zombies keep coming out of the city. COMMANDER sends you in to
-find where the outbreak started and bring back the cure. Fight your way through a hospital, the city streets, the
-subway, a shopping mall and the sewers, down into the secret lab under the old army base.
+find where the outbreak started and bring back the cure. Fight your way across the city through twelve places: a
+hospital, the streets, a police station, the subway, a school, a shopping mall, a stadium, the sewers, a power plant,
+the airport and an army bunker, down into the secret lab under the old army base.
+
+**Version 0.4**: twelve levels with twelve bosses, light and shadow (lamps, glowing signs, flickering fires and red
+emergency lights), a sharper picture on computers, and better maps for the first six places.
 
 Game by Jacob (age 9) with his Dad. Made with Claude Code.
 
@@ -20,6 +24,9 @@ Game by Jacob (age 9) with his Dad. Made with Claude Code.
 | ![St. Mercy Hospital](screenshots/hospital.jpg) | ![Downtown](screenshots/downtown.jpg) |
 | ![The Subway](screenshots/subway.jpg) | ![Mega Mall](screenshots/mall.jpg) |
 | ![The Sewers](screenshots/sewers.jpg) | ![Boss fight: The Head Nurse](screenshots/boss-fight.jpg) |
+| ![Police Station](screenshots/police-station.jpg) | ![Maple Street School](screenshots/school.jpg) |
+| ![The Stadium: The Linebacker on the field](screenshots/stadium.jpg) | ![Power Plant](screenshots/power-plant.jpg) |
+| ![The Airport: the hangar of The Baggage Brute](screenshots/airport.jpg) | ![Army Bunker: The General's war room](screenshots/army-bunker.jpg) |
 | ![The journey map](screenshots/journey-map.jpg) | ![The gun shop](screenshots/gun-shop.jpg) |
 | ![Help on screen: the objective arrow, the route on the minimap, what's under the crosshair, a tip](screenshots/help.jpg) | |
 
@@ -72,13 +79,22 @@ Your progress is saved in the web browser you play in.
 ## The places
 1. **St. Mercy Hospital** - where it all started. Boss: THE HEAD NURSE.
 2. **Downtown** - city streets at night. Boss: THE ROAD HULK.
-3. **The Subway** - under the river. Boss: THE CONDUCTOR.
-4. **Mega Mall** - watch the mannequins. Boss: THE MEGA MASCOT.
-5. **The Sewers** - hold your nose. Boss: THE RAT KING.
-6. **The Secret Lab** - the cure is down there. Boss: PATIENT ZERO.
+3. **Police Station** - the cells, the armory and the riot squad. Boss: THE RIOT CAPTAIN (aim over his shield).
+4. **The Subway** - under the river. Boss: THE CONDUCTOR.
+5. **Maple Street School** - lockers, classrooms, the gym and the cafeteria. Boss: THE LUNCH LADY.
+6. **Mega Mall** - watch the mannequins. Boss: THE MEGA MASCOT.
+7. **The Stadium** - the concourse, the locker rooms and the field under the floodlights. Boss: THE LINEBACKER.
+8. **The Sewers** - hold your nose. Boss: THE RAT KING.
+9. **Power Plant** - the turbine hall, the flooded basement and a control building with the lights out. Boss: THE
+   LIVE WIRE.
+10. **The Airport** - check-in, security, the gates, baggage handling and the hangar. Boss: THE BAGGAGE BRUTE.
+11. **Army Bunker** - barracks, the armory and the war room. Boss: THE GENERAL.
+12. **The Secret Lab** - the cure is down there. Boss: PATIENT ZERO.
+
+Every boss has a tip on how to beat it, and every attack can be dodged.
 
 ## Zombies
-Walkers (patients, doctors, cops, shoppers, soldiers, scientists...), runners, crawlers, brutes that charge,
+Walkers (patients, doctors, cops, shoppers, soldiers, scientists, janitors, athletes, pilots, firefighters...), runners, crawlers, brutes that charge,
 bloaters that pop, spitters, bomb carriers (shoot them in a crowd!), riot zombies with shields (blast or burn round
 them), screamers that make the others go wild, zombie dogs, rats, bats, spiders that drop from the ceiling, slimes
 that split, gators in the sewer water, and mannequins that only move when you're not looking.
@@ -95,12 +111,15 @@ walls.
 | `index.html`, `css/style.css` | the page, the menus and their look (fonts in `css/fonts`, SIL Open Font License) |
 | `js/util.js` | shared numbers and helpers; the "Pic" pictures everything is drawn with |
 | `js/render.js` | the 3D view: a raycaster that draws walls, floors, ceilings, sky and sprites pixel by pixel |
+| `js/light.js` | light and shadow: lamps, signs and windows light what they can see; fires and emergency lights flicker |
 | `js/world.js` | loading a map, doors, bumping into walls, line of sight, the zombies' path map |
-| `js/levels.js` | the six maps (drawn with letters) |
+| `js/levels.js`, `js/levels_a.js`, `js/levels_b.js` | the twelve maps (drawn with letters) |
+| `js/level_order.js` | the order the levels are played in |
 | `js/texart.js` | walls, floors, skies, items, decorations and effects, drawn in code |
 | `js/zombieart.js` | every zombie and boss, drawn in code |
 | `js/gunart.js` | the weapons in your hands and the shop pictures |
 | `js/zombies.js` | what each zombie can do, and the bosses |
+| `js/bosses_a.js`, `js/bosses_b.js` | the six bosses added in 0.4, how they look and fight, and four new kinds of walkers |
 | `js/weapons.js` | weapons, ammo, tracers and bullet holes, rockets, grenades, explosions, barrels, particles |
 | `js/items.js` | pickups, coins, keycards, decorations, the ammo zombies drop |
 | `js/props.js` | things you can break or search, and the words under the crosshair |

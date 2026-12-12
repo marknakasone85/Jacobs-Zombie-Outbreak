@@ -94,6 +94,118 @@ because two top-level functions with the same name in different files silently r
   - Decorations: digits 4-8 and other symbols, named in the level's `decor` table (names from SPR above).
   - A thing's cell uses the floor that most of its 4 neighbours have.
 
+## The v0.4 update: six new levels, better maps, lighting (the contract for the helpers)
+The owner (2026-12-12): "we definitely need more levels, different maps, better quality of map. I like the Doom-like
+style, but... try to get the graphics slightly better." Chunky pixels stay; the picture gets light and shadow, more
+detail, and twice as many places. Helpers each own their files; nobody edits another helper's files.
+
+### Play order (js/level_order.js `LEVEL_ORDER`; old saves are moved by `migrateLevels` in game.js)
+hospital, downtown, **police**, subway, **school**, mall, **stadium**, sewers, **power**, **airport**, **bunker**, lab.
+New levels (id: name, boss id: BOSS NAME, skins, weapons list, allowed creature letters (tools/check_levels.py ALLOWED)):
+- `police`: Police Station, `captain`: THE RIOT CAPTAIN. skins cop, civilian, worker. weapons ['rifle']. wcrfsdxqeu
+- `school`: Maple Street School, `lunchlady`: THE LUNCH LADY. skins janitor, worker, civilian (NO child zombies, ever).
+  weapons ['axe']. wcrfsxeiv
+- `stadium`: The Stadium, `linebacker`: THE LINEBACKER. skins athlete, shopper, civilian, cop. weapons ['autoshotgun'].
+  wcrfsdxqeu
+- `power`: Power Plant, `livewire`: THE LIVE WIRE. skins worker, hazmat, firefighter. weapons ['laser']. wcrfsxqtveiou
+- `airport`: The Airport, `baggage`: THE BAGGAGE BRUTE. skins pilot, civilian, shopper, cop. weapons ['rocket'].
+  wcrfsdxqeum
+- `bunker`: Army Bunker, `general`: THE GENERAL. skins soldier, scientist, hazmat. weapons ['minigun']. wcrfsxqeudtvimo
+Files: police, school, stadium in js/levels_a.js (`const LEVELS_A = [...]`); power, airport, bunker in js/levels_b.js
+(`const LEVELS_B = [...]`). Same level format and legend as js/levels.js (see "js/levels.js - the maps" above).
+
+### New art names (js/texart.js makes them; maps may use them; the checker knows them)
+- Wall textures, any level: wall_light (caged lamp on concrete: gives light), vent_wall, poster_wall (torn generic
+  posters, no real brands or readable words), crack_wall, pipe_wall, window_dark (a window at night, seen from inside),
+  fusebox, exit_sign (a green running-man sign, no words: gives light).
+- police: police_wall, police_stripe (blue stripe and a plain star badge), cell_bars, lockers, notice_board,
+  police_glass, records (filing cabinets).
+- school: school_wall, school_brick, chalkboard, bulletin (kids' drawings), trophy_case, gym_mat, cafeteria_wall.
+- stadium: stadium_seats, stadium_wall, scoreboard (lit: gives light), concession.
+- power: plant_wall, turbine, plant_pipes, control_panel (lit buttons: gives light), high_voltage, generator_wall.
+- airport: terminal_wall, terminal_glass (big window, night runway outside), departures (a board of lit rows: gives
+  light), baggage_belt, hangar_wall, plane_side.
+- bunker: bunker_wall, blast_door, bunker_panel (gives light), ammo_rack, bunker_stripe, map_board.
+- Floors: police_floor, school_floor, gym_floor, turf (green with white yard lines), track (red running track),
+  plant_floor (metal grating), airport_carpet, tarmac, runway (tarmac with a white stripe), bunker_floor.
+- Ceilings: ceil_office, ceil_plant, ceil_bunker, ceil_terminal.
+- Decorations (SPR + SPR_INFO): ceil_lamp (hangs, walk through: gives light), emergency_light (red, hangs, walk
+  through: gives flickering light), fire_barrel (burning barrel, solid: gives flickering light), floodlight (a tall
+  pole with lamps for outdoors, solid: gives a lot of light), locker (searchable), school_desk (breakable),
+  water_cooler (breakable), luggage (breakable), luggage_cart (searchable), plane_stairs, generator, transformer,
+  ammo_crate (breakable, often ammo), bunk_bed (searchable), filing_cabinet (searchable), barrier (concrete road
+  barrier), forklift (searchable), goalpost (tall). Everything else blocks except ceil_lamp and emergency_light.
+- New walker skins (ZART['walker_' + skin]): athlete, janitor (js/bosses_a.js), pilot, firefighter (js/bosses_b.js).
+
+### Lighting (js/light.js, the engine side)
+Each cell gets a light colour from the level's `ambient` (indoors, 0.15-0.6; default 0.35), its sky outdoors, and the
+light sources it can see. Light sources: the decorations lamp_hang, ceil_lamp, emergency_light (flickers red),
+fire_barrel (flickers orange), floodlight (big), streetlamp, computer, vending, specimen, barrel_toxic, slime_puddle,
+and the wall textures wall_light, tunnel_light, exit_sign, scoreboard, control_panel, departures, bunker_panel,
+lab_computer, lab_tank, hosp_sign, subway_sign, shop_front, store_food, and windows a little. So: put lights where
+light would be (ceiling lamps in rooms, lit signs, fire barrels outside), leave some corridors dark for scares, and
+light the boss arena and keycard spots well. A level may set `ambient: 0.25` (dark) .. `0.55` (bright).
+
+### How the light and the sharper picture work (Claude, v0.4)
+- js/light.js: `buildLights(L)` (called by buildWorld and the title view) makes `G.lightMap`: 4x4 samples per cell, r/g/b
+  as Uint16 (256 = full light): the base (`ambient` indoors, `SKY_LIGHT` outdoors), every light source that can see the
+  sample (`canSee`: walls cast shadows; reach `r`, strength `k`, smooth fall-off), door cells take the light of their
+  two sides, and a soft shadow along the foot of every wall. Flickering lights (`fire`, `spin`, `buzz`; 15% of ceil_lamps
+  buzz) keep their own part and are redone each frame by `updateLights(G.time)` (only their boxes).
+- js/render.js `lit(c, l, li, fa)`: texel x light sample (li) + a gunshot's flash (fa, `FL` by distance), then fog by
+  distance (the fog is now 1.5 x `fogDist`, light does the darkness). Walls use the sample just in front of the hit
+  point, floors/ceilings the sample under each pixel, sprites and particles the sample where they stand. Pixels with a
+  channel above 249 glow: no light, no fog.
+- The weapon is drawn on its own 480x270 layer (`gunLayer`, js/gunart.js draws at that size) and darkened/tinted by the
+  light you stand in (`shadeHands`), so it stays crisp whatever the view size.
+- The view is 640x360 on computers and 480x270 on touch devices (`HI_RES`, `RW`, `RH` in js/util.js; `VS` = RH/270 for
+  sizes in pixels). Both scale by whole pixels onto the 1920x1080 canvas. Render time at 640x360 ~2.8 ms on the Mac.
+
+### New bosses (js/bosses_a.js: captain, lunchlady, linebacker + skins athlete, janitor; js/bosses_b.js: livewire,
+baggage, general + skins pilot, firefighter)
+- Art: `ZART_EXTRA.push(kit => { ZART.captain = { hw: kit.BOSS_HW, frames: { walk0, walk1, attack, hurt, dead, special } } })`
+  using the painter in `kit` (the same tools js/zombieart.js uses: kit.pic, kit.at, kit.B, kit.E, kit.L, kit.P,
+  kit.RP, kit.face, kit.bigMan, kit.bigFrames, kit.brute, kit.humanFrames, kit.SKINS ...). Skins: ZART['walker_athlete']
+  = { hw: 0.72, frames: kit.humanFrames({...same options as js/zombieart.js SKINS...}) }.
+- Stats: Object.assign(ZTYPES, { captain: { hp, speed, dmg, r, coins, voice: 'boss' | 'brute' | 'roadhulk', boss: true,
+  name: 'THE RIOT CAPTAIN', hint: 'HOW TO BEAT IT, IN CAPITALS', ... } }) and Object.assign(HEADS, { captain: [top, neck] })
+  measured on the art (see "Aiming up and down, headshots").
+- Trick: BOSS_AI.captain = (z, p, d, dt, mad) => { ... return true if it moved the boss itself }. Tools: enemyShot(z,
+  p, kind, dmg, speed, spread, lead) returns the shot (set s.grav to lob it, s.r, s.life), ENEMY_SHOTS[kind] = { size,
+  bright, spin, hit(s, p), wall(s) } for a new projectile (draw its picture into SPR[kind] in the art function),
+  chargeAI(z, p, d, dt, [min, max, speed, time, cooldown]), summon(z, type, n), explode(x, y, dmg, radius, o),
+  hurtPlayer, makeNoise, toast, shake, Sound.play(name, at) with names that exist in js/audio.js.
+- Fair (the owner found The Head Nurse unfair once): every attack has a clear wind-up (a pose: z.spec, a sound), slow
+  enough to see and dodge; projectiles fly straight at where you are (lead 0-0.3); boss bites already lunge slowly.
+- Health (normal): captain 1600 (shield in front like the riot zombie, `shield` stat: headshots and blasts go round),
+  lunchlady 2400, linebacker 3000, livewire 3200, baggage 3400, general 4200.
+
+### What came out of it (v0.4, 2026-12-12)
+- Six helpers made the art, bosses and maps in parallel; Claude wrote the engine side and tested everything: the
+  checker passes all 12 levels (1801 zombies); guidePlay and autoPlay win all 12; every new boss was fought in its own
+  arena without god mode (a circling bot wins, little damage taken; the helpers also beat each one with the pistol).
+- Wall pictures used to be drawn mirrored (words like PIZZA read backwards): the u flip in render.js was the wrong way
+  round for y-down maps. Now `(side === 0 && rdx < 0) || (side === 1 && rdy > 0)` (three wall lines and the door).
+- Bosses run only bossAI (with BOSS_AI), never specialAI as well: calling both ran the Road Hulk's, the Conductor's and
+  Patient Zero's charge timers twice as fast. Don't give a BOSS_AI boss `charge`/`spit` stats; it does its own tricks.
+- js/texart.js: v0.4 textures use texPic's `lit` option (only pixels drawn above 249 glow, the grain can't make
+  others glow) and non-light sprites `dim` (kept at 249 or below). runway, turf and track lines run north-south.
+- Bosses A (bosses_a.js) swap `z.art` to a copy whose `special` frame is the pose they need (stance, radio, throw), and
+  keep their state in z.ba* fields; their head zones are measured standing (in a crouch the real head is ~0.08 lower).
+  The General's soldiers always get the soldier skin. Shot kinds: slop, football, zaporb, suitcase(2,3), mground.
+- The airport and the bunker use all 21 decoration symbols the legend allows: swap one out to add another kind.
+- Start-up: textures ~90 ms, zombie art ~200 ms (the six bosses add ~100 ms): boot ~300 ms on the Mac.
+
+### Maps: what "better quality" means (new levels and the six old ones)
+- 48-64 cells across; areas with a purpose you can recognise (the front desk, the cells, the armory...), landmarks,
+  loops (more than one way round), 2-3 secrets, ambushes (a keycard room fills up), outdoors where it fits.
+- Vary the walls inside a level (2-4 textures per area plus detail textures like vent_wall, poster_wall, wall_light),
+  furnish rooms (desks, lockers, crates to break, things to search), light them (see Lighting).
+- Keycards 2-3, in order; the boss in a big lit arena (the checker's 11x11 rule) with the exit opening from it.
+- Ammo for the economy (see "Ammo matters"): per level about 10-16 bullet boxes, 6-10 shell boxes, ammo for the
+  level's own weapon, 12-18 health, 3-5 armor, 3-4 grenades, coins and coin piles; 110-200 zombies, more later on.
+- `python3 tools/check_levels.py` must pass. A helper can't play the level; Claude tests every level with the bots.
+
 ## Rules the owner cares about (carried over from Parts 1 and 2)
 - Version 0.1 was started on 2026-12-12 when the owner asked for "a Part 3 that's more like a Doom style one, mainly
   indoors or kind of a mix... first person shooter... traveling around trying to survive the zombies... all the
@@ -109,6 +221,8 @@ because two top-level functions with the same name in different files silently r
   - `git push` signs in through the GitHub CLI (`gh`, account marknakasone85), set in this repo's `.git/config`. If
     GitHub says it isn't signed in: `gh auth login --hostname github.com --git-protocol https --web </dev/null` in a
     Terminal tab, and the owner enters the one-time code at github.com/login/device.
+- Version 0.4 (2026-12-12): twelve levels (six new, six reworked), six new bosses, four new walker skins, light and
+  shadow, a sharper 640x360 view on computers (see "The v0.4 update").
 - Version 0.3 (2026-12-12): aiming up and down and headshots (the owner noticed aiming was left-right only).
 - Version 0.2 (2026-12-12, the owner's first play of the Artifact): ammo matters, the machete and brass knuckles,
   bullet tracers and holes, things to break and search, the objective arrow and tips, and a fair Head Nurse. The owner

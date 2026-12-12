@@ -17,8 +17,10 @@ const View = (() => {
   const zbuf = new Float32Array(RW);
   const camX = new Float32Array(RW);
   for (let x = 0; x < RW; x++) camX[x] = (2 * x + 1) / RW - 1;
-  const LUT = new Uint16Array(1025);      // light (0..256) by distance * 16
+  const LUT = new Uint16Array(1025);      // fog (0..256: 256 = no fog) by distance * 16
+  const FL = new Uint16Array(1025);       // a gunshot's flash: extra light (0..256) by distance * 16
   let fogR = 0, fogG = 0, fogB = 0, lutKey = '';
+  let LM = null, LW = 0, LS = 4, LH = 0;  // the light map (js/light.js) of the level being drawn
 
   function init() {
     cv = document.createElement('canvas'); cv.width = RW; cv.height = RH;
@@ -33,18 +35,26 @@ const View = (() => {
     lutKey = key;
     const n = parseInt(fog.slice(1), 16);
     fogR = (n >> 16) & 255; fogG = (n >> 8) & 255; fogB = n & 255;
-    for (let i = 0; i <= 1024; i++) {
+    for (let i = 0; i <= 1024; i++) {   // with light and shadow (js/light.js) the fog only needs to fade the distance
       const d = i / 16;
-      let l = Math.max(0, 1 - d / far); l = Math.pow(l, 0.85);
-      l = Math.max(l, 0.04) + flash * Math.max(0, 1 - d / 7) * 0.6;
-      LUT[i] = Math.round(clamp(l, 0, 1) * 256);
+      let l = Math.max(0, 1 - d / (far * 1.5)); l = Math.pow(l, 0.85);
+      LUT[i] = Math.round(clamp(Math.max(l, 0.04), 0, 1) * 256);
+      FL[i] = Math.round(flash * Math.max(0, 1 - d / 7) * 0.75 * 256);
     }
   }
   const light = d => LUT[d >= 64 ? 1024 : (d * 16) | 0];
-  // Mix a texture pixel with the fog by l (0..256). Bright pixels glow.
-  function lit(c, l) {
-    const r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
+  const flashAt = d => FL[d >= 64 ? 1024 : (d * 16) | 0];
+  // The light-map sample under (x, y), times 3, or -1.
+  const lightIdx = (x, y) => { const sx = (x * LS) | 0, sy = (y * LS) | 0; return LM && sx >= 0 && sy >= 0 && sx < LW && sy < LH ? (sy * LW + sx) * 3 : -1; };
+  // A texture pixel in the light at sample li (-1 = full light), plus fa of a gunshot's flash, then fogged by l
+  // (0..256). Pixels with a channel above 249 glow: no light, no fog.
+  function lit(c, l, li = -1, fa = 0) {
+    let r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
     if (r > 249 || g > 249 || b > 249) l = 256;
+    else if (li >= 0) {
+      r = (r * (LM[li] + fa)) >> 8; g = (g * (LM[li + 1] + fa)) >> 8; b = (b * (LM[li + 2] + fa)) >> 8;
+      if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+    }
     const m = 256 - l;
     return (0xff000000 | (((b * l + fogB * m) >> 8) << 16) | (((g * l + fogG * m) >> 8) << 8) | ((r * l + fogR * m) >> 8)) >>> 0;
   }
@@ -52,22 +62,24 @@ const View = (() => {
 
   // One wall strip in column x at distance t: from height `from` up to height `hh` (walls are 1 tall indoors),
   // only between rows clipTop and clip (what nearer walls haven't covered).
-  function span(x, t, side, u, texP, hh, from, clipTop, clip, texUp) {
+  function span(x, t, side, u, texP, hh, from, clipTop, clip, texUp, li = -1) {
     const hz = span.hz, k = FOCAL / t;
     const top = hz - (hh - EYE) * k, bot = hz + (EYE - from) * k;
     const y0 = Math.max(0, Math.ceil(clipTop - 0.5), Math.ceil(top - 0.5)), y1 = Math.min(RH - 1, clip - 1, Math.floor(bot - 0.5));
     if (y0 > y1) return;
     let l = light(t); if (side === 1) l = (l * 205) >> 8;
+    const fa = flashAt(t);
     const tx = (u * TEXS) | 0, step = TEXS / k;   // 64 texels per world unit of height: tall walls repeat the texture
     let ty = (y0 + 0.5 - (hz - (1 - EYE) * k)) * step + 512;   // (+512 keeps it positive above height 1; 512 = 8 x 64)
-    if (!texUp || texUp === texP) { for (let y = y0; y <= y1; y++, ty += step) buf[y * RW + x] = lit(texP[((ty | 0) & 63) * TEXS + tx], l); return; }
-    for (let y = y0; y <= y1; y++, ty += step) buf[y * RW + x] = lit((ty < 512 ? texUp : texP)[((ty | 0) & 63) * TEXS + tx], l);   // upper floors
+    if (!texUp || texUp === texP) { for (let y = y0; y <= y1; y++, ty += step) buf[y * RW + x] = lit(texP[((ty | 0) & 63) * TEXS + tx], l, li, fa); return; }
+    for (let y = y0; y <= y1; y++, ty += step) buf[y * RW + x] = lit((ty < 512 ? texUp : texP)[((ty | 0) & 63) * TEXS + tx], l, li, fa);   // upper floors
   }
   const NO_TALL = new Float32Array(4096).fill(1);
   // cam = { x, y, a, hz (horizon row), flash (0..1) }
   function draw(cam) {
     const M = G.map, L = G.level, w = M.w, h = M.h;
     setFog(L, cam.flash || 0);
+    LM = G.lightMap || null; LW = G.lightW || 0; LH = G.lightH || 0; LS = typeof LIGHT_SUB !== 'undefined' ? LIGHT_SUB : 4;
     const dirX = Math.cos(cam.a), dirY = Math.sin(cam.a), plX = -dirY * PLANE, plY = dirX * PLANE;
     const px = cam.x, py = cam.y, hz = cam.hz;
     span.hz = hz;
@@ -91,7 +103,7 @@ const View = (() => {
       const dy = isFloor ? y - hz + 0.5 : hz - y - 0.5;
       if (dy <= 0.01) continue;
       const rowD = (isFloor ? EYE : 1 - EYE) * FOCAL / dy;
-      const l = light(rowD);
+      const l = light(rowD), fa = flashAt(rowD);
       const stX = rowD * (r1x - r0x) / RW, stY = rowD * (r1y - r0y) / RW;
       let fx = px + rowD * r0x, fy = py + rowD * r0y;
       const row = y * RW;
@@ -112,7 +124,7 @@ const View = (() => {
         } else if (t === -3) { buf[row + x] = isFloor ? 0xff101010 : sky ? (over ? skyTop : sky.px[skyRow + skyCol[x]]) : 0xff080808; continue; }
         if (t !== lastT) { lastT = t; tp = TEXLIST[t].px; }
         const tx = ((fx - cx) * TEXS) & 63, ty = ((fy - cy) * TEXS) & 63;
-        buf[row + x] = lit(tp[ty * TEXS + tx], l);
+        buf[row + x] = lit(tp[ty * TEXS + tx], l, LM ? (((fy * LS) | 0) * LW + ((fx * LS) | 0)) * 3 : -1, fa);
       }
     }
 
@@ -144,9 +156,9 @@ const View = (() => {
             for (const j of nb) if (j >= 0 && j < kind.length && kind[j] === K_WALL && tallH[M.tex[j]] > lh) { lh = tallH[M.tex[j]]; lt = M.tex[j]; }
             if (lh > 1) {
               let wx = side === 0 ? py + t * rdy : px + t * rdx; wx -= Math.floor(wx);
-              if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) wx = 1 - wx;
-              const top1 = hz - (1 - EYE) * FOCAL / t;
-              span(x, t, side, wx, TEXLIST[lt].px, lh, 1, clipTop, clip, TEXLIST[G.tallUp[lt] ?? lt].px);
+              if ((side === 0 && rdx < 0) || (side === 1 && rdy > 0)) wx = 1 - wx;   // so words on walls read the right way
+              const top1 = hz - (1 - EYE) * FOCAL / t, tb = t - 0.02;
+              span(x, t, side, wx, TEXLIST[lt].px, lh, 1, clipTop, clip, TEXLIST[G.tallUp[lt] ?? lt].px, lightIdx(px + rdx * tb, py + rdy * tb));
               clipTop = Math.max(clipTop, top1);
             }
           } else if (!prevOut && isOut) clipTop = Math.max(clipTop, hz - (1 - EYE) * FOCAL / t);   // looking out of a doorway
@@ -155,10 +167,10 @@ const View = (() => {
         }
         if (k === K_WALL) {
           let wx = side === 0 ? py + t * rdy : px + t * rdx; wx -= Math.floor(wx);
-          if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) wx = 1 - wx;
+          if ((side === 0 && rdx < 0) || (side === 1 && rdy > 0)) wx = 1 - wx;   // so words on walls read the right way
           const ti = prevDoor ? prevDoor.jamb : M.tex[i];
-          const hh = prevOut && anyTall && !prevDoor ? tallH[M.tex[i]] : 1;
-          span(x, t, side, wx, TEXLIST[ti].px, hh, 0, clipTop, clip, hh > 1 ? TEXLIST[G.tallUp[ti] ?? ti].px : null);
+          const hh = prevOut && anyTall && !prevDoor ? tallH[M.tex[i]] : 1, tb = t - 0.02;
+          span(x, t, side, wx, TEXLIST[ti].px, hh, 0, clipTop, clip, hh > 1 ? TEXLIST[G.tallUp[ti] ?? ti].px : null, lightIdx(px + rdx * tb, py + rdy * tb));
           if (first) { zbuf[x] = t; first = false; }
           const top = hz - (hh - EYE) * FOCAL / t;
           if (top < clip) clip = Math.max(0, Math.ceil(top - 0.5));
@@ -175,8 +187,8 @@ const View = (() => {
           for (const j of nb) if (j >= 0 && j < kind.length && kind[j] === K_WALL && tallH[M.tex[j]] > lh) { lh = tallH[M.tex[j]]; lt = M.tex[j]; }
           if (lh > 1) {
             let wx = side === 0 ? py + t * rdy : px + t * rdx; wx -= Math.floor(wx);
-            if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) wx = 1 - wx;
-            span(x, t, side, wx, TEXLIST[lt].px, lh, 1, clipTop, clip, TEXLIST[G.tallUp[lt] ?? lt].px);
+            if ((side === 0 && rdx < 0) || (side === 1 && rdy > 0)) wx = 1 - wx;   // so words on walls read the right way
+            span(x, t, side, wx, TEXLIST[lt].px, lh, 1, clipTop, clip, TEXLIST[G.tallUp[lt] ?? lt].px, lightIdx(px + rdx * (t - 0.02), py + rdy * (t - 0.02)));
             clipTop = Math.max(clipTop, hz - (1 - EYE) * FOCAL / t);
           }
           prevOut = 0;
@@ -187,9 +199,9 @@ const View = (() => {
         let wx = across === 0 ? py + tm * rdy : px + tm * rdx; wx -= Math.floor(wx);
         if (wx < d.open) { prevDoor = d; prevOut = outA[i]; continue; }   // through the gap
         let u = wx - d.open;   // where on the sliding panel the ray hit
-        if ((across === 0 && rdx > 0) || (across === 1 && rdy < 0)) u = 1 - u;
+        if ((across === 0 && rdx < 0) || (across === 1 && rdy > 0)) u = 1 - u;
         u = clamp(u, 0, 0.999);
-        span(x, tm, side, u, TEXLIST[d.exit && !G.bossAlive && d.texOpen !== undefined ? d.texOpen : d.tex].px, 1, 0, clipTop, clip);
+        span(x, tm, side, u, TEXLIST[d.exit && !G.bossAlive && d.texOpen !== undefined ? d.texOpen : d.tex].px, 1, 0, clipTop, clip, null, lightIdx(px + rdx * (tm - 0.02), py + rdy * (tm - 0.02)));
         if (first) { zbuf[x] = tm; first = false; }
         break;
       }
@@ -239,9 +251,9 @@ const View = (() => {
       const depth = s._d, scr = (RW / 2) * (1 + s._tx / depth), k = FOCAL / depth;
       if (s.line) { line(s); continue; }
       if (s.dot) {   // a particle: a little square of colour
-        const sz = Math.min(14, Math.max(1, s.size * k)), bx = scr - sz / 2, by = hz + (EYE - s.z) * k - sz / 2;
+        const sz = Math.min(14 * VS, Math.max(1, s.size * k)), bx = scr - sz / 2, by = hz + (EYE - s.z) * k - sz / 2;
         const x0 = Math.max(0, bx | 0), x1 = Math.min(RW - 1, (bx + sz) | 0), yA = Math.max(0, by | 0), yB = Math.min(RH - 1, (by + sz) | 0);
-        const c = s.glow ? s.col : lit(s.col, light(depth));
+        const c = s.glow ? s.col : lit(s.col, light(depth), lightIdx(s.x, s.y), flashAt(depth));
         for (let xx = x0; xx <= x1; xx++) { if (zbuf[xx] < depth) continue; for (let yy = yA; yy <= yB; yy++) buf[yy * RW + xx] = c; }
         continue;
       }
@@ -253,6 +265,7 @@ const View = (() => {
       const y0 = Math.max(0, Math.ceil(topY - 0.5)), y1 = Math.min(RH - 1, Math.floor(bottom - 0.5));
       if (x0 > x1 || y0 > y1) continue;
       const l = s.bright ? 256 : light(depth), flash = s.flash || 0;
+      const li = s.bright ? -1 : lightIdx(s.x, s.y), fa = s.bright ? 0 : flashAt(depth);   // lit where it stands
       const du = p.w / sw, dv = p.h / sh, px2 = p.px, pw = p.w;
       const flip = s.flip;
       for (let xx = x0; xx <= x1; xx++) {
@@ -262,7 +275,7 @@ const View = (() => {
         for (let yy = y0; yy <= y1; yy++, tv += dv) {
           const c = px2[(tv | 0) * pw + tu];
           if (!c) continue;
-          let o = lit(c, l);
+          let o = lit(c, l, li, fa);
           if (flash) o = whiten(o, flash);
           buf[yy * RW + xx] = o;
         }

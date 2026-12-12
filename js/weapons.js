@@ -362,6 +362,7 @@ function updateShots(dt) {
       continue;
     }
     const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
+    if (s.grav) s.vz -= s.grav * dt;
     s.z += (s.vz || 0) * dt;
     if (s.kind === 'flame') { s.vx *= Math.pow(0.15, dt); s.vy *= Math.pow(0.15, dt); s.r = 0.2 + s.t * 0.8; }
     const top = G.map.out[cellAt(nx, ny)] ? G.maxTall + 1 : 1;   // indoors the ceiling, outdoors the sky
@@ -370,6 +371,7 @@ function updateShots(dt) {
       if (s.kind === 'rocket') explode(s.x, s.y, s.dmg, s.blast, { by: s.owner });
       else if (s.kind === 'acid') { goo(s.x, s.y, s.z, 4); Sound.play('splat', s); }
       else if (s.kind === 'syringe') sparks(s.x, s.y, s.z, 3);
+      if (s.enemy && own(ENEMY_SHOTS, s.kind) && ENEMY_SHOTS[s.kind].wall) ENEMY_SHOTS[s.kind].wall(s);
       continue;
     }
     s.x = nx; s.y = ny;
@@ -380,6 +382,7 @@ function updateShots(dt) {
         if (Math.hypot(p.x - s.x, p.y - s.y) < p.r + s.r) {
           hurtPlayer(p, s.dmg, s);
           s.dead = true;
+          if (own(ENEMY_SHOTS, s.kind) && ENEMY_SHOTS[s.kind].hit) ENEMY_SHOTS[s.kind].hit(s, p);
           if (s.kind === 'acid') { goo(s.x, s.y, s.z, 5); Sound.play('acid', s); flashScreen('#7CFC4A', 0.35); }
           break;
         }
