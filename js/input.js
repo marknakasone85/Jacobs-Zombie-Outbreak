@@ -10,15 +10,15 @@
 //   Controller: left stick move, right stick look (up and down too), RT shoot, LT/B grenade, LB/RB weapon, X open/search, Y map, Start pause.
 
 const keys = Object.create(null);
-const INP = { fwd: 0, side: 0, turn: 0, look: 0, lookY: 0, pitch: 0, fire: false, run: false };   // lookY: mouse/touch up-down (radians), pitch: stick/keys up-down (-1..1)
+const INP = { fwd: 0, side: 0, turn: 0, look: 0, lookY: 0, pitch: 0, fire: false, run: false, aim: false };   // lookY: mouse/touch up-down (radians), pitch: stick/keys up-down (-1..1)
 const KEYMAP = table({
   KeyW: 'fwd', ArrowUp: 'fwd', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', KeyD: 'right',
   ArrowLeft: 'turnL', ArrowRight: 'turnR', Space: 'fire', ControlLeft: 'fire', ControlRight: 'fire', KeyJ: 'fire',
-  ShiftLeft: 'run', ShiftRight: 'run', PageUp: 'lookUp', PageDown: 'lookDown',
+  ShiftLeft: 'run', ShiftRight: 'run', PageUp: 'lookUp', PageDown: 'lookDown', KeyZ: 'aim',
 });
 const ACTIONS = table({
   KeyG: 'nade', KeyQ: 'next', KeyE: 'use', KeyF: 'use', KeyM: 'map', Tab: 'map', Escape: 'pause', KeyP: 'pause',
-  End: 'center', Home: 'center',
+  End: 'center', Home: 'center', KeyH: 'keys',
   Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4', Digit5: 'slot5', Digit6: 'slot6', Digit7: 'slot7',
 });
 const actionQ = [];
@@ -51,7 +51,7 @@ function setupInput(cv) {
   addEventListener('mousemove', e => {
     if (!inGame() || touch.on) return;
     // with the pointer locked, the mouse turns you; without (some browsers refuse), moving over the game still turns
-    if (locked() || e.target === cv) { INP.look += (e.movementX || 0) * 0.0026 * (save.sens || 1); INP.lookY += (e.movementY || 0) * 0.0026 * (save.sens || 1); }
+    if (locked() || e.target === cv) { const z = G.zoomNow || 1; INP.look += (e.movementX || 0) * 0.0026 * (save.sens || 1) / z; INP.lookY += (e.movementY || 0) * 0.0026 * (save.sens || 1) / z; }
   });
   cv.addEventListener('wheel', e => { if (inGame()) { e.preventDefault(); actionQ.push(e.deltaY > 0 ? 'next' : 'prev'); } }, { passive: false });
   document.addEventListener('pointerlockchange', () => { if (!locked() && G.state === 'play' && !touch.on && !G.noPauseOnUnlock) actionQ.push('pause'); G.noPauseOnUnlock = false; });
@@ -76,6 +76,7 @@ const TBTN = {
   next: { x: 892, y: 262, r: 36, label: 'GUN' },
   map: { x: 912, y: 160, r: 26, label: 'MAP' },
   pause: { x: 32, y: 32, r: 24, label: 'II' },
+  aim: { x: 782, y: 236, r: 30, label: 'AIM', when: () => G.me && !WEAPONS[G.me.weapon].melee },   // turns aiming on and off
   use: { x: 736, y: 318, r: 34, label: 'USE', when: () => !!(G.look && (G.look.kind === 'search' || G.look.kind === 'searched' || G.look.kind === 'door')) },   // only there when something can be used
 };
 function touchPos(t) {
@@ -95,14 +96,16 @@ function onTouch(e) {
     if (e.type === 'touchstart') {
       let hit = null;
       for (const k in TBTN) { const b = TBTN[k]; if ((!b.when || b.when()) && Math.hypot(p.x - b.x, p.y - b.y) < b.r + 10) hit = k; }
+      const slot = !hit && G.me && !G.me.dead ? weaponBarHit(p.x, p.y) : 0;   // a tap on the weapon bar picks that gun
+      if (slot) { actionQ.push('slot' + slot); continue; }
       if (hit === 'fire') { touch.fire = { id, x: p.x, y: p.y }; }
       else if (hit) { actionQ.push(hit); touch.btns[hit] = 0.15; }
       else if (p.x < W * 0.42 && !touch.stick) touch.stick = { id, ox: p.x, oy: p.y, x: p.x, y: p.y };
       else if (!touch.look) touch.look = { id, x: p.x, y: p.y };
     } else if (e.type === 'touchmove') {
       if (touch.stick && touch.stick.id === id) { touch.stick.x = p.x; touch.stick.y = p.y; }
-      if (touch.look && touch.look.id === id) { INP.look += (p.x - touch.look.x) * 0.0085 * (save.sens || 1); INP.lookY += (p.y - touch.look.y) * 0.006 * (save.sens || 1); touch.look.x = p.x; touch.look.y = p.y; }
-      if (touch.fire && touch.fire.id === id) { INP.look += (p.x - touch.fire.x) * 0.0085 * (save.sens || 1); INP.lookY += (p.y - touch.fire.y) * 0.006 * (save.sens || 1); touch.fire.x = p.x; touch.fire.y = p.y; }
+      if (touch.look && touch.look.id === id) { const z = G.zoomNow || 1; INP.look += (p.x - touch.look.x) * 0.0085 * (save.sens || 1) / z; INP.lookY += (p.y - touch.look.y) * 0.006 * (save.sens || 1) / z; touch.look.x = p.x; touch.look.y = p.y; }
+      if (touch.fire && touch.fire.id === id) { const z = G.zoomNow || 1; INP.look += (p.x - touch.fire.x) * 0.0085 * (save.sens || 1) / z; INP.lookY += (p.y - touch.fire.y) * 0.006 * (save.sens || 1) / z; touch.fire.x = p.x; touch.fire.y = p.y; }
     } else {
       if (touch.stick && touch.stick.id === id) touch.stick = null;
       if (touch.look && touch.look.id === id) touch.look = null;
@@ -128,7 +131,7 @@ function pollPads(dt) {
     const ry = ax(3); out.pitch -= Math.sign(ry) * ry * ry;   // right stick up = look up
     if (b(7) || b(0)) out.fire = true;
     if (b(10)) out.run = true;
-    const map = { nade: b(6) || b(1), prev: b(4), next: b(5), map: b(3), pause: b(9), use: b(2) };
+    const map = { nade: b(6) || b(1), prev: b(4), next: b(5), map: b(3), pause: b(9), use: b(2), aim: b(11) };   // aim: the right stick's click toggles it
     for (const k in map) if (map[k]) now[k] = true;
   }
   for (const k in now) if (!PADS.held[k]) { actionQ.push(k); if (G.state === 'map') actionQ.push('any'); lastInput = 'pad'; }
@@ -158,5 +161,6 @@ function readInput(dt) {
   INP.pitch = clamp(pad.pitch + (k('PageUp') ? 1 : 0) - (k('PageDown') ? 1 : 0), -1, 1);
   INP.fire = mouseDown || k('Space') || k('ControlLeft') || k('ControlRight') || k('KeyJ') || pad.fire || !!touch.fire;
   INP.run = k('ShiftLeft') || k('ShiftRight') || pad.run;
+  INP.aim = k('KeyZ') || !!G.aimLock;   // hold Z, or the AIM button / right stick click turn it on and off
   for (const b in touch.btns) touch.btns[b] = Math.max(0, touch.btns[b] - dt);
 }

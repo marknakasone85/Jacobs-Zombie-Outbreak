@@ -342,6 +342,32 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
 - Bots: `carControl(p, wantA, aimA)` in tools/test_helpers.js steers with the keys towards an angle and aims the view;
   `guidePlay` and `autoPlay` drive when `p.car` is set.
 
+## Upgrades, coins, aiming, the weapon bar and the key guide (v0.10)
+- **Upgrades** (`UPGRADES` in js/game.js, the shop's third tab ARMOR AND UPGRADES, which glows when you can afford
+  one): Max Health (125/150/175/200: 120, 250, 400, 600 coins), Armor Plating (start every level with 25/50/75/100
+  armor: 100, 200, 350, 500), Damage (+10/20/30% for every weapon, `p.dmgMul`: 150, 300, 500), Ammo Bag (+25/50% of
+  every ammo kind and +3/6 grenades, `ammoMax(P, k)` / `nadeMax(P)` replace `AMMO[k].max` / `GRENADE.max`
+  everywhere: 120, 300). `save.player.up = { hp, plate, dmg, bag }`; `makePlayer` applies them (and you now really
+  start a level with your full health: before, Health Boost only raised the most you could heal to). The top level
+  sells back for what it cost. Old saves: Health Boost (150) = Max Health 2, Mega Health (200) = 4. Wi-Fi friends'
+  upgrades travel in their profile (`cleanProfile` = `cleanSave`, `profileOf` copies `up`). The armor vest (refill
+  now, 50) moved to that tab; the AMMO tab has ammo and grenades. The pause screen lists your upgrades.
+- **Coins fly to you** (js/items.js): a zombie's coins go to whoever killed it (`o.killer`, set in `hurtZombie`; a
+  flare's or flame's owner counts), a broken box's to whoever broke it, from anywhere and through walls; otherwise to
+  the nearest player. Coins lying on the map come to you within `COIN_MAGNET` (4 cells) when you can see them
+  (`attractCoins`). The arrow bot now collects ~5,600 coins in the whole game (300-700 a level; it was ~2,500), and
+  the upgrades cost ~3,900 and the guns more, so there's always something to save for.
+- **Aiming** (js/weapons.js `ZOOM`, `SCOPED`, `zoomOf`): hold Z (`INP.aim`; the right stick's click and the phone's
+  AIM button toggle `G.aimLock`): `p.aimK` rises to 1 in ~0.15 s; the view zooms by the gun's ZOOM (`cam.zoom`:
+  the renderer's `focal`/`plane` are per frame, `View.focal()`), shots spread 65% less, you walk 40% slower, and the
+  mouse/touch/stick turn slower by the zoom (`G.zoomNow`). The rifle (2.6x) and the laser (2.2x) show a scope
+  (`drawScope`) instead of the gun. Tested: SMG at a rat 16 cells away 36% -> 98% hits. Wi-Fi: friends send `z`.
+- **The weapon bar** (js/hud.js `drawWeaponBar`, above the weapon panel): slots 1-7 with the guns you carry, the one
+  in your hand in gold, EMPTY when out of ammo, x2 when a slot has two; a phone taps it (`weaponBarHit`).
+- **The key guide** (`drawKeyGuide`, down the left side): every key and what it does (driving keys in the truck, the
+  controller's when one is used, none on phones: their buttons are labelled). H or KEYS ON SCREEN: OFF in the pause
+  menu hides it (`save.keysOff`).
+
 ## The death scene (v0.9, js/death.js)
 - `p.deadT` drives it: 0-0.9 s you fall (the view's eye height drops to 0.1 and it tips over: `deathCam` returns
   { x, y, a, hz, eye, roll }; `View.draw` takes `cam.eye`, and `render` rotates the picture by `roll`); 0.25-3 s blood
@@ -373,6 +399,11 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   - `git push` signs in through the GitHub CLI (`gh`, account marknakasone85), set in this repo's `.git/config`. If
     GitHub says it isn't signed in: `gh auth login --hostname github.com --git-protocol https --web </dev/null` in a
     Terminal tab, and the owner enters the one-time code at github.com/login/device.
+- Version 0.10 (2026-12-12), after the owner played 0.9: upgrades in the shop's ARMOR AND UPGRADES tab ("it wasn't
+  really clear if there was armor and health upgrades... some way to increase levels as time goes on"), coins fly to
+  you ("you shouldn't have to walk around to go grab 1 coin"), aiming with zoom on Z ("not right click" on a Mac),
+  the keys on screen and a weapon bar ("all the keys and what they do should be displayed... how you switch between
+  [guns]"). See "Upgrades, coins, aiming, the weapon bar and the key guide (v0.10)".
 - Version 0.9 (2026-12-12): the death scene (the owner: "when you die by the zombies... you get on the ground... the
   blood pours down, it zooms out, and then you show them eating the player for a few seconds"). See "The death scene".
 - Version 0.8 (2026-12-12): Wi-Fi co-op like Parts 1 and 2 (the owner: "Home Wi-Fi, like 1 and 2"; they had been

@@ -42,9 +42,18 @@ const AMMO = table({
 const PISTOL_MIN = 60;   // the pistol starts every level with at least this many bullets, so you're never stuck
 const GRENADE = { dmg: 160, blast: 2.7, fuse: 1.6, max: 9 };
 
+// ---- Aiming (v0.10, the owner: "with some guns, like, the range is different, but there should be a way to like aim and
+// kind of zoom in... It can't be right click") ----
+// Hold Z (the right stick's click or the AIM button toggle it): the view zooms in by the gun's ZOOM, shots spread a lot
+// less, and you walk slower. Scoped guns (the rifle, the laser) show a scope instead of the gun. Melee doesn't aim.
+const ZOOM = table({ pistol: 1.35, flaregun: 1.3, magnum: 1.6, shotgun: 1.25, autoshotgun: 1.25, smg: 1.4, rifle: 2.6, minigun: 1.3, flamer: 1.15, rocket: 1.6, laser: 2.2 });
+const SCOPED = new Set(['rifle', 'laser']);
+const zoomOf = p => 1 + ((own(ZOOM, p.weapon) ? ZOOM[p.weapon] : 1) - 1) * (p.aimK || 0);
+
 // ---- Shooting ----
 function updateWeapon(p, dt, firing) {
   const wp = WEAPONS[p.weapon];
+  p.aimK = approach(p.aimK || 0, p.aiming && !wp.melee && !(p.switchT > 0) && !p.dead ? 1 : 0, dt * 7);
   p.cool -= dt;
   p.kick = Math.max(0, p.kick - dt * (wp.auto ? 9 : 4));
   p.flash = Math.max(0, p.flash - dt * 12);
@@ -70,7 +79,7 @@ function updateWeapon(p, dt, firing) {
   p.autoSwitched = false;
   p.cool = wp.cd;
   if (wp.melee) { p.swing = 0; p.swung = false; Sound.play(wp.sound, p); return; }
-  if (wp.ammo && !G.ghost) { p.ammo[wp.ammo]--; if (p === G.me && p.ammo[wp.ammo] <= AMMO[wp.ammo].max * 0.06 && typeof tip === 'function') tip('lowammo'); }
+  if (wp.ammo && !G.ghost) { p.ammo[wp.ammo]--; if (p === G.me && p.ammo[wp.ammo] <= ammoMax(p, wp.ammo) * 0.06 && typeof tip === 'function') tip('lowammo'); }
   p.kick = 1; p.flash = 1; G.light = Math.max(G.light, wp.flame ? 0.35 : 0.8);
   if (wp.sound && !wp.spin) Sound.play(wp.sound, p);
   else if (wp.spin && Math.random() < 0.5) Sound.play('mini', p);
@@ -83,7 +92,8 @@ function updateWeapon(p, dt, firing) {
   if (wp.beam) return fireBeam(p, wp);
   const base = p.a + aimAssist(p, wp), sl = aimUpDown(p, base);
   SHOT_HITS.clear();
-  for (let k = 0; k < (wp.pellets || 1); k++) { const f = k ? 1 : 0.4; hitscan(p, base + rand(-1, 1) * wp.spread * f, wp, sl + rand(-1, 1) * wp.spread * f * 0.7); }
+  const steady = 1 - 0.65 * (p.aimK || 0);   // aiming: much tighter
+  for (let k = 0; k < (wp.pellets || 1); k++) { const f = (k ? 1 : 0.4) * steady; hitscan(p, base + rand(-1, 1) * wp.spread * f, wp, sl + rand(-1, 1) * wp.spread * f * 0.7); }
   if (wp.blastBack) blastBack(p, wp);
   if (wp.pellets) shake(0.12);
 }
@@ -111,6 +121,7 @@ function bestMelee(p) {
 function switchWeapon(p, id) {
   if (!p.owned.includes(id) || id === p.weapon || p.nextWeapon === id) return;
   p.nextWeapon = id; p.switchT = 0.3; p.swing = -1;
+  if (p === G.me) G.swapT = G.time;   // the weapon bar lights up for a moment
 }
 // Next/previous gun you own (Q, the mouse wheel, LB/RB).
 // In the truck (js/vehicle.js) only guns: you can't swing a bat out of the window (out of ammo it still falls back to melee).

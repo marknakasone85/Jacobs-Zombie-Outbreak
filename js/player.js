@@ -11,7 +11,9 @@ function makePlayer(id, from) {
   const s = from || save.player;
   return {
     id, x: 0, y: 0, a: 0, pitch: 0, r: P_RADIUS, vx: 0, vy: 0, kx: 0, ky: 0,
-    hp: 100, maxHp: s.maxHp || 100, armor: s.armor || 0, keys: {},
+    // upgrades (js/game.js UPGRADES): health and armor plating at the start of every level, damage for every weapon
+    up: { hp: upLevel(s, 'hp'), plate: upLevel(s, 'plate'), dmg: upLevel(s, 'dmg'), bag: upLevel(s, 'bag') },
+    hp: 100 + 25 * upLevel(s, 'hp'), maxHp: 100 + 25 * upLevel(s, 'hp'), armor: Math.max(s.armor || 0, 25 * upLevel(s, 'plate')), dmgMul: 1 + 0.1 * upLevel(s, 'dmg'), keys: {},
     owned: s.owned.slice(), ammo: Object.assign({ bullets: 0, shells: 0, rockets: 0, fuel: 0, cells: 0 }, s.ammo),
     grenades: s.grenades, coins: s.coins, weapon: s.weapon && s.owned.includes(s.weapon) ? s.weapon : 'pistol',
     cool: 0, kick: 0, flash: 0, swing: -1, throwT: -1, switchT: 0, nextWeapon: null, spin: 0, spinV: 0,
@@ -38,6 +40,7 @@ function updatePlayer(p, dt) {
   markSeen(p);
   pickUps(p);
   updateSearch(p, dt);
+  p.aiming = !!I.aim;
   if (p.remote) G.muteFor = p.id;   // a Wi-Fi friend's own gun: their device already played it (js/netgame.js)
   updateWeapon(p, dt, I.fire && G.state === 'play' && !p.search && !p.menu);
   G.muteFor = -1;
@@ -46,11 +49,11 @@ function updatePlayer(p, dt) {
 function walk(p, dt, I = INP) {
   // turning
   p.a += I.look; I.look = 0;
-  p.a += I.turn * TURN * dt * (I.run ? 1.15 : 1);
+  p.a += I.turn * TURN * dt * (I.run ? 1.15 : 1) / zoomOf(p);   // turning slower when zoomed in
   p.a = (p.a + Math.PI * 4) % (Math.PI * 2);
   // moving
   const water = G.map.water[cellAt(p.x, p.y)] ? 0.7 : 1;
-  const sp = (I.run ? SPRINT : WALK) * water;
+  const sp = (I.run ? SPRINT : WALK) * water * (1 - 0.4 * (p.aimK || 0));   // aiming: walking slower
   const ca = Math.cos(p.a), sa = Math.sin(p.a);
   let mx = ca * I.fwd - sa * I.side, my = sa * I.fwd + ca * I.side;
   const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }

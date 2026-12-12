@@ -19,6 +19,10 @@ const ITEMS = table({
   Y: { spr: 'key_yellow', key: 'yellow' },
 });
 const MAX_HP = 100, MAX_ARMOR = 100;
+// Upgrades (UPGRADES in js/game.js) on a player or a saved player: P.up = { hp, plate, dmg, bag } (levels).
+const upLevel = (P, id) => (P && P.up && Number.isInteger(P.up[id]) ? P.up[id] : 0);
+const ammoMax = (P, k) => Math.round(AMMO[k].max * (1 + 0.25 * upLevel(P, 'bag')));   // the Ammo Bag: +25% a level
+const nadeMax = P => GRENADE.max + 3 * upLevel(P, 'bag');
 
 // A picture by name, or a plain placeholder if the art for it is missing.
 function sprPic(name) {
@@ -82,12 +86,12 @@ function dropLoot(z) {
   // armour: riot zombies' vests often, cops and soldiers now and then (v0.5: the owner wanted more armor)
   const vest = z.type === 'riot' ? 0.5 : ARMED_SKINS.includes(z.skin) ? 0.12 : z.T.hp >= 150 ? 0.15 : 0;
   if (Math.random() < vest) dropArmor(z.x + rand(-0.2, 0.2), z.y + rand(-0.2, 0.2), 25);
-  const armed = ARMED_SKINS.includes(z.skin), low = kinds.some(k => p.ammo[k] < AMMO[k].max * 0.15);
+  const armed = ARMED_SKINS.includes(z.skin), low = kinds.some(k => p.ammo[k] < ammoMax(p, k) * 0.15);
   let chance = armed ? 0.5 : z.T.hp >= 150 ? 0.45 : z.T.small ? 0.04 : 0.2;
   if (low) chance *= 2;
   if (Math.random() > chance || !kinds.length) return;
   // armed zombies carry bullets; anything else drops the ammo you're lowest on
-  const k = armed && kinds.includes('bullets') ? 'bullets' : kinds.sort((a, b) => p.ammo[a] / AMMO[a].max - p.ammo[b] / AMMO[b].max)[0];
+  const k = armed && kinds.includes('bullets') ? 'bullets' : kinds.sort((a, b) => p.ammo[a] / ammoMax(p, a) - p.ammo[b] / ammoMax(p, b))[0];
   dropAmmo(z.x, z.y, k, AMMO[k].drop * (z.T.hp >= 150 ? 2 : 1));
 }
 // The kinds of ammo your guns use.
@@ -101,29 +105,32 @@ function dropAmmo(x, y, kind, n) {
   G.items.push({ x, y, I: { spr: A.spr, ammo: kind }, n, pic, scale: h / pic.h, z: 0, bob: rand(6), drop: true });
 }
 
-// Coins that fly out of a zombie. value = coins; fractions are a chance (a rat drops a coin now and then).
-function dropCoins(x, y, value) {
+// Coins that fly out of a zombie (or a crate): they pop out, then fly to `to` (whoever killed it or broke it; else the
+// nearest player) from anywhere (v0.10, the owner: "if you kill the zombie, you get the coins, it flies to you").
+// value = coins; fractions are a chance (a rat drops a coin now and then).
+function dropCoins(x, y, value, to) {
   let n = Math.floor(value) + (Math.random() < value % 1 ? 1 : 0);
   if (n <= 0) return;
   const each = n >= 20 ? 5 : 1;
   n = Math.ceil(n / each);
   for (let k = 0; k < n; k++) {
     const a = rand(Math.PI * 2), sp = rand(0.6, 2.2);
-    G.coins.push({ x, y, z: 0.4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: rand(1.2, 2.6), value: each, t: 0, spin: rand(4) });
+    G.coins.push({ x, y, z: 0.4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: rand(1.2, 2.6), value: each, t: -k * 0.05, spin: rand(4), to: to && to.ammo ? to : null });
   }
 }
 function updateCoins(dt) {
+  attractCoins(dt);
   for (const c of G.coins) {
     c.t += dt; c.spin += dt * 8;
-    const p = nearestPlayer(c.x, c.y);
-    if (p && c.t > 0.35) {
+    const p = c.to && !c.to.dead && G.players.includes(c.to) ? c.to : nearestPlayer(c.x, c.y);
+    if (p && c.t > (c.home ? 0 : 0.4)) {   // after a little pop: straight to you, faster and faster, over anything in the way
       const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
-      if (d < 2.6) {   // pulled in like a black hole, faster and faster
-        const pull = (2.8 - d) * 9 + c.t * 2;
-        c.vx += dx / d * pull * dt; c.vy += dy / d * pull * dt;
-      }
-      if (d < p.r + 0.15) { c.taken = true; gainCoins(p, c.value); continue; }
+      if (d < p.r + 0.2) { c.taken = true; gainCoins(p, c.value); continue; }
+      const step = Math.min(d, Math.min(18, 3 + Math.max(0, c.t) * 16) * dt);
+      c.x += dx / d * step; c.y += dy / d * step; c.z += (0.42 - c.z) * Math.min(1, dt * 6);
+      continue;
     }
+    if (c.t < 0) continue;
     c.vz -= 9 * dt; c.z += c.vz * dt;
     if (c.z < 0.08) { c.z = 0.08; c.vz *= -0.35; c.vx *= 0.7; c.vy *= 0.7; }
     const ox = c.x, oy = c.y;
@@ -132,6 +139,23 @@ function updateCoins(dt) {
     c.vx *= Math.pow(0.4, dt); c.vy *= Math.pow(0.4, dt);
   }
   G.coins = G.coins.filter(c => !c.taken);
+}
+// Coins lying on the map come to you once you're close and can see them (COIN_MAGNET cells): no walking onto each one.
+const COIN_MAGNET = 4;
+function attractCoins(dt) {
+  G.coinLookT = (G.coinLookT || 0) - dt;
+  if (G.coinLookT > 0) return;
+  G.coinLookT = 0.15;
+  let any = false;
+  for (const it of G.items) {
+    if (it.taken || !it.I || !it.I.coins) continue;
+    const p = nearestPlayer(it.x, it.y);
+    if (!p || dist2(p.x, p.y, it.x, it.y) > COIN_MAGNET * COIN_MAGNET || !canSee(p.x, p.y, it.x, it.y)) continue;
+    it.taken = any = true;
+    const n = it.I.coins >= 20 ? 5 : 1, each = Math.round(it.I.coins / n);
+    for (let k = 0; k < n; k++) G.coins.push({ x: it.x + rand(-0.12, 0.12), y: it.y + rand(-0.12, 0.12), z: 0.15, vx: 0, vy: 0, vz: 0, value: each, t: -k * 0.07, spin: rand(4), to: p, home: true });
+  }
+  if (any) G.items = G.items.filter(it => !it.taken);
 }
 function gainCoins(p, n) {
   p.coins += n; p.coinFlash = 1;
@@ -146,7 +170,7 @@ function pickUps(p) {
     if (it.wpn) {
       const wp = WEAPONS[it.wpn], first = !p.owned.includes(it.wpn);
       if (first) { p.owned.push(it.wpn); switchWeapon(p, it.wpn); banner(wp.name.toUpperCase() + '!', 'YOU FOUND A NEW WEAPON'); Sound.play('levelup'); if (wp.special && p === G.me) noteSay('NEW WEAPON: ' + wp.special); }
-      if (wp.ammo) p.ammo[wp.ammo] = Math.min(AMMO[wp.ammo].max, p.ammo[wp.ammo] + AMMO[wp.ammo].give);
+      if (wp.ammo) p.ammo[wp.ammo] = Math.min(ammoMax(p, wp.ammo), p.ammo[wp.ammo] + AMMO[wp.ammo].give);
       if (!first) toast(wp.name.toUpperCase() + ' AMMO', AMMO[wp.ammo] ? AMMO[wp.ammo].col : '#fff');
       it.taken = true; Sound.play('pickup'); flashScreen('#ffd23f', 0.25);
       continue;
@@ -154,8 +178,8 @@ function pickUps(p) {
     const I = it.I;
     if (I.heal) { if (p.hp >= p.maxHp) continue; p.hp = Math.min(p.maxHp, p.hp + I.heal); toast(`+${I.heal} HEALTH`, '#7CFC4A'); Sound.play('heal'); flashScreen('#7CFC4A', 0.25); }
     else if (I.armor) { if (p.armor >= MAX_ARMOR) continue; p.armor = Math.min(MAX_ARMOR, p.armor + I.armor); toast(`+${I.armor} ARMOR`, '#5ab0ff'); Sound.play('armor'); flashScreen('#5ab0ff', 0.25); }
-    else if (I.ammo) { const A = AMMO[I.ammo], n = it.n || A.pick; if (p.ammo[I.ammo] >= A.max) continue; p.ammo[I.ammo] = Math.min(A.max, p.ammo[I.ammo] + n); toast(`+${n} ${A.name}`, A.col); Sound.play('pickup'); }
-    else if (I.nades) { if (p.grenades >= GRENADE.max) continue; p.grenades = Math.min(GRENADE.max, p.grenades + I.nades); toast(`+${I.nades} GRENADES`, '#7CFC4A'); Sound.play('pickup'); }
+    else if (I.ammo) { const A = AMMO[I.ammo], n = it.n || A.pick, max = ammoMax(p, I.ammo); if (p.ammo[I.ammo] >= max) continue; p.ammo[I.ammo] = Math.min(max, p.ammo[I.ammo] + n); toast(`+${n} ${A.name}`, A.col); Sound.play('pickup'); }
+    else if (I.nades) { if (p.grenades >= nadeMax(p)) continue; p.grenades = Math.min(nadeMax(p), p.grenades + I.nades); toast(`+${I.nades} GRENADES`, '#7CFC4A'); Sound.play('pickup'); }
     else if (I.coins) { gainCoins(p, I.coins); if (I.coins > 5) toast(`+${I.coins} COINS`, '#ffd23f'); }
     else if (I.key) {
       for (const q of G.players) q.keys[I.key] = true;

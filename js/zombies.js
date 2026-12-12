@@ -466,7 +466,7 @@ function hurtZombie(z, dmg, from, o = {}) {
   const had = z.hp;
   z.hp -= dmg;
   // the bar over its head and a number popping off it (js/hud.js), on the screen of whoever hit it
-  const who = from && from.ammo ? from : o.by && o.by.ammo ? o.by : null;
+  const who = from && from.ammo ? from : from && from.owner && from.owner.ammo ? from.owner : o.by && o.by.ammo ? o.by : null;
   if (who) hitShown(who, z, Math.min(dmg, Math.max(0, had)), !!o.head, z.hp <= 0); else z.barT = G.time;
   if (!o.quiet) { z.flash = 1; z.hurtT = 0.15; if (Math.random() < 0.5) Sound.zombie(z, 'hit'); }
   if (from && !z.T.boss && !o.quiet) {
@@ -474,7 +474,7 @@ function hurtZombie(z, dmg, from, o = {}) {
     z.kx += Math.cos(a) * k; z.ky += Math.sin(a) * k;
   }
   if (z.state === 'idle') wakeZombie(z);
-  if (z.hp <= 0) killZombie(z, o);
+  if (z.hp <= 0) { o.killer = who; killZombie(z, o); }
   return true;
 }
 function hitShown(who, z, dmg, head, kill) {
@@ -487,7 +487,7 @@ function killZombie(z, o = {}) {
   G.kills++;
   Sound.zombie(z, 'die');
   gooBurst(z.x, z.y, z.T.boss ? 40 : z.T.small ? 6 : 14, z.T.r);
-  dropCoins(z.x, z.y, z.T.coins);
+  dropCoins(z.x, z.y, z.T.coins, o.killer);   // they fly to whoever got it
   dropLoot(z);
   if (!z.T.boss && (o.gib || o.dust)) {
     z.gone = true;

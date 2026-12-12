@@ -14,6 +14,8 @@ hospital, the streets, a police station, the subway, a school, a shopping mall, 
 the airport, a drive down the highway in a pickup truck and an army bunker, down into the secret lab under the old
 army base.
 
+**Version 0.10**: upgrades in the shop (more health, armor plating, damage and a bigger ammo bag for the whole game),
+coins fly to you, hold Z to aim and zoom (the rifle has a scope), and the keys and your guns are shown on screen.
 **Version 0.9**: when the zombies get you, you fall, blood runs down the screen, and the camera pulls back to show them
 feeding on you. **Version 0.8**: play together on your home Wi-Fi, up to 4 friends on their own computers, tablets and phones (in The
 Highway, friends ride in the back of the truck and shoot while you drive). **Version 0.7**: The Highway, a driving
@@ -82,8 +84,9 @@ Nothing goes over the internet: the game is shared from one computer in your hom
 | Move | W A S D or the arrow keys | left thumb (a stick appears) | left stick |
 | Look (also up and down) | the mouse (click the game first); Page Up / Page Down, End = straight ahead | drag with the right thumb | right stick |
 | Shoot | click, Space or Ctrl | hold FIRE (drag it to aim too) | RT |
+| Aim and zoom in | hold Z | AIM | click the right stick |
 | Grenade | G or right-click | NADE | LT or B |
-| Change weapon | Q, mouse wheel, 1-7 (1 = machete, knuckles) | GUN | LB / RB |
+| Change weapon (the weapon bar shows your guns) | Q, mouse wheel, 1-7 (1 = machete, knuckles) | GUN, or tap the weapon bar | LB / RB |
 | Open a door, search | walk into it, or E | walk into it, USE | X |
 | Map | M (twice for the big map) | MAP | Y |
 | Pause | Esc or P | II | Start |
@@ -95,6 +98,8 @@ Nothing goes over the internet: the game is shared from one computer in your hom
   phones and controllers the game helps your aim onto the body; AIM UP/DOWN: AUTO in the pause menu aims for you.
 - **COMMANDER is on the radio** during every level: what you're looking for, and where the exit leads once the boss
   is down (to the next place on the way to the cure).
+- **The keys are on screen** (left side; H hides them), and the **weapon bar** (bottom right) shows every gun you
+  carry and its number key.
 - **The arrow at the top shows what to do next and which way to go**: find the keycards, beat the boss, get to the
   exit. The dots on the minimap and the big map show the way too. (HELP ARROW in the pause menu turns it off.)
 - **Tips** pop up the first time something new happens. The pause menu has the mission list, and TIPS: ON shows
@@ -107,9 +112,11 @@ Nothing goes over the internet: the game is shared from one computer in your hom
   drop ammo (cops and soldiers most). You can carry plenty (400 bullets, 100 shells...) and it builds up between
   levels. Out of ammo? The **machete** and the **brass knuckles** never run out. Riot zombies, cops, soldiers and every
   boss drop **armor** too.
-- Zombies drop coins, and more are hidden everywhere (some behind **secret walls**: push walls that look a bit
-  different). Spend them in the gun shop between levels: guns, ammo, armor. Changed your mind? **SELL** it back:
-  guns and health upgrades give back everything they cost (swap freely), ammo and grenades give back half.
+- Zombies drop coins that fly straight to you (so do boxes you break, and coins close by), and more are hidden everywhere (some behind **secret walls**: push walls that look a bit
+  different). Spend them in the gun shop between levels: guns, ammo, and in **ARMOR AND UPGRADES** upgrades that
+  last the whole game: Max Health (up to 200), Armor Plating (start every level with armor), Damage (up to +30%) and
+  a bigger Ammo Bag. Changed your mind? **SELL** it back: guns and upgrades give back everything they cost (swap
+  freely), ammo and grenades give back half.
 - Shoot the red barrels when zombies are next to them. Green ones leave a cloud that hurts zombies.
 - **Health bars** show over the zombies you hit (tougher kinds have longer bars), and every hit pops a number: white
   on the body, gold on the head, red for the hit that beats it. HEALTH BARS: OFF in the pause menu hides them.

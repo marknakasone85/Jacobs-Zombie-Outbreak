@@ -12,7 +12,7 @@ const G = {
 };
 
 // ---- Saving ----
-const newPlayerSave = () => ({ owned: STARTER.slice(), had: STARTER.slice(), ammo: { bullets: PISTOL_MIN, shells: 0, rockets: 0, fuel: 0, cells: 0 }, grenades: 3, coins: 0, armor: 0, maxHp: 100, weapon: 'pistol' });
+const newPlayerSave = () => ({ owned: STARTER.slice(), had: STARTER.slice(), ammo: { bullets: PISTOL_MIN, shells: 0, rockets: 0, fuel: 0, cells: 0 }, grenades: 3, coins: 0, armor: 0, maxHp: 100, weapon: 'pistol', up: { hp: 0, plate: 0, dmg: 0, bag: 0 } });
 const int = (v, d) => (Number.isFinite(+v) ? Math.floor(+v) : d);
 // Saves count levels by their place in LEVELS. When levels were added in between, older saves are moved by the ids
 // of the order they were made with (s.lvv: none = 1, the first six (v0.1 - v0.3); 2 = twelve (v0.4 - v0.6)).
@@ -34,22 +34,26 @@ function migrateLevels(s) {
 }
 function cleanSave(s) {
   s = migrateLevels(s);
-  const o = { v: 1, lvv: LEVEL_LAYOUT, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, aimAuto: false, bars: true, tips: {}, player: newPlayerSave(), best: {} };
+  const o = { v: 1, lvv: LEVEL_LAYOUT, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, aimAuto: false, bars: true, keysOff: false, tips: {}, player: newPlayerSave(), best: {} };
   if (!s || typeof s !== 'object') return o;
   o.unlocked = clamp(int(s.unlocked, 1), 1, LEVELS.length);
   o.beaten = Array.isArray(s.beaten) ? [...new Set(s.beaten.filter(i => Number.isInteger(i) && i >= 0 && i < LEVELS.length))] : [];
   o.diff = typeof s.diff === 'string' && own(DIFFS, s.diff) ? s.diff : 'normal';
   o.muted = !!s.muted; o.sens = clamp(+s.sens || 1, 0.3, 3); o.showMap = s.showMap === 0 ? 0 : 1;
-  o.guide = s.guide !== false; o.tipsOff = s.tipsOff === true; o.aimAuto = s.aimAuto === true; o.bars = s.bars !== false;
+  o.guide = s.guide !== false; o.tipsOff = s.tipsOff === true; o.aimAuto = s.aimAuto === true; o.bars = s.bars !== false; o.keysOff = s.keysOff === true;
   if (s.tips && typeof s.tips === 'object') for (const id in TIPS) if (own(s.tips, id) && s.tips[id]) o.tips[id] = 1;
   const P = s.player && typeof s.player === 'object' ? s.player : {};
   if (Array.isArray(P.owned)) o.player.owned = [...new Set([...STARTER, ...P.owned.filter(id => typeof id === 'string' && own(WEAPONS, id))])];
   o.player.had = [...new Set([...o.player.owned, ...(Array.isArray(P.had) ? P.had.filter(id => typeof id === 'string' && own(WEAPONS, id)) : [])])];
-  for (const k in AMMO) o.player.ammo[k] = clamp(int(P.ammo && P.ammo[k], k === 'bullets' ? PISTOL_MIN : 0), 0, AMMO[k].max);
-  o.player.grenades = clamp(int(P.grenades, 3), 0, GRENADE.max);
+  // upgrades (v0.10); saves from before had only the Health Boost (150) and Mega Health (200)
+  const U = P.up && typeof P.up === 'object' && !Array.isArray(P.up) ? P.up : null;
+  for (const u of UPGRADES) o.player.up[u.id] = clamp(int(U ? U[u.id] : 0, 0), 0, u.prices.length);
+  if (!U) o.player.up.hp = P.maxHp === 200 ? 4 : P.maxHp === 150 ? 2 : 0;
+  for (const k in AMMO) o.player.ammo[k] = clamp(int(P.ammo && P.ammo[k], k === 'bullets' ? PISTOL_MIN : 0), 0, ammoMax(o.player, k));
+  o.player.grenades = clamp(int(P.grenades, 3), 0, nadeMax(o.player));
   o.player.coins = clamp(int(P.coins, 0), 0, 1e7);
   o.player.armor = clamp(int(P.armor, 0), 0, MAX_ARMOR);
-  o.player.maxHp = [100, 150, 200].includes(P.maxHp) ? P.maxHp : 100;
+  o.player.maxHp = 100 + 25 * o.player.up.hp;
   o.player.weapon = typeof P.weapon === 'string' && o.player.owned.includes(P.weapon) ? P.weapon : 'pistol';
   if (s.best && typeof s.best === 'object') for (let i = 0; i < LEVELS.length; i++) { const b = s.best[i]; if (b && typeof b === 'object') o.best[i] = { kills: clamp(int(b.kills, 0), 0, 1e5), time: clamp(+b.time || 0, 0, 1e6), secrets: clamp(int(b.secrets, 0), 0, 99) }; }
   return o;
@@ -117,6 +121,8 @@ function updatePlay(dt) {
     if (a === 'pause') { pauseGame(); if (G.state !== 'play') return; continue; }
     if (a === 'map') { G.showMap = (G.showMap + 1) % 3; if (G.showMap < 2) { save.showMap = G.showMap; writeSave(); } }
     else if (a === 'center') p.pitch = 0;
+    else if (a === 'aim') G.aimLock = !G.aimLock;
+    else if (a === 'keys') { save.keysOff = !save.keysOff; writeSave(); }
     else playerAction(p, a);
   }
   // everyone in the game: this computer's player, and Wi-Fi friends (their buttons come from js/netgame.js)
@@ -192,10 +198,11 @@ function render() {
   if (!live && !G.attract) { c.fillStyle = '#05070a'; c.fillRect(0, 0, W, H); return; }
   const p = G.me, title = !live;
   const sh = G.shake;
+  G.zoomNow = !title && !p.dead ? zoomOf(p) : 1;   // aiming zooms in (js/weapons.js ZOOM)
   const dc = !title && p.dead ? deathCam(p) : null;   // the death scene (js/death.js)
   const cam = dc ? { x: dc.x, y: dc.y, a: dc.a + (sh ? rand(-1, 1) * sh * 0.01 : 0), hz: dc.hz, eye: dc.eye, flash: 0 } : title
     ? { x: G.attract.x, y: G.attract.y, a: G.attract.a, hz: RH / 2, flash: 0 }
-    : { x: p.x, y: p.y, a: p.a + (sh ? rand(-1, 1) * sh * 0.015 : 0), hz: RH / 2 + Math.tan(p.pitch || 0) * FOCAL + (Math.sin(p.bob * 2) * 1.6 * p.bobAmt + (sh ? rand(-1, 1) * sh * 5 : 0) - (p.dead ? Math.min(1, p.deadT * 1.5) * 50 : 0)) * VS, flash: G.light };
+    : { x: p.x, y: p.y, a: p.a + (sh ? rand(-1, 1) * sh * 0.015 : 0), zoom: G.zoomNow, hz: RH / 2 + Math.tan(p.pitch || 0) * FOCAL * G.zoomNow + (Math.sin(p.bob * 2) * 1.6 * p.bobAmt + (sh ? rand(-1, 1) * sh * 5 : 0) - (p.dead ? Math.min(1, p.deadT * 1.5) * 50 : 0)) * VS, flash: G.light };
   buildDrawList();
   View.draw(cam);
   if (dc && Math.abs(dc.roll) > 0.002) {   // tipped over on the floor
@@ -205,6 +212,7 @@ function render() {
   if (title) { c.fillStyle = 'rgba(4,6,10,0.45)'; c.fillRect(0, 0, W, H); return; }
   // the weapon in your hands: its own 480x270 layer (js/gunart.js draws at that size), shaded by the light you stand in
   if (p.dead) return drawHUD(c, p);   // no weapon in your hands while you're down
+  if (SCOPED.has(p.weapon) && p.aimK > 0.6) { drawScope(c, (p.aimK - 0.6) / 0.4); return drawHUD(c, p); }   // looking through the scope
   const gl = gunLayer();
   gl.clearRect(0, 0, 480, 270);
   if (p.car && !p.dead && typeof drawCarView === 'function') { try { drawCarView(gl, { t: G.time, speed: p.car.v, steer: p.car.steer, hp: p.hp / p.maxHp, flash: p.flash, look: p.car.look, hand: !TWO_HANDED.has(p.weapon) }); } catch (e) { /* no dashboard */ } }
@@ -234,7 +242,7 @@ function shadeHands(gl, p) {
 // ---- Levels ----
 function resetWorld() {
   Object.assign(G, {
-    zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [], fx: [], coins: [], clouds: [], decals: [], toasts: [], tracers: [], holes: [], look: null, broke: 0, dmgNums: [], deathSkip: false, deathFireUp: false, deathDist: 0,
+    zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [], fx: [], coins: [], clouds: [], decals: [], toasts: [], tracers: [], holes: [], look: null, broke: 0, dmgNums: [], deathSkip: false, zoomNow: 1, deathFireUp: false, deathDist: 0,
     banner: null, goal: null, headshots: 0, headPop: 0, saidStart: false, saidBoss: false, saidDrive: false, bossDownAt: undefined, flares: [], tip: null, tipQ: [], guideT: 0, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
     shake: 0, light: 0, flashA: 0, zid: 0, allDead: false, drawList: [], zgrid: null, playT: 0, runCoins: 0,
   });
@@ -302,7 +310,7 @@ function levelDone() {
   const p = G.me, i = G.lv;
   G.state = 'win';
   Sound.play('levelup');
-  save.player = { owned: p.owned.slice(), had: [...new Set([...(save.player.had || []), ...p.owned])], ammo: Object.assign({}, p.ammo), grenades: p.grenades, coins: p.coins, armor: p.armor, maxHp: p.maxHp, weapon: p.weapon };
+  save.player = { owned: p.owned.slice(), had: [...new Set([...(save.player.had || []), ...p.owned])], ammo: Object.assign({}, p.ammo), grenades: p.grenades, coins: p.coins, armor: p.armor, maxHp: p.maxHp, weapon: p.weapon, up: Object.assign({}, p.up) };
   if (!save.beaten.includes(i)) save.beaten.push(i);
   save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, i + 2));
   const b = save.best[i] || { kills: 0, time: 0, secrets: 0 };
@@ -379,6 +387,7 @@ function setupMenus() {
   $('sens').oninput = e => { save.sens = clamp(+e.target.value, 0.3, 3); writeSave(); };
   $('pauseSound').onclick = () => { Sound.init(); Sound.setMuted(!save.muted); renderPause(); };
   $('aimBtn').onclick = () => { save.aimAuto = !save.aimAuto; writeSave(); renderPause(); Sound.play('click'); };   // AUTO: like the old games, it aims up and down for you (no headshots)
+  $('keysBtn').onclick = () => { save.keysOff = !save.keysOff; writeSave(); renderPause(); Sound.play('click'); };
   $('barsBtn').onclick = () => { save.bars = !save.bars; writeSave(); renderPause(); Sound.play('click'); };
   $('guideBtn').onclick = () => { save.guide = !save.guide; writeSave(); renderPause(); Sound.play('click'); };
   $('tipsBtn').onclick = () => { save.tipsOff = !save.tipsOff; if (!save.tipsOff) save.tips = {}; writeSave(); renderPause(); Sound.play('click'); };   // back on = every tip shows again
@@ -426,13 +435,15 @@ function renderPause() {
   $('sens').value = save.sens;
   $('pauseSound').textContent = save.muted ? 'SOUND: OFF' : 'SOUND: ON';
   const p = G.me;
-  $('pauseInfo').textContent = G.level ? `${G.level.name}  ·  ${G.kills} / ${G.killGoal} zombies  ·  secrets ${G.secretsFound} / ${G.secretsTotal}` : '';
+  const ups = p ? UPGRADES.filter(u => upLevel(p, u.id)).map(u => u.text(upLevel(p, u.id)).replace('Start with ', '')).join(', ') : '';
+  $('pauseInfo').textContent = (G.level ? `${G.level.name}  ·  ${G.kills} / ${G.killGoal} zombies  ·  secrets ${G.secretsFound} / ${G.secretsTotal}` : '') + (ups ? `  ·  UPGRADES: ${ups}` : '');
   if (p) $('pauseKeys').innerHTML = ['red', 'blue', 'yellow'].filter(k => p.keys[k]).map(k => `<span class="key" style="background:${KEY_COLS[k]}"></span>`).join('') || '<span class="sub">No keycards yet</span>';
   $('pauseMission').innerHTML = missionHTML();
   $('guideBtn').textContent = save.guide ? 'HELP ARROW: ON' : 'HELP ARROW: OFF';
   $('tipsBtn').textContent = save.tipsOff ? 'TIPS: OFF' : 'TIPS: ON';
   $('aimBtn').textContent = save.aimAuto ? 'AIM UP/DOWN: AUTO' : 'AIM UP/DOWN: YOU';
   $('barsBtn').textContent = save.bars ? 'HEALTH BARS: ON' : 'HEALTH BARS: OFF';
+  $('keysBtn').textContent = save.keysOff ? 'KEYS ON SCREEN: OFF' : 'KEYS ON SCREEN: ON';
 }
 function showWin(final) {
   G.winFinal = final;
@@ -465,29 +476,37 @@ const GEAR = [
   { id: 'rockets', name: 'Rockets x6', note: 'Rocket launcher', price: 60, icon: 'rockets', ammo: 'rockets', n: 6 },
   { id: 'cells', name: 'Cells x30', note: 'Laser cannon', price: 60, icon: 'cells', ammo: 'cells', n: 30 },
   { id: 'nades', name: 'Grenades x3', note: 'Press G to throw', price: 40, icon: 'grenades', nades: 3 },
-  { id: 'armor', name: 'Armor vest', note: 'Full armor (100). It wears out as it protects you', price: 50, icon: 'armor' },
-  { id: 'hp150', name: 'Health Boost', note: '150 health every level', price: 350, icon: 'medkit', hp: 150 },
-  { id: 'hp200', name: 'Mega Health', note: '200 health every level (after the Health Boost)', price: 750, icon: 'medkit', hp: 200 },
+  { id: 'armor', name: 'Armor vest', note: 'Full armor (100) right now. It wears out as it protects you', price: 50, icon: 'armor' },
 ];
+// Upgrades that last the whole game (v0.10, the owner: "make sure the player has some way to increase levels as time
+// goes on in the game"): each has levels, bought one at a time; the top level sells back for what it cost, so you can
+// change your mind. Health Boost and Mega Health (v0.5) became Max Health levels 2 and 4. About 3,900 coins for all
+// of them: a player who follows the arrow earns ~2,500 in the whole game, one who explores much more (and guns cost
+// coins too), so there's always something to save up for.
+const UPGRADES = [
+  { id: 'hp', name: 'Max Health', icon: 'medkit', prices: [120, 250, 400, 600], text: l => `${100 + 25 * l} health`, note: 'You start every level with this much health' },
+  { id: 'plate', name: 'Armor Plating', icon: 'armor', prices: [100, 200, 350, 500], text: l => (l ? `Start with ${25 * l} armor` : 'No armor at the start'), note: 'You start every level with at least this much armor' },
+  { id: 'dmg', name: 'Damage', icon: 'ex1', prices: [150, 300, 500], text: l => (l ? `+${10 * l}% damage` : 'Normal damage'), note: 'Every weapon hits harder, even fists and rockets' },
+  { id: 'bag', name: 'Ammo Bag', icon: 'bullets', prices: [120, 300], text: l => (l ? `${100 + 25 * l}% ammo, ${GRENADE.max + 3 * l} grenades` : 'Normal amounts'), note: 'Carry more ammo of every kind and more grenades' },
+];
+const upgradeAffordable = P => UPGRADES.some(u => upLevel(P, u.id) < u.prices.length && P.coins >= u.prices[upLevel(P, u.id)]);
 // Can you buy it now? ('' = yes, else why not)
 function gearBlock(P, g) {
-  if (g.ammo) return P.ammo[g.ammo] >= AMMO[g.ammo].max ? 'FULL' : '';
-  if (g.nades) return P.grenades >= GRENADE.max ? 'FULL' : '';
-  if (g.hp) return P.maxHp >= g.hp ? 'OWNED' : g.hp === 200 && P.maxHp < 150 ? 'BOOST FIRST' : '';
+  if (g.ammo) return P.ammo[g.ammo] >= ammoMax(P, g.ammo) ? 'FULL' : '';
+  if (g.nades) return P.grenades >= nadeMax(P) ? 'FULL' : '';
   return P.armor >= MAX_ARMOR ? 'FULL' : '';
 }
 // What you'd get for selling it: { n (how many go), coins } or null.
 function gearSell(P, g) {
   if (g.ammo) { const n = Math.min(g.n, P.ammo[g.ammo]), coins = Math.floor(g.price / 2 * n / g.n); return coins > 0 ? { n, coins } : null; }
   if (g.nades) { const n = Math.min(g.nades, P.grenades), coins = Math.floor(g.price / 2 * n / g.nades); return coins > 0 ? { n, coins } : null; }
-  if (g.hp) return P.maxHp === g.hp ? { n: 1, coins: g.price } : null;   // only the top one (sell Mega Health first)
   return null;
 }
 function shopMsg(msg) { $('shopMsg').textContent = msg; }
 function showShop(next) {
   G.state = 'shop'; G.shopNext = next; G.shopTab = G.shopTab || 'guns';
   unlockPointer();
-  shopMsg('Buy what you need. Changed your mind? Sell it back: guns give all their coins back.');
+  shopMsg(upgradeAffordable(save.player) ? 'New: ARMOR AND UPGRADES makes you stronger for the whole game (more health, armor, damage, ammo).' : 'Buy what you need. Changed your mind? Sell it back: guns and upgrades give all their coins back.');
   renderShop();
   show('shop');
 }
@@ -510,21 +529,21 @@ function renderShop() {
         <div class="bars"><i>Damage</i><b><u style="width:${Math.min(100, Math.sqrt(wp.dmg * (wp.pellets || 1) / maxD) * 100)}%"></u></b><i>Speed</i><b><u style="width:${Math.min(100, Math.sqrt(dps / 400) * 100)}%"></u></b></div>
         ${btn}</div>`;
     }).join('');
-  } else {
-    grid.innerHTML = GEAR.map(g => {
-      const block = gearBlock(P, g), sell = gearSell(P, g), have = g.hp && P.maxHp >= g.hp;
-      let n = '';
-      if (g.ammo) n = `You have ${P.ammo[g.ammo]} / ${AMMO[g.ammo].max}`;
-      if (g.nades) n = `You have ${P.grenades} / ${GRENADE.max}`;
-      if (g.id === 'armor') n = `You have ${P.armor} / ${MAX_ARMOR}`;
-      if (g.hp) n = have ? '✓ You have it' : '';
-      const buy = `<button class="btn small ${block ? 'alt' : 'gold'}" data-gear="${g.id}" ${block || P.coins < g.price ? 'disabled' : ''}>${block || `BUY ${g.price}`}</button>`;
-      const sellBtn = g.id === 'armor' ? '' : `<button class="btn small sell" data-gsell="${g.id}" ${sell ? '' : 'disabled'}>${sell ? `SELL +${sell.coins}` : 'SELL'}</button>`;
-      return `<div class="card${have ? ' owned' : ''}"><canvas class="si" data-spr="${g.icon}" width="160" height="110"></canvas>
-        <div class="cn">${esc(g.name)}</div><div class="cs">${esc(g.note)}</div><div class="cs have">${esc(n)}</div>
-        <div class="btns">${buy}${sellBtn}</div></div>`;
+  } else if (G.shopTab === 'gear') {
+    grid.innerHTML = GEAR.filter(g => g.id !== 'armor').map(g => gearCard(P, g)).join('');
+  } else {   // ARMOR AND UPGRADES
+    grid.innerHTML = gearCard(P, GEAR.find(g => g.id === 'armor')) + UPGRADES.map(u => {
+      const l = upLevel(P, u.id), max = u.prices.length, top = l >= max, price = top ? 0 : u.prices[l];
+      const pips = u.prices.map((_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('');
+      const buy = top ? '<button class="btn small alt" disabled>MAXED OUT</button>' : `<button class="btn small gold" data-up="${u.id}" ${P.coins < price ? 'disabled' : ''}>BUY ${price}</button>`;
+      const sell = `<button class="btn small sell" data-usell="${u.id}" ${l ? '' : 'disabled'}>${l ? `SELL +${u.prices[l - 1]}` : 'SELL'}</button>`;
+      return `<div class="card up${l ? ' owned' : ''}"><canvas class="si" data-spr="${u.icon}" width="160" height="110"></canvas>
+        <div class="cn">${esc(u.name)}</div><div class="pips">${pips}</div><div class="cs have">${l ? '✓ ' : ''}${esc(u.text(l))}</div>
+        <div class="cs">${top ? 'The best there is!' : 'Next: ' + esc(u.text(l + 1))}</div><div class="cs">${esc(u.note)}</div>
+        <div class="btns">${buy}${sell}</div></div>`;
     }).join('');
   }
+  document.querySelector('.tabs button[data-t="up"]').classList.toggle('glow', G.shopTab !== 'up' && upgradeAffordable(P));
   grid.querySelectorAll('canvas.gi').forEach(cv => { const c = cv.getContext('2d'); if (typeof drawGunIcon === 'function') drawGunIcon(c, cv.dataset.id, 10, 10, 300, 120); });
   grid.querySelectorAll('canvas.si').forEach(cv => {
     const c = cv.getContext('2d'), pic = sprPic(cv.dataset.spr), pc = picCanvas(pic);
@@ -535,13 +554,46 @@ function renderShop() {
   grid.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => sellWeapon(b.dataset.sell));
   grid.querySelectorAll('[data-gear]').forEach(b => b.onclick = () => buyGear(b.dataset.gear));
   grid.querySelectorAll('[data-gsell]').forEach(b => b.onclick = () => sellGear(b.dataset.gsell));
+  grid.querySelectorAll('[data-up]').forEach(b => b.onclick = () => buyUpgrade(b.dataset.up));
+  grid.querySelectorAll('[data-usell]').forEach(b => b.onclick = () => sellUpgrade(b.dataset.usell));
+}
+// A card for ammo, grenades or the armor vest.
+function gearCard(P, g) {
+  const block = gearBlock(P, g), sell = gearSell(P, g);
+  let n = '';
+  if (g.ammo) n = `You have ${P.ammo[g.ammo]} / ${ammoMax(P, g.ammo)}`;
+  if (g.nades) n = `You have ${P.grenades} / ${nadeMax(P)}`;
+  if (g.id === 'armor') n = `You have ${P.armor} / ${MAX_ARMOR}`;
+  const buy = `<button class="btn small ${block ? 'alt' : 'gold'}" data-gear="${g.id}" ${block || P.coins < g.price ? 'disabled' : ''}>${block || `BUY ${g.price}`}</button>`;
+  const sellBtn = g.id === 'armor' ? '' : `<button class="btn small sell" data-gsell="${g.id}" ${sell ? '' : 'disabled'}>${sell ? `SELL +${sell.coins}` : 'SELL'}</button>`;
+  return `<div class="card"><canvas class="si" data-spr="${g.icon}" width="160" height="110"></canvas>
+    <div class="cn">${esc(g.name)}</div><div class="cs">${esc(g.note)}</div><div class="cs have">${esc(n)}</div>
+    <div class="btns">${buy}${sellBtn}</div></div>`;
+}
+function buyUpgrade(id) {
+  const P = save.player, u = UPGRADES.find(x => x.id === id), l = upLevel(P, id);
+  if (!u || l >= u.prices.length || P.coins < u.prices[l]) return Sound.play('nope');
+  P.coins -= u.prices[l]; P.up[id] = l + 1;
+  if (id === 'hp') P.maxHp = 100 + 25 * P.up.hp;
+  if (id === 'plate') P.armor = Math.max(P.armor, 25 * P.up.plate);
+  shopMsg(`${u.name} level ${l + 1}: ${u.text(l + 1)}!`);
+  writeSave(); Sound.play('levelup'); renderShop();
+}
+function sellUpgrade(id) {
+  const P = save.player, u = UPGRADES.find(x => x.id === id), l = upLevel(P, id);
+  if (!u || l <= 0) return Sound.play('nope');
+  P.up[id] = l - 1; P.coins += u.prices[l - 1];
+  if (id === 'hp') P.maxHp = 100 + 25 * P.up.hp;
+  if (id === 'bag') { for (const k in AMMO) P.ammo[k] = Math.min(P.ammo[k], ammoMax(P, k)); P.grenades = Math.min(P.grenades, nadeMax(P)); }
+  shopMsg(`You sold ${u.name} level ${l}: +${u.prices[l - 1]} coins.`);
+  writeSave(); Sound.play('coin'); renderShop();
 }
 function buyWeapon(id) {
   const P = save.player, wp = own(WEAPONS, id) ? WEAPONS[id] : null;
   if (!wp || P.owned.includes(id) || P.coins < wp.price) return Sound.play('nope');
   P.coins -= wp.price; P.owned.push(id); P.weapon = id;
   const first = !P.had.includes(id);
-  if (first) { P.had.push(id); if (wp.ammo) P.ammo[wp.ammo] = Math.min(AMMO[wp.ammo].max, P.ammo[wp.ammo] + AMMO[wp.ammo].give); }
+  if (first) { P.had.push(id); if (wp.ammo) P.ammo[wp.ammo] = Math.min(ammoMax(P, wp.ammo), P.ammo[wp.ammo] + AMMO[wp.ammo].give); }
   shopMsg(`You bought the ${wp.name}${first && wp.ammo ? ` (with ${AMMO[wp.ammo].give} ${AMMO[wp.ammo].name.toLowerCase()})` : ''}.` + (wp.special ? ` ${wp.special.split(':')[0]}!` : ''));
   writeSave(); Sound.play('buy'); renderShop();
 }
@@ -557,9 +609,8 @@ function sellWeapon(id) {
 function buyGear(gid) {
   const P = save.player, g = GEAR.find(x => x.id === gid);
   if (!g || P.coins < g.price || gearBlock(P, g)) return Sound.play('nope');
-  if (g.ammo) P.ammo[g.ammo] = Math.min(AMMO[g.ammo].max, P.ammo[g.ammo] + g.n);
-  else if (g.nades) P.grenades = Math.min(GRENADE.max, P.grenades + g.nades);
-  else if (g.hp) P.maxHp = g.hp;
+  if (g.ammo) P.ammo[g.ammo] = Math.min(ammoMax(P, g.ammo), P.ammo[g.ammo] + g.n);
+  else if (g.nades) P.grenades = Math.min(nadeMax(P), P.grenades + g.nades);
   else P.armor = MAX_ARMOR;
   P.coins -= g.price;
   shopMsg(`You bought ${g.name}.`);
@@ -570,9 +621,8 @@ function sellGear(gid) {
   if (!sell) return Sound.play('nope');
   if (g.ammo) P.ammo[g.ammo] -= sell.n;
   else if (g.nades) P.grenades -= sell.n;
-  else if (g.hp) P.maxHp = g.hp === 200 ? 150 : 100;
   P.coins += sell.coins;
-  shopMsg(g.hp ? `You sold the ${g.name}: +${sell.coins} coins.` : `You sold ${sell.n} ${g.ammo ? AMMO[g.ammo].name.toLowerCase() : 'grenades'}: +${sell.coins} coins.`);
+  shopMsg(`You sold ${sell.n} ${g.ammo ? AMMO[g.ammo].name.toLowerCase() : 'grenades'}: +${sell.coins} coins.`);
   writeSave(); Sound.play('coin'); renderShop();
 }
 

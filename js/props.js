@@ -70,14 +70,14 @@ function breakProp(d, by) {
   G.fx.push({ x: d.x, y: d.y, z: 0.02, pic: 'puff', life: 0.5, t: 0, size: 0.3 });   // a little dust
   makeNoise(d.x, d.y, 6);
   if (G.me && by === G.me) { G.broke = (G.broke || 0) + 1; if (typeof tip === 'function') tip('broke'); }
-  if (Math.random() < P.loot) propLoot(d.x, d.y, P.ammoOnly);
+  if (Math.random() < P.loot) propLoot(d.x, d.y, P.ammoOnly, by);
 }
 // What falls out of a crate: ammo for your guns, coins, a health pack or grenades.
-function propLoot(x, y, ammoOnly) {
-  const p = nearestPlayer(x, y) || G.me;
+function propLoot(x, y, ammoOnly, by) {
+  const p = by && by.ammo ? by : nearestPlayer(x, y) || G.me;
   const r = ammoOnly ? 0 : Math.random(), kinds = p ? ammoKinds(p) : [];
   if (r < 0.45 && kinds.length) { const k = pick(kinds); dropAmmo(x, y, k, AMMO[k].drop * (ammoOnly ? 3 : 2)); }
-  else if (r < 0.72) dropCoins(x, y, rand(5, 12));
+  else if (r < 0.72) dropCoins(x, y, rand(5, 12), p);   // they fly to whoever broke it
   else if (r < 0.9) addItem('h', x, y);
   else addItem('n', x, y);
 }
@@ -120,15 +120,15 @@ function updateSearch(p, dt) {
 // Two in three searches find something. Police cars, jeeps and sandbags have bullets more often.
 function searchFind(p, P) {
   if (Math.random() > (P.armed ? 0.85 : 0.65)) return '';
-  const kinds = ammoKinds(p).filter(k => p.ammo[k] < AMMO[k].max), r = Math.random();
+  const kinds = ammoKinds(p).filter(k => p.ammo[k] < ammoMax(p, k)), r = Math.random();
   if ((r < 0.5 || P.armed) && kinds.length) {
     const k = P.armed && kinds.includes('bullets') ? 'bullets' : pick(kinds), n = AMMO[k].drop * 2;
-    p.ammo[k] = Math.min(AMMO[k].max, p.ammo[k] + n);
+    p.ammo[k] = Math.min(ammoMax(p, k), p.ammo[k] + n);
     return n + ' ' + AMMO[k].name;
   }
   if (r < 0.75) { const n = Math.round(rand(6, 15)); gainCoins(p, n); return n + ' COINS'; }
   if (r < 0.9 && p.hp < p.maxHp) { p.hp = Math.min(p.maxHp, p.hp + 20); return '20 HEALTH'; }
-  if (p.grenades < GRENADE.max) { p.grenades++; return 'A GRENADE'; }
+  if (p.grenades < nadeMax(p)) { p.grenades++; return 'A GRENADE'; }
   const n = Math.round(rand(6, 15)); gainCoins(p, n); return n + ' COINS';
 }
 

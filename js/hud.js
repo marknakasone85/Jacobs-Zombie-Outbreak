@@ -62,9 +62,10 @@ function drawHUD(c, p) {
     c.beginPath(); c.moveTo(-34, -150); c.lineTo(34, -150); c.lineTo(0, -178); c.closePath(); c.fill();
     c.restore(); c.globalAlpha = 1;
   }
-  // crosshair (red when a zombie is in it)
-  const cx = W / 2, cy = H / 2, on = G.aimOn;
-  c.strokeStyle = on ? '#ff4040' : 'rgba(255,255,255,0.85)'; c.lineWidth = 2;
+  // crosshair (red when a zombie is in it); the scope has its own
+  const cx = W / 2, cy = H / 2, on = G.aimOn, scoped = SCOPED.has(p.weapon) && p.aimK > 0.6;
+  if (!scoped) {
+    c.strokeStyle = on ? '#ff4040' : 'rgba(255,255,255,0.85)'; c.lineWidth = 2;
   const gap = 5 + p.kick * 6;
   c.beginPath();
   c.moveTo(cx - gap - 7, cy); c.lineTo(cx - gap, cy); c.moveTo(cx + gap, cy); c.lineTo(cx + gap + 7, cy);
@@ -72,6 +73,7 @@ function drawHUD(c, p) {
   c.stroke();
   circle(c, cx, cy, 1.5, on ? '#ff4040' : '#fff');
   if (on === 'head') { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, gap + 11, 0, Math.PI * 2); c.stroke(); }   // on a head
+  }
   if (G.hitMark > 0) {   // a shot landed (gold on the head)
     c.strokeStyle = G.hitHead ? '#ffd23f' : G.hitKill ? '#ff3030' : '#ffffff'; c.lineWidth = G.hitKill || G.hitHead ? 3 : 2;
     c.beginPath();
@@ -111,7 +113,7 @@ function drawHUD(c, p) {
   if (typeof drawGunIcon === 'function') drawGunIcon(c, p.nextWeapon || p.weapon, rx + 8, ry + 8, 86, 36);
   text(c, wp.name.toUpperCase(), rx + 166, ry + 14, { size: 10, color: '#b8c2d8', font: FONT });
   if (wp.ammo) {
-    const A = AMMO[wp.ammo], n = p.ammo[wp.ammo], low = n <= A.max * 0.06, blink = low && Math.sin(G.time * 9) > 0;
+    const A = AMMO[wp.ammo], n = p.ammo[wp.ammo], low = n <= ammoMax(p, wp.ammo) * 0.06, blink = low && Math.sin(G.time * 9) > 0;
     text(c, n, rx + 150, ry + 35, { size: 22, color: !n ? '#ff5a5a' : blink ? '#ff9a3a' : A.col });
     text(c, n ? (low ? 'LOW!' : A.name) : 'EMPTY', rx + 214, ry + 36, { size: 9, color: low || !n ? '#ff7a59' : '#8a94aa' });
   } else text(c, wp.melee ? 'MELEE' : '∞', rx + 166, ry + 35, { size: wp.melee ? 16 : 26, color: '#d8e0f0' });
@@ -163,6 +165,8 @@ function drawHUD(c, p) {
     c.restore(); c.globalAlpha = 1;
   }
   drawTip(c);
+  drawWeaponBar(c, p);
+  drawKeyGuide(c, p);
   if (touchUI) drawTouch(c);
 }
 function bar(c, x, y, w, h, f, col) { fillRR(c, x, y, w, h, h / 2, 'rgba(255,255,255,0.12)'); if (f > 0) fillRR(c, x, y, Math.max(h, w * clamp(f, 0, 1)), h, h / 2, col); }
@@ -241,7 +245,7 @@ function drawTouch(c) {
   c.save();
   for (const k in TBTN) {
     if (TBTN[k].when && !TBTN[k].when()) continue;
-    const b = TBTN[k], down = (k === 'fire' && touch.fire) || touch.btns[k] > 0;
+    const b = TBTN[k], down = (k === 'fire' && touch.fire) || touch.btns[k] > 0 || (k === 'aim' && G.aimLock);
     c.globalAlpha = down ? 0.75 : 0.42;
     circle(c, b.x, b.y, b.r, k === 'fire' ? '#c0392b' : '#24303a');
     c.globalAlpha = down ? 1 : 0.85;
@@ -289,7 +293,7 @@ function drawZombieBars(c) {
     if (!s) continue;
     const frac = clamp(z.hp / z.maxHp, 0, 1);
     z.barShow = z.barShow === undefined || z.barShow < frac ? frac : approach(z.barShow, frac, 1 / 60 * 1.2);
-    const px = FOCAL / s.d * k, w = clamp(clamp(Math.sqrt(z.T.hp) * 0.06, 0.4, 1.4) * px, 26, 150), h = clamp(0.045 * px, 4, 9);   // walker 0.46 wide, brute 1.27
+    const px = View.focal() / s.d * k, w = clamp(clamp(Math.sqrt(z.T.hp) * 0.06, 0.4, 1.4) * px, 26, 150), h = clamp(0.045 * px, 4, 9);   // walker 0.46 wide, brute 1.27
     const x = s.x * k - w / 2, y = s.y * k - h - 2;
     c.globalAlpha = clamp((BAR_TIME - (G.time - z.barT)) / 0.6, 0, 1) * clamp(5.5 - s.d * 0.25, 0.35, 1);
     c.fillStyle = 'rgba(0,0,0,0.7)'; c.fillRect(x - 1.5, y - 1.5, w + 3, h + 3);
@@ -328,4 +332,111 @@ function drawFriendTags(c) {
     text(c, 'P' + (q.id + 1), x, y + 1, { size, font: "'Bungee', sans-serif", color: '#10101a' });
     c.globalAlpha = 1;
   }
+}
+
+// ---- Looking through a scope (the rifle and the laser while aiming: js/weapons.js SCOPED) ----
+function drawScope(c, a) {
+  const R = H * 0.44, cx = W / 2, cy = H / 2;
+  c.save();
+  c.globalAlpha = clamp(a, 0, 1);
+  c.fillStyle = '#020304';
+  c.beginPath(); c.rect(0, 0, W, H); c.arc(cx, cy, R, 0, Math.PI * 2, true); c.fill();   // black all round the lens
+  c.strokeStyle = '#1a1e22'; c.lineWidth = 10; c.beginPath(); c.arc(cx, cy, R - 4, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = 'rgba(160,200,255,0.18)'; c.lineWidth = 6; c.beginPath(); c.arc(cx, cy, R - 16, Math.PI * 1.1, Math.PI * 1.45); c.stroke();   // a glint on the glass
+  // the crosshair: thick outside, thin in the middle, little marks for aiming lower
+  c.strokeStyle = '#05070a'; c.lineWidth = 4;
+  c.beginPath(); c.moveTo(cx - R, cy); c.lineTo(cx - R * 0.35, cy); c.moveTo(cx + R * 0.35, cy); c.lineTo(cx + R, cy); c.moveTo(cx, cy + R); c.lineTo(cx, cy + R * 0.35); c.moveTo(cx, cy - R); c.lineTo(cx, cy - R * 0.35); c.stroke();
+  c.strokeStyle = G.aimOn ? '#ff3030' : '#05070a'; c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(cx - R * 0.35, cy); c.lineTo(cx + R * 0.35, cy); c.moveTo(cx, cy - R * 0.35); c.lineTo(cx, cy + R * 0.35); c.stroke();
+  for (let k = 1; k <= 3; k++) { c.beginPath(); c.moveTo(cx - 6, cy + k * R * 0.09); c.lineTo(cx + 6, cy + k * R * 0.09); c.stroke(); }
+  if (G.aimOn === 'head') { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, 14, 0, Math.PI * 2); c.stroke(); }
+  c.restore();
+}
+
+// ---- The weapon bar: every gun you carry, by its number key (v0.10, the owner: "you should be able to carry a few
+// guns. It's not really clear how you switch between them. That should also be somewhere on the screen") ----
+// Slots 1-7 (WEAPONS[id].slot): the one in your hands lights up. Keys: Q / mouse wheel = next, 1-7 = that slot
+// (again = the next gun in it); controller LB / RB; on a phone, tap a gun here.
+const WBAR = { n: 7, w: 50, h: 34, gap: 4 };
+function weaponBarRect() {
+  const w = touch.on ? 36 : WBAR.w, total = WBAR.n * (w + WBAR.gap) - WBAR.gap;
+  return { x: touch.on ? 410 : W - 18 - total, y: H - 64 - WBAR.h - 8, w, h: WBAR.h };
+}
+function gunIconCanvas(id) {
+  const C = gunIconCanvas.cache || (gunIconCanvas.cache = {});
+  if (!C[id] && typeof drawGunIcon === 'function') {
+    const cv = document.createElement('canvas'); cv.width = 72; cv.height = 30;
+    const g = cv.getContext('2d'); g.shadowColor = 'rgba(255,255,255,0.85)'; g.shadowBlur = 2;   // a light edge so dark guns show on the bar
+    try { drawGunIcon(g, id, 2, 2, 68, 26); } catch (e) { /* no icon */ }
+    C[id] = cv;
+  }
+  return C[id];
+}
+function drawWeaponBar(c, p) {
+  if (p.dead) return;
+  const R = weaponBarRect(), cur = p.nextWeapon || p.weapon, curSlot = WEAPONS[cur].slot;
+  const fresh = Math.max(0, 1.5 - (G.time - (G.swapT || -9)));
+  c.save();
+  for (let s = 1; s <= WBAR.n; s++) {
+    const x = R.x + (s - 1) * (R.w + WBAR.gap), y = R.y;
+    const list = WEAPON_ORDER.filter(id => WEAPONS[id].slot === s && p.owned.includes(id) && !((p.car || p.ride) && WEAPONS[id].melee));
+    const here = s === curSlot, id = here ? cur : list[list.length - 1];
+    c.globalAlpha = list.length ? (here ? 0.95 : 0.72) : 0.3;
+    fillRR(c, x, y, R.w, R.h, 6, here ? 'rgba(120,104,36,0.9)' : 'rgba(58,66,80,0.72)');
+    if (here) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; rr(c, x, y, R.w, R.h, 6); c.stroke(); }
+    if (id) {
+      const ic = gunIconCanvas(id);
+      if (ic) c.drawImage(ic, x + 2, y + 9, R.w - 4, (R.w - 4) * 30 / 72);
+      const wp = WEAPONS[id];
+      if (wp.ammo && !p.ammo[wp.ammo]) { c.globalAlpha = 0.85; text(c, 'EMPTY', x + R.w / 2, y + R.h - 5, { size: 7, color: '#ff6a5a' }); }
+      if (list.length > 1) text(c, '×' + list.length, x + R.w - 8, y + R.h - 7, { size: 8, color: '#e8eef8', stroke: 'rgba(0,0,0,0.8)', lw: 3 });
+    }
+    c.globalAlpha = list.length ? 1 : 0.4;
+    text(c, String(s), x + 6, y + 7, { size: 9, color: here ? '#ffd23f' : '#d8e0f0', stroke: 'rgba(0,0,0,0.8)', lw: 3 });
+  }
+  const how = touch.on ? 'TAP A GUN TO PICK IT' : lastInput === 'pad' ? 'LB / RB: CHANGE GUN' : 'Q, MOUSE WHEEL OR 1-7: CHANGE GUN';
+  c.globalAlpha = G.tip ? 0 : 0.55 + 0.45 * Math.min(1, fresh);   // not over a tip
+  text(c, how, R.x + (WBAR.n * (R.w + WBAR.gap) - WBAR.gap) / 2, R.y - 8, { size: 9, color: '#d8e0f0', stroke: 'rgba(0,0,0,0.8)', lw: 3 });
+  c.restore();
+}
+// A tap on the weapon bar (phones): which slot, or 0.
+function weaponBarHit(x, y) {
+  const R = weaponBarRect();
+  if (y < R.y - 6 || y > R.y + R.h + 6) return 0;
+  const s = Math.floor((x - R.x) / (R.w + WBAR.gap)) + 1;
+  return s >= 1 && s <= WBAR.n ? s : 0;
+}
+
+// ---- The keys and what they do, down the left side (H hides it; KEYS: OFF in the pause menu too) ----
+function keyGuide(p) {
+  if (lastInput === 'pad') return [
+    [['LEFT STICK'], p.car ? 'drive and steer' : 'move'], [['RIGHT STICK'], 'look and aim'], [['RT'], 'shoot'], [['R STICK CLICK'], 'zoom in and aim'],
+    [['LB', 'RB'], 'change gun'], [['LT'], 'grenade'], [['X'], 'open, search'], [['L STICK CLICK'], 'run'], [['Y'], 'map'], [['START'], 'menu'],
+  ];
+  return [
+    ...(p.car ? [[['W', 'S'], 'drive, brake'], [['A', 'D'], 'steer']] : [[['W', 'A', 'S', 'D'], 'move']]),
+    [['MOUSE'], 'look and aim'], [['CLICK'], 'shoot'], [['Z'], 'hold: zoom in and aim'], [['Q', 'WHEEL'], 'next gun'], [['1-7'], 'pick a gun'],
+    [['G', 'RIGHT-CLICK'], 'grenade'], [['E'], 'open, search'], ...(p.car ? [] : [[['SHIFT'], 'run']]), [['M'], 'map'], [['ESC'], 'menu'], [['H'], 'hide these keys'],
+  ];
+}
+function drawKeyGuide(c, p) {
+  if (save.keysOff || touch.on || p.dead || G.showMap === 2) return;
+  const rows = keyGuide(p), x0 = 18, y0 = 48, lh = 17;
+  c.save();
+  fillRR(c, x0 - 8, y0 - 12, 214, rows.length * lh + 10, 10, 'rgba(8,10,14,0.42)');
+  c.font = `9px ${FONT}`;
+  rows.forEach(([ks, what], i) => {
+    let x = x0;
+    const y = y0 + i * lh;
+    ks.forEach((k, j) => {
+      if (j) { text(c, '/', x + 3, y, { size: 9, color: '#8a94aa' }); x += 9; }
+      c.font = `9px ${FONT}`;
+      const w = Math.max(16, c.measureText(k).width + 10);
+      fillRR(c, x, y - 7, w, 14, 4, 'rgba(255,255,255,0.12)');
+      text(c, k, x + w / 2, y + 1, { size: 9, color: '#ffd23f' });
+      x += w + 2;
+    });
+    text(c, what, x + 6, y + 1, { size: 10, align: 'left', color: '#d8e0f0', font: "'Rubik', sans-serif" });
+  });
+  c.restore();
 }

@@ -26,7 +26,7 @@ const TAKEN_OVER = 'Another window on this computer started hosting, so this win
 const plainName = v => (typeof v === 'string' ? v : '');   // an array like ["minigun"] would still find "minigun" in a table
 // A friend's coins, guns and ammo, checked exactly like a save from this browser (cleanSave in js/game.js).
 const cleanProfile = p => cleanSave({ lvv: LEVEL_LAYOUT, player: p && typeof p === 'object' ? p : {} }).player;
-const profileOf = p => ({ owned: p.owned.slice(), had: [...new Set([...(p.had || []), ...p.owned])], ammo: Object.assign({}, p.ammo), grenades: p.grenades, coins: p.coins, armor: p.armor, maxHp: p.maxHp, weapon: p.weapon });
+const profileOf = p => ({ owned: p.owned.slice(), had: [...new Set([...(p.had || []), ...p.owned])], ammo: Object.assign({}, p.ammo), grenades: p.grenades, coins: p.coins, armor: p.armor, maxHp: p.maxHp, weapon: p.weapon, up: Object.assign({}, p.up) });
 const isNet = () => typeof Net !== 'undefined' && Net.active;
 
 const NetGame = {
@@ -116,7 +116,7 @@ const NetGame = {
         if (!p.ride && Number.isFinite(+m.x) && Number.isFinite(+m.y)) p.goal = { x: nNum(m.x, 0, M.w), y: nNum(m.y, 0, M.h) };
         if (Number.isFinite(+m.a)) p.a = ((nNum(m.a, -100, 100) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         p.pitch = nNum(m.pt, -PITCH_MAX, PITCH_MAX);
-        p.inp.fire = !!m.f; p.inp.run = !!m.r; p.aimAuto = !!m.aa; p.coarseAim = !!m.ca; p.menu = !!m.mn;
+        p.inp.fire = !!m.f; p.inp.run = !!m.r; p.inp.aim = !!m.z; p.aimAuto = !!m.aa; p.coarseAim = !!m.ca; p.menu = !!m.mn;
         p.pushA = Number.isFinite(+m.ma) && m.ma !== null ? nNum(m.ma, -10, 10) : null;   // pushing that way (into a door)
         for (const a of nList(m.acts, 8, false)) if (typeof a === 'string' && NET_ACTS.has(a) && p.acts.length < 16) p.acts.push(a);
         break;
@@ -305,7 +305,7 @@ const NetGame = {
       const wasDead = p.dead, hostDeadT = nNum(a[9], 0, 1e4); p.dead = !!a[8];
       if (!p.dead) { p.deadT = 0; p.death = null; } else if (p !== me || !wasDead || Math.abs(hostDeadT - p.deadT) > 0.6) p.deadT = hostDeadT;   // my own runs smoothly here (guestStep)
       p.coins = nInt(a[17], 0, 1e7); p.grenades = nInt(a[18], 0, 99);
-      const am = nList(a[19], 5, false); Object.keys(AMMO).forEach((k, i) => { p.ammo[k] = nInt(am[i], 0, AMMO[k].max); });
+      const am = nList(a[19], 5, false); Object.keys(AMMO).forEach((k, i) => { p.ammo[k] = nInt(am[i], 0, ammoMax(p, k)); });
       const mask = nInt(a[20], 0, 2 ** 31); p.owned = WEAPON_ORDER.filter((id, i) => mask & (1 << i));
       p.ride = ride;
       const car = Array.isArray(a[25]) ? a[25] : null;
@@ -474,6 +474,8 @@ const NetGame = {
       if (!playing || this.menu) continue;
       if (a === 'map') { G.showMap = (G.showMap + 1) % 3; continue; }
       if (a === 'center') { me.pitch = 0; continue; }
+      if (a === 'aim') { G.aimLock = !G.aimLock; continue; }
+      if (a === 'keys') { save.keysOff = !save.keysOff; writeSave(); continue; }
       if (!NET_ACTS.has(a) || me.dead) continue;
       if (this.acts.length < 8) this.acts.push(a);
       // my own gun answers at once (the host does the real thing)
@@ -496,6 +498,7 @@ const NetGame = {
       const ci = cellAt(me.x, me.y); if (ci >= 0) G.map.seen[ci] = 1;
       markSeen(me);
       if (INP.fire) this.fireLatch = true;
+      me.aiming = INP.aim;
       G.ghost = true;
       try { updateWeapon(me, dt, INP.fire && !me.search); } finally { G.ghost = false; }
     } else { INP.look = 0; INP.lookY = 0; if (me.dead) me.deadT += dt; }
@@ -553,7 +556,7 @@ const NetGame = {
     this.inT -= dt;
     if (this.inT > 0 && !this.acts.length) return;
     const ma = Math.hypot(INP.fwd, INP.side) > 0.1 ? Math.atan2(Math.sin(me.a) * INP.fwd + Math.cos(me.a) * INP.side, Math.cos(me.a) * INP.fwd - Math.sin(me.a) * INP.side) : null;
-    const m = { t: 'in', x: r3(me.x), y: r3(me.y), a: r3(me.a), pt: r3(me.pitch), f: (this.fireLatch || INP.fire) && !this.menu, r: !!INP.run, aa: !!save.aimAuto, ca: !!me.coarseAim, mn: this.menu, ma: ma === null ? null : r2(ma), acts: this.acts };
+    const m = { t: 'in', x: r3(me.x), y: r3(me.y), a: r3(me.a), pt: r3(me.pitch), f: (this.fireLatch || INP.fire) && !this.menu, r: !!INP.run, z: !!INP.aim, aa: !!save.aimAuto, ca: !!me.coarseAim, mn: this.menu, ma: ma === null ? null : r2(ma), acts: this.acts };
     if (Net.send(m, 'host', this.acts.length > 0)) { this.inT = NET_IN; this.acts = []; this.fireLatch = false; }
   },
 };

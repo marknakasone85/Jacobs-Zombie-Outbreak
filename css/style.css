@@ -154,3 +154,10 @@ input.code:focus { outline: none; border-color: var(--green); }
 .ptag { display: inline-block; font-family: 'Bungee', sans-serif; font-size: 11px; padding: 2px 6px; border-radius: 6px; margin-right: 6px; color: #10101a; }
 .ptag.p1 { background: #ff7a59; } .ptag.p2 { background: #5ab0ff; } .ptag.p3 { background: #ffd23f; } .ptag.p4 { background: #c78bff; }
 @media (max-height: 500px) { .joincode b { font-size: 32px; } .lp { padding: 7px 10px; } }
+
+/* upgrades in the shop (v0.10): level bars, and the tab glows when you can afford one */
+.pips { display: flex; justify-content: center; gap: 4px; margin: 4px 0 2px; }
+.pips i { width: 22px; height: 8px; border-radius: 3px; background: rgba(255, 255, 255, .12); }
+.pips i.on { background: var(--green); box-shadow: 0 0 6px rgba(124, 252, 74, .6); }
+@keyframes tabglow { 0%, 100% { box-shadow: 0 0 0 rgba(255, 210, 63, 0); } 50% { box-shadow: 0 0 14px rgba(255, 210, 63, .9); } }
+.tabs button.glow { animation: tabglow 1.2s ease-in-out infinite; border-color: var(--gold); color: var(--gold); }

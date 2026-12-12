@@ -13,6 +13,7 @@ const FOCAL = (RW / 2) / PLANE;           // pixels per world unit at distance 1
 const TEXS = 64;                          // wall/floor textures are 64x64
 
 const View = (() => {
+  let focal = FOCAL, plane = PLANE;   // zoomed in when you aim (cam.zoom, js/weapons.js ZOOM)
   let eye = EYE;   // the camera's height this frame (cam.eye: lower when you're on the ground, the death camera)
   let cv = null, vc = null, img = null, buf = null;
   const zbuf = new Float32Array(RW);
@@ -64,7 +65,7 @@ const View = (() => {
   // One wall strip in column x at distance t: from height `from` up to height `hh` (walls are 1 tall indoors),
   // only between rows clipTop and clip (what nearer walls haven't covered).
   function span(x, t, side, u, texP, hh, from, clipTop, clip, texUp, li = -1) {
-    const hz = span.hz, k = FOCAL / t;
+    const hz = span.hz, k = focal / t;
     const top = hz - (hh - eye) * k, bot = hz + (eye - from) * k;
     const y0 = Math.max(0, Math.ceil(clipTop - 0.5), Math.ceil(top - 0.5)), y1 = Math.min(RH - 1, clip - 1, Math.floor(bot - 0.5));
     if (y0 > y1) return;
@@ -79,10 +80,11 @@ const View = (() => {
   // cam = { x, y, a, hz (horizon row), flash (0..1) }
   function draw(cam) {
     eye = clamp(cam.eye ?? EYE, 0.05, 0.92);
+    const zoom = clamp(cam.zoom || 1, 1, 4); focal = FOCAL * zoom; plane = PLANE / zoom;
     const M = G.map, L = G.level, w = M.w, h = M.h;
     setFog(L, cam.flash || 0);
     LM = G.lightMap || null; LW = G.lightW || 0; LH = G.lightH || 0; LS = typeof LIGHT_SUB !== 'undefined' ? LIGHT_SUB : 4;
-    const dirX = Math.cos(cam.a), dirY = Math.sin(cam.a), plX = -dirY * PLANE, plY = dirX * PLANE;
+    const dirX = Math.cos(cam.a), dirY = Math.sin(cam.a), plX = -dirY * plane, plY = dirX * plane;
     const px = cam.x, py = cam.y, hz = cam.hz;
     span.hz = hz;
     const floorT = M.floor, ceilT = M.ceil, kind = M.kind;
@@ -95,7 +97,7 @@ const View = (() => {
     const skyCol = draw.skyCol || (draw.skyCol = new Int32Array(RW));
     if (sky) {
       for (let x = 0; x < RW; x++) {
-        let a = cam.a + Math.atan(camX[x] * PLANE);
+        let a = cam.a + Math.atan(camX[x] * plane);
         a = a / (Math.PI * 2); a -= Math.floor(a);
         skyCol[x] = (a * sky.w) | 0;
       }
@@ -104,7 +106,7 @@ const View = (() => {
       const isFloor = y >= hz;
       const dy = isFloor ? y - hz + 0.5 : hz - y - 0.5;
       if (dy <= 0.01) continue;
-      const rowD = (isFloor ? eye : 1 - eye) * FOCAL / dy;
+      const rowD = (isFloor ? eye : 1 - eye) * focal / dy;
       const l = light(rowD), fa = flashAt(rowD);
       const stX = rowD * (r1x - r0x) / RW, stY = rowD * (r1y - r0y) / RW;
       let fx = px + rowD * r0x, fy = py + rowD * r0y;
@@ -159,11 +161,11 @@ const View = (() => {
             if (lh > 1) {
               let wx = side === 0 ? py + t * rdy : px + t * rdx; wx -= Math.floor(wx);
               if ((side === 0 && rdx < 0) || (side === 1 && rdy > 0)) wx = 1 - wx;   // so words on walls read the right way
-              const top1 = hz - (1 - eye) * FOCAL / t, tb = t - 0.02;
+              const top1 = hz - (1 - eye) * focal / t, tb = t - 0.02;
               span(x, t, side, wx, TEXLIST[lt].px, lh, 1, clipTop, clip, TEXLIST[G.tallUp[lt] ?? lt].px, lightIdx(px + rdx * tb, py + rdy * tb));
               clipTop = Math.max(clipTop, top1);
             }
-          } else if (!prevOut && isOut) clipTop = Math.max(clipTop, hz - (1 - eye) * FOCAL / t);   // looking out of a doorway
+          } else if (!prevOut && isOut) clipTop = Math.max(clipTop, hz - (1 - eye) * focal / t);   // looking out of a doorway
           prevOut = isOut; prevDoor = false;
           continue;
         }
@@ -174,7 +176,7 @@ const View = (() => {
           const hh = prevOut && anyTall && !prevDoor ? tallH[M.tex[i]] : 1, tb = t - 0.02;
           span(x, t, side, wx, TEXLIST[ti].px, hh, 0, clipTop, clip, hh > 1 ? TEXLIST[G.tallUp[ti] ?? ti].px : null, lightIdx(px + rdx * tb, py + rdy * tb));
           if (first) { zbuf[x] = t; first = false; }
-          const top = hz - (hh - eye) * FOCAL / t;
+          const top = hz - (hh - eye) * focal / t;
           if (top < clip) clip = Math.max(0, Math.ceil(top - 0.5));
           if (!anyTall || !prevOut || hh >= G.maxTall || clip <= clipTop) break;
           prevDoor = false;   // keep going: a taller wall behind may show above this one
@@ -191,7 +193,7 @@ const View = (() => {
             let wx = side === 0 ? py + t * rdy : px + t * rdx; wx -= Math.floor(wx);
             if ((side === 0 && rdx < 0) || (side === 1 && rdy > 0)) wx = 1 - wx;   // so words on walls read the right way
             span(x, t, side, wx, TEXLIST[lt].px, lh, 1, clipTop, clip, TEXLIST[G.tallUp[lt] ?? lt].px, lightIdx(px + rdx * (t - 0.02), py + rdy * (t - 0.02)));
-            clipTop = Math.max(clipTop, hz - (1 - eye) * FOCAL / t);
+            clipTop = Math.max(clipTop, hz - (1 - eye) * focal / t);
           }
           prevOut = 0;
         }
@@ -232,7 +234,7 @@ const View = (() => {
       if (dA < NEAR_L && dB < NEAR_L) return;
       if (dA < NEAR_L) { const f = (NEAR_L - dA) / (dB - dA); tA += (tB - tA) * f; zA += (zB - zA) * f; uA = f; dA = NEAR_L; }
       if (dB < NEAR_L) { const f = (NEAR_L - dB) / (dA - dB); tB += (tA - tB) * f; zB += (zA - zB) * f; uB = 1 - f; dB = NEAR_L; }
-      const xA = (RW / 2) * (1 + tA / dA), yA = hz + (eye - zA) * FOCAL / dA, xB = (RW / 2) * (1 + tB / dB), yB = hz + (eye - zB) * FOCAL / dB;
+      const xA = (RW / 2) * (1 + tA / dA), yA = hz + (eye - zA) * focal / dA, xB = (RW / 2) * (1 + tB / dB), yB = hz + (eye - zB) * focal / dB;
       const n = Math.min(700, Math.ceil(Math.max(Math.abs(xB - xA), Math.abs(yB - yA))) + 1);
       const iA = 1 / dA, iB = 1 / dB, head = s.head, tail = s.tail, alpha = s.alpha;
       for (let i = 0; i <= n; i++) {
@@ -251,7 +253,7 @@ const View = (() => {
       }
     }
     for (const s of list) {
-      const depth = s._d, scr = (RW / 2) * (1 + s._tx / depth), k = FOCAL / depth;
+      const depth = s._d, scr = (RW / 2) * (1 + s._tx / depth), k = focal / depth;
       if (s.line) { line(s); continue; }
       if (s.dot) {   // a particle: a little square of colour
         const sz = Math.min(14 * VS, Math.max(1, s.size * k)), bx = scr - sz / 2, by = hz + (eye - s.z) * k - sz / 2;
@@ -308,10 +310,10 @@ const View = (() => {
     const L = last, dx = x - L.px, dy = y - L.py;
     const d = L.invDet * (-L.plY * dx + L.plX * dy), t = L.invDet * (L.dirY * dx - L.dirX * dy);
     if (d < 0.2) return null;
-    const sx = (RW / 2) * (1 + t / d), sy = L.hz + (eye - z) * FOCAL / d;
+    const sx = (RW / 2) * (1 + t / d), sy = L.hz + (eye - z) * focal / d;
     if (sx < -40 || sx > RW + 40) return null;
     if (wallCheck) { const col = clamp(Math.round(sx), 0, RW - 1); if (zbuf[col] < d - 0.3) return null; }
     return { x: sx, y: sy, d };
   }
-  return { init, draw, canvas, ctx, zbuf, project };
+  return { init, draw, canvas, ctx, zbuf, project, focal: () => focal };
 })();
