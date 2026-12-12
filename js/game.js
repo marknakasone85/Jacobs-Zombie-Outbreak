@@ -169,7 +169,7 @@ function playerAction(p, a) {
   else if (a === 'next') cycleWeapon(p, 1);
   else if (a === 'prev') cycleWeapon(p, -1);
   else if (a === 'use') { if (!useThing(p)) p.wantUse = true; }
-  else if (/^slot[1-7]$/.test(a)) slotWeapon(p, +a.slice(4));
+  else if (/^slot([1-9]|10)$/.test(a)) slotWeapon(p, +a.slice(4));
 }
 // Is a zombie right under the crosshair? 'head', 'body' or false.
 function onTarget(p) {

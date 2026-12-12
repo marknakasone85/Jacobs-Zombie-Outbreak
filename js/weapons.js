@@ -132,9 +132,20 @@ function cycleWeapon(p, dir) {
   const cur = list.indexOf(p.nextWeapon || p.weapon);
   switchWeapon(p, list[(cur + dir + list.length) % list.length]);
 }
-// Number keys: slot 1 melee, 2 pistol, 3 shotguns, 4 rifles, 5 flamer, 6 rockets, 7 laser. Pressing again goes to the next one in that slot.
-function slotWeapon(p, slot) {
-  const list = WEAPON_ORDER.filter(id => canPick(p, id) && WEAPONS[id].slot === slot);
+// The weapon bar's boxes (v0.10, the owner: "each gun its own key"): box 1 = your melee weapons (press 1 again for the
+// next one), then every gun you carry, each in its own box, in WEAPON_ORDER (cheap to big). The number on a box is
+// its key: 1-9, then 0 for the tenth; more than that only by Q / the mouse wheel. In the truck melee can't be picked,
+// but its box stays, so the numbers don't change.
+function weaponSlots(p) {
+  const melee = WEAPON_ORDER.filter(id => WEAPONS[id].melee && p.owned.includes(id));
+  const guns = WEAPON_ORDER.filter(id => !WEAPONS[id].melee && p.owned.includes(id));
+  return [...(melee.length ? [{ ids: melee, melee: true }] : []), ...guns.map(id => ({ ids: [id], melee: false }))];
+}
+// Key n (1-10): that box.
+function slotWeapon(p, n) {
+  const box = weaponSlots(p)[n - 1];
+  if (!box) return;
+  const list = box.ids.filter(id => canPick(p, id));
   if (!list.length) return;
   const cur = list.indexOf(p.nextWeapon || p.weapon);
   switchWeapon(p, list[cur < 0 ? list.length - 1 : (cur + 1) % list.length]);   // the best one first, then the next

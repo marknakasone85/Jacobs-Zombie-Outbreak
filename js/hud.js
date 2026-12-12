@@ -353,14 +353,18 @@ function drawScope(c, a) {
   c.restore();
 }
 
-// ---- The weapon bar: every gun you carry, by its number key (v0.10, the owner: "you should be able to carry a few
-// guns. It's not really clear how you switch between them. That should also be somewhere on the screen") ----
-// Slots 1-7 (WEAPONS[id].slot): the one in your hands lights up. Keys: Q / mouse wheel = next, 1-7 = that slot
-// (again = the next gun in it); controller LB / RB; on a phone, tap a gun here.
-const WBAR = { n: 7, w: 50, h: 34, gap: 4 };
-function weaponBarRect() {
-  const w = touch.on ? 36 : WBAR.w, total = WBAR.n * (w + WBAR.gap) - WBAR.gap;
-  return { x: touch.on ? 410 : W - 18 - total, y: H - 64 - WBAR.h - 8, w, h: WBAR.h };
+// ---- The weapon bar: every gun you carry in its own box, with its number key (v0.10, the owner: "you should be able
+// to carry a few guns. It's not really clear how you switch between them. That should also be somewhere on the
+// screen", then "each gun its own key") ----
+// The boxes come from weaponSlots (js/weapons.js): 1 = melee (press again for the next one), then each gun. The one
+// in your hands is gold. Keys: the number on the box (0 = the tenth), Q / mouse wheel = next; controller LB / RB;
+// on a phone, tap a box.
+const WBAR = { w: 50, h: 34, gap: 4 };
+const slotKey = i => (i < 9 ? String(i + 1) : i === 9 ? '0' : '');
+function weaponBarRect(n) {
+  // phones: between the health panel and the NADE button (x 410-680); computers: left of the right edge
+  const room = touch.on ? 270 : 560, w = clamp(Math.floor((room + WBAR.gap) / Math.max(n, 1) - WBAR.gap), 22, touch.on ? 40 : WBAR.w), total = n * (w + WBAR.gap) - WBAR.gap;
+  return { x: touch.on ? 410 : W - 18 - total, y: H - 64 - WBAR.h - 8, w, h: WBAR.h, total };
 }
 function gunIconCanvas(id) {
   const C = gunIconCanvas.cache || (gunIconCanvas.cache = {});
@@ -374,37 +378,34 @@ function gunIconCanvas(id) {
 }
 function drawWeaponBar(c, p) {
   if (p.dead) return;
-  const R = weaponBarRect(), cur = p.nextWeapon || p.weapon, curSlot = WEAPONS[cur].slot;
+  const boxes = weaponSlots(p), R = weaponBarRect(boxes.length), cur = p.nextWeapon || p.weapon;
   const fresh = Math.max(0, 1.5 - (G.time - (G.swapT || -9)));
   c.save();
-  for (let s = 1; s <= WBAR.n; s++) {
-    const x = R.x + (s - 1) * (R.w + WBAR.gap), y = R.y;
-    const list = WEAPON_ORDER.filter(id => WEAPONS[id].slot === s && p.owned.includes(id) && !((p.car || p.ride) && WEAPONS[id].melee));
-    const here = s === curSlot, id = here ? cur : list[list.length - 1];
-    c.globalAlpha = list.length ? (here ? 0.95 : 0.72) : 0.3;
+  boxes.forEach((b, i) => {
+    const x = R.x + i * (R.w + WBAR.gap), y = R.y, here = b.ids.includes(cur), off = b.melee && (p.car || p.ride);
+    const id = here ? cur : b.ids[b.ids.length - 1], wp = WEAPONS[id];
+    c.globalAlpha = off ? 0.3 : here ? 0.95 : 0.75;
     fillRR(c, x, y, R.w, R.h, 6, here ? 'rgba(120,104,36,0.9)' : 'rgba(58,66,80,0.72)');
     if (here) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; rr(c, x, y, R.w, R.h, 6); c.stroke(); }
-    if (id) {
-      const ic = gunIconCanvas(id);
-      if (ic) c.drawImage(ic, x + 2, y + 9, R.w - 4, (R.w - 4) * 30 / 72);
-      const wp = WEAPONS[id];
-      if (wp.ammo && !p.ammo[wp.ammo]) { c.globalAlpha = 0.85; text(c, 'EMPTY', x + R.w / 2, y + R.h - 5, { size: 7, color: '#ff6a5a' }); }
-      if (list.length > 1) text(c, '×' + list.length, x + R.w - 8, y + R.h - 7, { size: 8, color: '#e8eef8', stroke: 'rgba(0,0,0,0.8)', lw: 3 });
-    }
-    c.globalAlpha = list.length ? 1 : 0.4;
-    text(c, String(s), x + 6, y + 7, { size: 9, color: here ? '#ffd23f' : '#d8e0f0', stroke: 'rgba(0,0,0,0.8)', lw: 3 });
-  }
-  const how = touch.on ? 'TAP A GUN TO PICK IT' : lastInput === 'pad' ? 'LB / RB: CHANGE GUN' : 'Q, MOUSE WHEEL OR 1-7: CHANGE GUN';
+    const ic = gunIconCanvas(id);
+    if (ic) c.drawImage(ic, x + 2, y + 9, R.w - 4, (R.w - 4) * 30 / 72);
+    if (wp.ammo && !p.ammo[wp.ammo]) { c.globalAlpha = 0.85; text(c, 'EMPTY', x + R.w / 2, y + R.h - 5, { size: 7, color: '#ff6a5a' }); }
+    if (b.ids.length > 1) text(c, '×' + b.ids.length, x + R.w - 8, y + R.h - 7, { size: 8, color: '#e8eef8', stroke: 'rgba(0,0,0,0.8)', lw: 3 });
+    c.globalAlpha = off ? 0.4 : 1;
+    const k = slotKey(i);
+    if (k) text(c, k, x + 6, y + 7, { size: 9, color: here ? '#ffd23f' : '#d8e0f0', stroke: 'rgba(0,0,0,0.8)', lw: 3 });
+  });
+  const last = slotKey(Math.min(boxes.length, 10) - 1);
+  const how = touch.on ? 'TAP A GUN TO PICK IT' : lastInput === 'pad' ? 'LB / RB: CHANGE GUN' : `Q, MOUSE WHEEL OR ${boxes.length > 1 ? '1-' + last : '1'}: CHANGE GUN`;
   c.globalAlpha = G.tip ? 0 : 0.55 + 0.45 * Math.min(1, fresh);   // not over a tip
-  text(c, how, R.x + (WBAR.n * (R.w + WBAR.gap) - WBAR.gap) / 2, R.y - 8, { size: 9, color: '#d8e0f0', stroke: 'rgba(0,0,0,0.8)', lw: 3 });
+  text(c, how, R.x + R.total / 2, R.y - 8, { size: 9, color: '#d8e0f0', stroke: 'rgba(0,0,0,0.8)', lw: 3 });
   c.restore();
 }
-// A tap on the weapon bar (phones): which slot, or 0.
+// A tap on the weapon bar (phones): which box (1..), or 0.
 function weaponBarHit(x, y) {
-  const R = weaponBarRect();
-  if (y < R.y - 6 || y > R.y + R.h + 6) return 0;
-  const s = Math.floor((x - R.x) / (R.w + WBAR.gap)) + 1;
-  return s >= 1 && s <= WBAR.n ? s : 0;
+  const n = G.me ? weaponSlots(G.me).length : 0, R = weaponBarRect(n);
+  if (!n || y < R.y - 6 || y > R.y + R.h + 6 || x < R.x || x > R.x + R.total) return 0;
+  return Math.min(n, Math.floor((x - R.x) / (R.w + WBAR.gap)) + 1);
 }
 
 // ---- The keys and what they do, down the left side (H hides it; KEYS: OFF in the pause menu too) ----
@@ -415,7 +416,7 @@ function keyGuide(p) {
   ];
   return [
     ...(p.car ? [[['W', 'S'], 'drive, brake'], [['A', 'D'], 'steer']] : [[['W', 'A', 'S', 'D'], 'move']]),
-    [['MOUSE'], 'look and aim'], [['CLICK'], 'shoot'], [['Z'], 'hold: zoom in and aim'], [['Q', 'WHEEL'], 'next gun'], [['1-7'], 'pick a gun'],
+    [['MOUSE'], 'look and aim'], [['CLICK'], 'shoot'], [['Z'], 'hold: zoom in and aim'], [['Q', 'WHEEL'], 'next gun'], [['1-9', '0'], 'the gun with that number'],
     [['G', 'RIGHT-CLICK'], 'grenade'], [['E'], 'open, search'], ...(p.car ? [] : [[['SHIFT'], 'run']]), [['M'], 'map'], [['ESC'], 'menu'], [['H'], 'hide these keys'],
   ];
 }

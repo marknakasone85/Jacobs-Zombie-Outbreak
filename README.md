@@ -14,7 +14,7 @@ hospital, the streets, a police station, the subway, a school, a shopping mall, 
 the airport, a drive down the highway in a pickup truck and an army bunker, down into the secret lab under the old
 army base.
 
-**Version 0.10**: upgrades in the shop (more health, armor plating, damage and a bigger ammo bag for the whole game),
+**Version 0.11**: every gun has its own number key, shown on the weapon bar. **Version 0.10**: upgrades in the shop (more health, armor plating, damage and a bigger ammo bag for the whole game),
 coins fly to you, hold Z to aim and zoom (the rifle has a scope), and the keys and your guns are shown on screen.
 **Version 0.9**: when the zombies get you, you fall, blood runs down the screen, and the camera pulls back to show them
 feeding on you. **Version 0.8**: play together on your home Wi-Fi, up to 4 friends on their own computers, tablets and phones (in The
@@ -86,7 +86,7 @@ Nothing goes over the internet: the game is shared from one computer in your hom
 | Shoot | click, Space or Ctrl | hold FIRE (drag it to aim too) | RT |
 | Aim and zoom in | hold Z | AIM | click the right stick |
 | Grenade | G or right-click | NADE | LT or B |
-| Change weapon (the weapon bar shows your guns) | Q, mouse wheel, 1-7 (1 = machete, knuckles) | GUN, or tap the weapon bar | LB / RB |
+| Change weapon (the weapon bar shows your guns) | Q, mouse wheel, or the gun's number on the weapon bar: 1-9, 0 (1 = melee, press again for the next) | GUN, or tap the weapon bar | LB / RB |
 | Open a door, search | walk into it, or E | walk into it, USE | X |
 | Map | M (twice for the big map) | MAP | Y |
 | Pause | Esc or P | II | Start |
@@ -99,7 +99,7 @@ Nothing goes over the internet: the game is shared from one computer in your hom
 - **COMMANDER is on the radio** during every level: what you're looking for, and where the exit leads once the boss
   is down (to the next place on the way to the cure).
 - **The keys are on screen** (left side; H hides them), and the **weapon bar** (bottom right) shows every gun you
-  carry and its number key.
+  carry, each with its own number key (1 = your melee weapons, then each gun).
 - **The arrow at the top shows what to do next and which way to go**: find the keycards, beat the boss, get to the
   exit. The dots on the minimap and the big map show the way too. (HELP ARROW in the pause menu turns it off.)
 - **Tips** pop up the first time something new happens. The pause menu has the mission list, and TIPS: ON shows

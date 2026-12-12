@@ -19,7 +19,7 @@
 const NET_RESPAWN = 6;          // seconds before a knocked-out friend comes back next to a teammate
 const NET_SEND = 0.04;          // snapshot every 40 ms in a level (200 ms in the menus)
 const NET_IN = 1 / 30;          // a friend sends their moves 30 times a second
-const NET_ACTS = new Set(['nade', 'next', 'prev', 'use', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6', 'slot7']);
+const NET_ACTS = new Set(['nade', 'next', 'prev', 'use', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6', 'slot7', 'slot8', 'slot9', 'slot10']);
 const Z_STATES = ['idle', 'chase', 'dead', 'hang', 'drop'];
 const NET_STATES = new Set(['lobby', 'play', 'win', 'over', 'map', 'shop', 'ending']);
 const TAKEN_OVER = 'Another window on this computer started hosting, so this window stopped. Use the newest window (only one window can host).';

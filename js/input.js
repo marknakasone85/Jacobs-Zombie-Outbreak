@@ -2,7 +2,7 @@
 // Controls: keyboard + mouse, touch screens and game controllers, all turned into one INP state each frame.
 //
 //   Keyboard: W/S or Up/Down move, A/D step sideways, Left/Right turn, mouse looks around (click the game first),
-//   click / Space / Ctrl shoot, G or right-click grenade, Q or the mouse wheel change weapon, 1-7 pick a weapon,
+//   click / Space / Ctrl shoot, G or right-click grenade, Q or the mouse wheel change weapon, 1-9 and 0 the gun with that number on the weapon bar,
 //   Shift sprint, E open a door or search something, M or Tab map, Esc or P pause. The mouse also looks up and down
 //   (Page Up / Page Down without a mouse, End = look straight ahead).
 //   Touch: left thumb moves (a stick appears where you touch), right thumb drags to look, FIRE (drag it to aim too),
@@ -20,6 +20,7 @@ const ACTIONS = table({
   KeyG: 'nade', KeyQ: 'next', KeyE: 'use', KeyF: 'use', KeyM: 'map', Tab: 'map', Escape: 'pause', KeyP: 'pause',
   End: 'center', Home: 'center', KeyH: 'keys',
   Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4', Digit5: 'slot5', Digit6: 'slot6', Digit7: 'slot7',
+  Digit8: 'slot8', Digit9: 'slot9', Digit0: 'slot10',   // the numbers on the weapon bar (js/weapons.js weaponSlots)
 });
 const actionQ = [];
 let mouseDown = false, lastInput = 'keys';

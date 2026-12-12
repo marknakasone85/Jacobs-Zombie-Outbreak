@@ -362,8 +362,13 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   the renderer's `focal`/`plane` are per frame, `View.focal()`), shots spread 65% less, you walk 40% slower, and the
   mouse/touch/stick turn slower by the zoom (`G.zoomNow`). The rifle (2.6x) and the laser (2.2x) show a scope
   (`drawScope`) instead of the gun. Tested: SMG at a rat 16 cells away 36% -> 98% hits. Wi-Fi: friends send `z`.
-- **The weapon bar** (js/hud.js `drawWeaponBar`, above the weapon panel): slots 1-7 with the guns you carry, the one
-  in your hand in gold, EMPTY when out of ammo, x2 when a slot has two; a phone taps it (`weaponBarHit`).
+- **The weapon bar** (js/hud.js `drawWeaponBar`, above the weapon panel) and the number keys (the owner: "each gun its
+  own key"): `weaponSlots(p)` in js/weapons.js = box 1 your melee weapons (press 1 again for the next), then every
+  gun you carry in its own box, in WEAPON_ORDER. The number on a box is its key (1-9, 0 = the tenth, `slot1`..
+  `slot10`); more boxes only by Q / the wheel. Buying a gun can move the numbers after it (the bar always shows
+  them). In the truck the melee box stays, greyed, so numbers don't move. Boxes shrink to fit (phones: x 410-680,
+  clear of the NADE button); the one in your hand is gold, EMPTY when out of ammo; a phone taps a box
+  (`weaponBarHit`). `WEAPONS[id].slot` is no longer used for keys.
 - **The key guide** (`drawKeyGuide`, down the left side): every key and what it does (driving keys in the truck, the
   controller's when one is used, none on phones: their buttons are labelled). H or KEYS ON SCREEN: OFF in the pause
   menu hides it (`save.keysOff`).
@@ -399,6 +404,8 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   - `git push` signs in through the GitHub CLI (`gh`, account marknakasone85), set in this repo's `.git/config`. If
     GitHub says it isn't signed in: `gh auth login --hostname github.com --git-protocol https --web </dev/null` in a
     Terminal tab, and the owner enters the one-time code at github.com/login/device.
+- Version 0.11 (2026-12-12): every gun its own number key and box on the weapon bar (the owner found the SMG and the
+  7.62 rifle sharing slot 4 and chose "each gun its own key" over fixed keys 1-9).
 - Version 0.10 (2026-12-12), after the owner played 0.9: upgrades in the shop's ARMOR AND UPGRADES tab ("it wasn't
   really clear if there was armor and health upgrades... some way to increase levels as time goes on"), coins fly to
   you ("you shouldn't have to walk around to go grab 1 coin"), aiming with zoom on Z ("not right click" on a Mac),
