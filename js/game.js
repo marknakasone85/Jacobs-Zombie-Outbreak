@@ -483,4 +483,24 @@ function sellGear(gid) {
   writeSave(); Sound.play('coin'); renderShop();
 }
 
-window.addEventListener('load', boot);
+// ---- The public web page: put it on a phone's home screen, play with no internet ----
+// Only on the GitHub Pages site (https, a real website name, not inside a frame like the Claude Artifact): it adds
+// the app manifest and icons and starts sw.js, which keeps a copy of the game for playing offline. A double-clicked
+// copy, this computer's test server and the Artifact never do this.
+function onPublicWebsite() {
+  const h = location.hostname;
+  if (!h || h === 'localhost' || /\.(local|localhost|lan|home|internal|test)$/.test(h)) return false;
+  return !(/^[\d.]+$/.test(h) || h.includes(':'));   // an IP address is a home network or this computer
+}
+function setupApp() {
+  if (location.protocol !== 'https:' || !onPublicWebsite() || window.top !== window || !('serviceWorker' in navigator)) return;
+  const add = (tag, attrs) => document.head.appendChild(Object.assign(document.createElement(tag), attrs));
+  add('link', { rel: 'manifest', href: 'manifest.webmanifest' });
+  add('link', { rel: 'icon', href: 'icons/icon-32.png', type: 'image/png' });
+  add('link', { rel: 'apple-touch-icon', href: 'icons/apple-touch-icon.png' });
+  add('meta', { name: 'apple-mobile-web-app-title', content: 'Zombie Outbreak' });
+  add('meta', { name: 'theme-color', content: '#05070a' });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+window.addEventListener('load', () => { try { setupApp(); } catch (e) { /* the game works without it */ } boot(); });

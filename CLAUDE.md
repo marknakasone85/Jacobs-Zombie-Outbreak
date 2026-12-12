@@ -97,8 +97,18 @@ because two top-level functions with the same name in different files silently r
 ## Rules the owner cares about (carried over from Parts 1 and 2)
 - Version 0.1 was started on 2026-12-12 when the owner asked for "a Part 3 that's more like a Doom style one, mainly
   indoors or kind of a mix... first person shooter... traveling around trying to survive the zombies... all the
-  different types". There is a local git repo, but no GitHub repo or public page yet: creating them is the owner's
-  call (Parts 1 and 2 are public repos with GitHub Pages, so ask before making this one public).
+  different types". The owner wanted it to feel different from Parts 1 and 2, with a slightly different story.
+- **Keep all three places up to date**, like Parts 1 and 2 (the owner said yes to GitHub on 2026-12-12, "Parts 1 and 2
+  are the precedent"): this folder, the Claude Artifact and GitHub (which also updates the public web page). After
+  each finished and tested change: rebuild and publish the Artifact, then commit and `git push`, without asking first,
+  and tell the owner it's done. Check that the three match (`git status` clean and HEAD = origin/main; the Artifact's
+  js files byte-for-byte the same as `js/`). End commit messages with the Co-Authored-By line from the system reminder.
+  - Public repo: https://github.com/marknakasone85/Jacobs-Zombie-Outbreak. Everything in it can be read by anyone:
+    scan the changes for private details (Wi-Fi addresses, emails, names, paths like /Users/...) before every push.
+  - Commits use GitHub's private noreply address (this repo's git config). Never the owner's Gmail.
+  - `git push` signs in through the GitHub CLI (`gh`, account marknakasone85), set in this repo's `.git/config`. If
+    GitHub says it isn't signed in: `gh auth login --hostname github.com --git-protocol https --web </dev/null` in a
+    Terminal tab, and the owner enters the one-time code at github.com/login/device.
 - Version 0.3 (2026-12-12): aiming up and down and headshots (the owner noticed aiming was left-right only).
 - Version 0.2 (2026-12-12, the owner's first play of the Artifact): ammo matters, the machete and brass knuckles,
   bullet tracers and holes, things to break and search, the objective arrow and tips, and a fair Head Nurse. The owner
@@ -252,6 +262,22 @@ because two top-level functions with the same name in different files silently r
   `startLevel(i)` jumps straight into a level. `G.godMode = true` stops damage.
 - `python3 tools/check_levels.py` checks every map after any map change.
 - Tests change the save (localStorage `jacob-zombie-outbreak.v1`): back it up first and put it back afterwards.
+
+## The public web page (GitHub Pages)
+- https://marknakasone85.github.io/Jacobs-Zombie-Outbreak/ is served by GitHub Pages straight from `main` (the whole
+  repo, with `.nojekyll`). Every `git push` updates it within a minute or two. Parts 1 and 2 are on the same website
+  (marknakasone85.github.io), so every save key and cache name must be Part 3's own (`jacob-zombie-outbreak.v1`,
+  `zombie-outbreak`).
+- Fonts come from `css/fonts`, nothing from other websites; `index.html`'s Content-Security-Policy line enforces it.
+- Home screen and offline (like Parts 1 and 2): `manifest.webmanifest`, `icons/` (drawn by `python3 tools/make_icons.py`
+  with `tools/icon_art.js`: the patient zombie in a red crosshair; `maskable-512` keeps it inside Android's circle) and
+  `sw.js` (keeps a copy of every file for offline: it reads the css/ and js/ files from index.html and the fonts from
+  css/style.css, so new js files are kept by themselves; a new kind of file elsewhere must be added to `gameFiles()`).
+  `setupApp()` in js/game.js turns them on only on https + `onPublicWebsite()` + not inside a frame, so never in the
+  Artifact, a double-clicked copy or the test server.
+- Testing offline: the app's browser pane refuses service workers, so hidden Chrome driven through its DevTools port
+  was used (2026-12-12): register sw.js on the test server, then network off and reload: the game started from the
+  copy (30 files) and level 1 ran.
 
 ## The Claude Artifact
 - Published (private to the owner until they share it): https://claude.ai/artifact/Wph8N1eEhR2NUCMQhLEhmY

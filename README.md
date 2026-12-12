@@ -1,6 +1,10 @@
 # Jacob's Zombie Outbreak
 
-**Part 3 of Jacob's Zombie Survival.** A first-person zombie shooter in the old-school style: fast, chunky pixels,
+<h2 align="center"><a href="https://marknakasone85.github.io/Jacobs-Zombie-Outbreak/">▶ PLAY NOW</a></h2>
+<p align="center">Free in your web browser, on any computer, tablet or phone. Nothing to download.</p>
+
+**Part 3 of [Jacob's Zombie Survival](https://github.com/marknakasone85/Jacobs-Zombie-Survival)** (Part 2 is
+[Jacob's Zombie Fortress](https://github.com/marknakasone85/Jacobs-Zombie-Fortress)). A first-person zombie shooter in the old-school style: fast, chunky pixels,
 keycards and doors, lots of zombies, and a boss at the end of every level.
 
 The Super Fortress held (that was Part 2), but the zombies keep coming out of the city. COMMANDER sends you in to
@@ -19,8 +23,20 @@ Game by Jacob (age 9) with his Dad. Made with Claude Code.
 | ![The journey map](screenshots/journey-map.jpg) | ![The gun shop](screenshots/gun-shop.jpg) |
 | ![Help on screen: the objective arrow, the route on the minimap, what's under the crosshair, a tip](screenshots/help.jpg) | |
 
+## Play it
+- **In your web browser:** https://marknakasone85.github.io/Jacobs-Zombie-Outbreak/ (one player).
+- **On your phone's home screen, even with no internet:** open the web page above, then
+  - **iPhone or iPad:** tap Safari's **Share** button, then **Add to Home Screen**.
+  - **Android:** tap Chrome's **⋮** menu, then **Add to Home screen** (or **Install app**).
+
+  The game gets its own icon and opens full screen. Once it has been opened with internet, it also works in airplane
+  mode. (On an iPhone or iPad the home-screen game keeps its own save, separate from Safari's.)
+- **On your own computer:** download the folder from GitHub (**Code** → **Download ZIP**), unzip it and double-click
+  `index.html`. Nothing to install, no internet needed: every picture and sound is made by the game itself.
+
+Your progress is saved in the web browser you play in.
+
 ## How to play
-Double-click `index.html`. No installing, no internet needed: every picture and sound is made by the game itself.
 
 | | Computer | Phone or tablet | Controller |
 |---|---|---|---|
@@ -94,6 +110,8 @@ walls.
 | `js/story.js` | the journey map, COMMANDER on the radio, the ending |
 | `js/audio.js` | every sound, made in code (from Part 1) |
 | `js/game.js` | the main loop, saving, the menus and the shop |
+| `manifest.webmanifest`, `icons/`, `sw.js` | the home-screen app and playing offline (only on the public web page) |
+| `tools/make_icons.py`, `tools/icon_art.js` | draw the app icons in `icons/` with the game's own zombie (headless Chrome) |
 | `tools/dev_server.py` | a test server for this computer only |
 | `tools/check_levels.py` | checks every map (keys before their doors, the exit reachable...) |
 | `tools/make_artifact.py` | makes the Claude Artifact version of the page |
