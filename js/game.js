@@ -119,6 +119,7 @@ function updatePlay(dt) {
   updateZombies(dt);
   updateShots(dt);
   updateTracers(dt);
+  updateFlares(dt);
   updateLights(G.time);
   updateGuide(dt);
   updateTips(dt);
@@ -200,7 +201,7 @@ function shadeHands(gl, p) {
 function resetWorld() {
   Object.assign(G, {
     zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [], fx: [], coins: [], clouds: [], decals: [], toasts: [], tracers: [], holes: [], look: null, broke: 0,
-    banner: null, goal: null, headshots: 0, headPop: 0, saidStart: false, saidBoss: false, bossDownAt: undefined, tip: null, tipQ: [], guideT: 0, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
+    banner: null, goal: null, headshots: 0, headPop: 0, saidStart: false, saidBoss: false, bossDownAt: undefined, flares: [], tip: null, tipQ: [], guideT: 0, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
     shake: 0, light: 0, flashA: 0, zid: 0, allDead: false, drawList: [], zgrid: null, playT: 0, runCoins: 0,
   });
 }
@@ -453,7 +454,7 @@ function renderShop() {
         : starter ? '<button class="btn small alt" disabled>ALWAYS YOURS</button>'
         : `<button class="btn small sell" data-sell="${id}">SELL +${wp.price}</button>`;
       return `<div class="card${owned ? ' owned' : ''}"><canvas class="gi" data-id="${id}" width="320" height="140"></canvas>
-        <div class="cn">${esc(wp.name)}</div><div class="cs">${ammo}</div><div class="cs have">${owned ? '✓ You have it' : ''}</div>
+        <div class="cn">${esc(wp.name)}</div><div class="cs">${ammo}</div>${wp.special ? `<div class="cs special">★ ${esc(wp.special)}</div>` : ''}<div class="cs have">${owned ? '✓ You have it' : ''}</div>
         <div class="bars"><i>Damage</i><b><u style="width:${Math.min(100, Math.sqrt(wp.dmg * (wp.pellets || 1) / maxD) * 100)}%"></u></b><i>Speed</i><b><u style="width:${Math.min(100, Math.sqrt(dps / 400) * 100)}%"></u></b></div>
         ${btn}</div>`;
     }).join('');
@@ -489,7 +490,7 @@ function buyWeapon(id) {
   P.coins -= wp.price; P.owned.push(id); P.weapon = id;
   const first = !P.had.includes(id);
   if (first) { P.had.push(id); if (wp.ammo) P.ammo[wp.ammo] = Math.min(AMMO[wp.ammo].max, P.ammo[wp.ammo] + AMMO[wp.ammo].give); }
-  shopMsg(`You bought the ${wp.name}${first && wp.ammo ? ` (with ${AMMO[wp.ammo].give} ${AMMO[wp.ammo].name.toLowerCase()})` : ''}.`);
+  shopMsg(`You bought the ${wp.name}${first && wp.ammo ? ` (with ${AMMO[wp.ammo].give} ${AMMO[wp.ammo].name.toLowerCase()})` : ''}.` + (wp.special ? ` ${wp.special.split(':')[0]}!` : ''));
   writeSave(); Sound.play('buy'); renderShop();
 }
 function sellWeapon(id) {

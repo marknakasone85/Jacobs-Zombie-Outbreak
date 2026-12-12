@@ -251,6 +251,12 @@ function radioSay(msg) {
   if (!G.tip || G.tip.t > 2) { if (G.tip && !URGENT.includes(G.tip.id)) G.tipQ.unshift(G.tip); G.tip = t; Sound.play('radio'); }
   else G.tipQ.unshift(t);
 }
+// A one-off note in the tip box (a new weapon's special), shown even with tips off.
+function noteSay(msg) {
+  const t = { id: 'note', msg, t: 0 };
+  if (!G.tip || G.tip.t > 2) { if (G.tip && !URGENT.includes(G.tip.id)) G.tipQ.unshift(G.tip); G.tip = t; Sound.play('ping'); }
+  else G.tipQ.unshift(t);
+}
 const TIP_TIME = 7;
 function updateTips(dt) {
   if (G.tip) { G.tip.t += dt; if (G.tip.t > TIP_TIME) G.tip = null; }

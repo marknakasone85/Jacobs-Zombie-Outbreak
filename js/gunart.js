@@ -76,6 +76,8 @@ const [drawGunView, drawThrowHand, drawGunIcon] = (() => {
     shell: mat(['#3a0608', '#580b0d', '#7a1212', '#9c1b18', '#bf2a20', '#dc4532', '#ff9a80']),
     white: mat(['#4a515d', '#6c7482', '#8f98a6', '#b0b8c4', '#cdd4dd', '#e6eaf0', '#ffffff']),
     hazard: mat(['#3b2c04', '#5a4407', '#7e600b', '#a37f10', '#c89f17', '#e8c22c', '#fff19a']),
+    stainless: mat(['#24272c', '#373b42', '#4e535b', '#686e77', '#878d96', '#a9afb7', '#f2f5f8']),   // the magnum
+    orange: mat(['#3d1402', '#622104', '#8c3206', '#b5450a', '#d9590f', '#f2721c', '#ffc48c']),   // flare gun plastic
     lens: mat(['#071a30', '#0b2847', '#103a63', '#174f84', '#2468a8', '#3d88cc', '#d4f0ff']),
     rubber: mat(['#09090b', '#0f0f12', '#16161a', '#1e1e23', '#28282e', '#35353d', '#55555f']),
     navy: mat(['#080c18', '#0e1527', '#151f38', '#1d2a4a', '#27375f', '#344777', '#526aa0']),
@@ -509,6 +511,93 @@ const [drawGunView, drawThrowHand, drawGunIcon] = (() => {
     handsOn(S, o, [0, 0.9, -0.9], -12, { w: 1.6, f: 2.5, b: -2.6, trig: true });
   }
 
+  // A flat moulded loop in the z,y plane (outer curve front to back, inner curve front to back), x from -hw to hw.
+  const guardLoop = (S, outer, inner, hw, m) => ext(S, 'zy', outer.concat(inner.slice().reverse()), -hw, hw, m);
+
+  // The .44 Magnum: a big revolver. A heavy barrel with a full-length lug under it, a vented rib and a ramp front
+  // sight with a red insert, a fluted six-shot cylinder (the cartridge rims show beside the recoil shield), a spur
+  // hammer, an adjustable rear sight, a round trigger guard and walnut grips on a steel grip frame.
+  function magnum(S, o) {
+    const m = M.stainless, cy = 2.5, CR = 2.45, by = cy + 1.5, top = by + 1.5, cz0 = -0.1, cz1 = 5.5;
+    // the frame: the recoil shield at the back, the top strap over the cylinder, the front round the barrel's end
+    ext(S, 'zy', [[-4.4, 1.6], [-4.6, 0.2], [-0.3, -0.35], [5.9, -0.35], [6.9, 0.6], [6.9, top - 0.3], [6.5, top], [-1.7, top], [-2.7, 4.9], [-3.4, 3.4]], -1.45, 1.45, m);
+    // the cylinder: plain bands at both ends; in the middle six lands with dark flutes between them
+    lathe(S, [0, cy, cz0], [0, cy, cz0 + 1.2], [[0, CR - 0.3], [0.25, CR], [1, CR]], m, { n: 18 });
+    lathe(S, [0, cy, cz1 - 1.0], [0, cy, cz1], [[0, CR], [0.6, CR], [1, CR - 0.35]], m, { n: 18 });
+    lathe(S, [0, cy, cz0 + 1.1], [0, cy, cz1 - 0.9], [[0, CR - 0.55], [1, CR - 0.55]], M.dark, { n: 18 });
+    const land = S.id();
+    for (let k = 0; k < 6; k++) {
+      const a = (90 + k * 60) * DEG, pts = [];
+      for (const d of [-21, -11, 0, 11, 21]) pts.push([Math.cos(a + d * DEG) * CR, cy + Math.sin(a + d * DEG) * CR]);
+      for (const d of [19, 0, -19]) pts.push([Math.cos(a + d * DEG) * (CR - 0.6), cy + Math.sin(a + d * DEG) * (CR - 0.6)]);
+      ext(S, 'xy', pts, cz0 + 1.15, cz1 - 0.95, m, { id: land });
+      const x = Math.cos(a) * 1.5, y = cy + Math.sin(a) * 1.5;
+      tube(S, [x, y, cz0 - 0.08], [x, y, cz0 + 0.02], 0.68, 0.68, M.brass, { n: 8 });   // cartridge rims
+      tube(S, [x, y, cz1 - 0.02], [x, y, cz1 + 0.04], 0.5, 0.5, M.dark, { n: 8 });      // chamber mouths
+    }
+    box(S, -1.8, 2.4, -2.4, -1.4, 3.2, -0.6, m);                                         // cylinder latch (left)
+    for (let i = 0; i < 3; i++) box(S, -1.86, 2.45, -2.2 + i * 0.55, -1.75, 3.15, -2.0 + i * 0.55, M.dark);
+    // the barrel (round top, flat sides, the lug underneath), the vent rib, the front sight, the bore
+    ext(S, 'xy', [[-0.95, 1.5], [0.95, 1.5], [1.08, 2.1], [1.08, by], [0.86, by + 0.68], [0.46, by + 0.98], [-0.46, by + 0.98], [-0.86, by + 0.68], [-1.08, by], [-1.08, 2.1]], 6.8, 23.4, m);
+    box(S, -0.5, by + 0.9, 6.9, 0.5, top, 23.3, m);
+    for (let i = 0; i < 7; i++) { const z = 8.2 + i * 2.15; box(S, -0.52, by + 1.06, z, 0.52, by + 1.32, z + 1.1, M.dark); }
+    ext(S, 'zy', [[20.6, top], [23.3, top], [23.3, top + 1.35], [22.5, top + 1.35]], -0.32, 0.32, m);
+    ext(S, 'zy', [[21.52, top + 0.72], [22.19, top + 1.19], [22.39, top + 0.9], [21.72, top + 0.43]], -0.34, 0.34, M.red);
+    tube(S, [0, by, 23.38], [0, by, 23.46], 0.58, 0.58, M.dark, { n: 10 });
+    // the rear sight on the top strap, with white marks either side of the notch
+    box(S, -0.8, top - 0.05, -1.7, 0.8, top + 0.45, 1.3, M.dark);
+    box(S, -0.8, top + 0.45, -1.7, -0.24, top + 0.9, -0.95, M.dark); box(S, 0.24, top + 0.45, -1.7, 0.8, top + 0.9, -0.95, M.dark);
+    box(S, -0.62, top + 0.55, -1.76, -0.36, top + 0.8, -1.69, M.white); box(S, 0.36, top + 0.55, -1.76, 0.62, top + 0.8, -1.69, M.white);
+    // the hammer, its spur ridged
+    ext(S, 'zy', [[-2.6, 3.0], [-2.5, 4.9], [-2.85, 5.5], [-3.7, 5.95], [-4.8, 6.0], [-4.95, 5.6], [-4.1, 5.3], [-3.6, 4.6], [-3.5, 3.0]], -0.42, 0.42, m);
+    for (let i = 0; i < 3; i++) { const z = -3.9 - i * 0.38; box(S, -0.45, 5.78 + i * 0.02, z, 0.45, 6.04 + i * 0.02, z + 0.15, M.dark); }
+    // the round trigger guard and the trigger
+    guardLoop(S, [[4.9, -0.3], [5.1, -1.4], [4.6, -2.6], [3.5, -3.35], [2.1, -3.5], [0.9, -3.15], [0.0, -2.35], [-0.5, -1.3]],
+      [[4.35, -0.3], [4.5, -1.3], [4.1, -2.2], [3.25, -2.75], [2.1, -2.88], [1.1, -2.6], [0.4, -2.0], [0.05, -1.2]], 0.42, m);
+    ext(S, 'zy', [[2.9, -0.3], [3.5, -0.3], [3.4, -1.2], [3.0, -2.0], [2.4, -2.5], [2.15, -2.25], [2.65, -1.6], [2.9, -0.9]], -0.3, 0.3, M.chrome);
+    // the grip: a steel frame (it shows along the back and the bottom) with walnut sides and a screw
+    ext(S, 'zy', [[-4.6, 0.6], [-0.3, 0.1], [-0.8, -2.6], [-1.6, -5.6], [-2.3, -8.2], [-3.0, -9.5], [-4.2, -10.05], [-5.9, -9.95], [-6.8, -9.2], [-7.05, -7.6], [-6.65, -5.0], [-5.9, -2.6], [-5.3, -0.6]], -0.8, 0.8, m);
+    ext(S, 'zy', [[-4.3, 0.3], [-0.45, -0.05], [-0.95, -2.6], [-1.75, -5.6], [-2.45, -8.1], [-3.1, -9.25], [-4.2, -9.75], [-5.8, -9.65], [-6.55, -9.0], [-6.75, -7.6], [-6.35, -5.0], [-5.6, -2.6], [-5.0, -0.6]], -1.62, 1.62, M.walnut, { tx: grainZ });
+    tube(S, [-1.7, -4.7, -3.9], [1.7, -4.7, -3.9], 0.3, 0.3, M.chrome, { n: 8 });
+    S.mark('muzzle', [0, by, 23.5]);
+    handsOn(S, o, [0, 0.25, -2.7], -16, { w: 1.7, f: 2.25, b: -2.3, trig: true });
+  }
+
+  // The flare gun: chunky orange plastic. A fat, short barrel with a wide bore that tips down on the hinge pin at the
+  // front of the frame and locks with the slide latch on top (and the lever on the left), a big hammer, a big
+  // moulded trigger guard and a ribbed grip with a lanyard ring.
+  const ribsY = (x, y) => ((y * 1.55) % 1 + 1) % 1 < 0.42 ? -1 : 0;
+  function flaregun(S, o) {
+    if (o.icon) S.yaw(24);                     // the icon turns it a little, so the wide bore shows
+    const by = 2.75, br = 1.7, top = by + br;
+    lathe(S, [0, by, 0.9], [0, by, 14.2], [[0, br], [0.86, br - 0.08], [0.87, br + 0.2], [1, br + 0.2]], M.orange, { n: 14 });
+    tube(S, [0, by, 14.2], [0, by, 14.27], 1.12, 1.12, M.dark, { n: 14 });              // the bore
+    box(S, -0.38, top - 0.15, 1.0, 0.38, top + 0.3, 12.3, M.orange);                    // sight rib
+    ext(S, 'zy', [[12.9, top + 0.1], [14.0, top + 0.1], [14.0, top + 0.75], [13.5, top + 0.75]], -0.3, 0.3, M.orange);
+    // the frame: the breech block behind the barrel and the hinge block under it
+    ext(S, 'zy', [[-4.5, 2.0], [-4.1, 0.2], [-0.2, -0.4], [5.2, -0.4], [6.2, 0.3], [6.2, by - br + 0.35], [0.9, by - br + 0.35], [0.9, top - 0.1], [-3.1, top - 0.1], [-4.1, 3.6]], -1.6, 1.6, M.orange);
+    tube(S, [-1.72, 0.55, 4.9], [1.72, 0.55, 4.9], 0.46, 0.46, M.dark, { n: 8 });       // the hinge pin
+    box(S, -0.9, top - 0.15, -2.7, 0.9, top + 0.45, 0.8, M.poly);                      // the latch on top
+    for (let i = 0; i < 4; i++) box(S, -0.96, top + 0.42, -2.4 + i * 0.75, 0.96, top + 0.62, -2.1 + i * 0.75, M.dark);
+    box(S, -1.95, 2.2, -1.2, -1.55, 3.4, 0.8, M.poly);                                   // the lever on the left
+    // the hammer, its spur ridged
+    ext(S, 'zy', [[-3.0, 2.6], [-2.9, 4.5], [-3.3, 5.3], [-4.3, 5.8], [-5.05, 5.6], [-4.35, 4.95], [-3.9, 4.0], [-3.9, 2.6]], -0.55, 0.55, M.poly);
+    for (let i = 0; i < 3; i++) { const z = -3.85 - i * 0.4; box(S, -0.58, 5.45 + i * 0.03, z, 0.58, 5.75 + i * 0.03, z + 0.16, M.dark); }
+    // the big trigger guard (room for gloves) and a wide trigger
+    guardLoop(S, [[5.4, -0.3], [5.7, -1.7], [5.2, -3.1], [3.9, -4.1], [2.1, -4.4], [0.5, -4.0], [-0.6, -3.0], [-1.0, -1.8]],
+      [[4.6, -0.3], [4.85, -1.5], [4.4, -2.6], [3.4, -3.25], [2.1, -3.45], [0.9, -3.15], [0.1, -2.4], [-0.3, -1.6]], 0.6, M.orange);
+    ext(S, 'zy', [[2.6, -0.3], [3.3, -0.3], [3.2, -1.3], [2.8, -2.2], [2.2, -2.75], [1.95, -2.45], [2.45, -1.6], [2.65, -0.9]], -0.38, 0.38, M.orange);
+    // the chunky grip with a ribbed panel on each side, and a lanyard ring at the bottom
+    ext(S, 'zy', [[-4.5, 0.4], [-0.3, 0.1], [-0.8, -3.0], [-1.5, -6.8], [-1.9, -9.6], [-2.7, -10.6], [-6.2, -10.6], [-6.9, -9.8], [-6.7, -6.4], [-6.0, -3.0], [-5.1, -0.6]], -1.75, 1.75, M.orange);
+    ext(S, 'zy', [[-4.4, -1.2], [-1.1, -1.4], [-1.55, -5.0], [-1.95, -8.8], [-2.65, -9.8], [-5.85, -9.8], [-6.25, -9.0], [-6.05, -5.6], [-5.4, -2.6]], -1.82, 1.82, M.orange, { tx: ribsY });
+    for (let k = 0; k < 8; k++) {
+      const a0 = k * Math.PI / 4, a1 = a0 + Math.PI / 4, c = [0, -11.3, -6.0];
+      seg(S, vadd(c, [0, Math.sin(a0) * 0.75, Math.cos(a0) * 0.75]), vadd(c, [0, Math.sin(a1) * 0.75, Math.cos(a1) * 0.75]), 0.2, M.dark, { n: 4, id: k ? S.pid : undefined });
+    }
+    S.mark('muzzle', [0, by, 14.35]);
+    handsOn(S, o, [0, 0.7, -2.4], -14, { w: 1.85, f: 2.3, b: -2.3, trig: true });
+  }
+
   function shotgun(S, o) {
     const pz = o.pump ? 14.5 : 21.5;
     ext(S, 'xy', [[-1.9, -2.3], [1.9, -2.3], [1.9, 1.7], [1.3, 2.5], [-1.3, 2.5], [-1.9, 1.7]], -4.5, 14, M.dark);
@@ -833,6 +922,8 @@ const [drawGunView, drawThrowHand, drawGunIcon] = (() => {
   // recoil, er/el = elbows (camera space), fx = muzzle flash size in pixels, shake = pixels of jitter while firing.
   const GUNS = table({
     pistol: { b: pistol, pos: [10.5, -6.6, 37], sc: 1.2, ang: [-13, 0, 3], kick: [3.5, 1.8, 2, 2], er: [24, -32, 14], fx: 15 },
+    magnum: { b: magnum, pos: [10.5, -7.4, 37], sc: 1.2, ang: [-15, 0, 7], kick: [5, 0.6, 11, 4], er: [24, -32, 14], fx: 22 },
+    flaregun: { b: flaregun, pos: [10.5, -6.8, 37], sc: 1.2, ang: [-13, 0, 3], kick: [4, 1.6, 5, 3], er: [24, -32, 14], fx: 18 },
     shotgun: { b: shotgun, pos: [11, -9.4, 33], ang: [-8, 0, 6], kick: [7, 2.8, 3, 4], er: [24, -30, 12], el: [-2, -36, 18], fx: 24 },
     smg: { b: smg, pos: [10.5, -8.8, 33], ang: [-8, 0, 6], kick: [1.6, 0.5, 1.5, 1], er: [24, -31, 12], el: [-2, -36, 18], fx: 12, shake: 1.5 },
     rifle: { b: rifle, pos: [11, -9.8, 33], ang: [-8, 0, 6], kick: [3.6, 1.4, 2, 2], er: [24, -30, 12], el: [-2, -36, 18], fx: 17 },
@@ -1060,7 +1151,7 @@ const [drawGunView, drawThrowHand, drawGunIcon] = (() => {
   const SIDE = [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0];            // look at the right side, muzzle pointing right
   const HANDLE = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0];          // melee: the handle (y) points right, the blade (-x) down
   function iconModel(id, S) {
-    if (own(GUNS, id)) { GUNS[id].b(S, { hands: false, spin: 0.25 }); return GUNS[id].halo || null; }
+    if (own(GUNS, id)) { GUNS[id].b(S, { hands: false, spin: 0.25, icon: true }); return GUNS[id].halo || null; }
     if (own(MELEE, id)) { S.mul(HANDLE); MELEE[id].b(S); return MELEE[id].halo || null; }
     if (id === 'grenade') { S.yaw(-90); grenade(S); return null; }
     return undefined;

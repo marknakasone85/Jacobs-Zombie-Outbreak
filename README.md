@@ -7,12 +7,14 @@
 [Jacob's Zombie Fortress](https://github.com/marknakasone85/Jacobs-Zombie-Fortress)). A first-person zombie shooter in the old-school style: fast, chunky pixels,
 keycards and doors, lots of zombies, and a boss at the end of every level.
 
-The Super Fortress held (that was Part 2), but the zombies keep coming out of the city. COMMANDER sends you in to
-find where the outbreak started and bring back the cure. Fight your way across the city through twelve places: a
+In Part 1 you fought your way out of Zombie City and escaped by helicopter. In Part 2 you held THE SUPER FORTRESS. But
+the zombies keep coming out of the city, so COMMANDER sends you back in to find where the outbreak started and bring
+back the cure. Fight your way across the city through twelve places: a
 hospital, the streets, a police station, the subway, a school, a shopping mall, a stadium, the sewers, a power plant,
 the airport and an army bunker, down into the secret lab under the old army base.
 
-**Version 0.5**: COMMANDER talks you through every level on the radio, bosses go down faster, you carry twice the
+**Version 0.6**: every weapon has a special (the minigun's chain gun dance, the shotgun's blast back, the rifle
+pierces shields...) and two new handguns: the .44 Magnum and the Flare Gun. **Version 0.5**: COMMANDER talks you through every level on the radio, bosses go down faster, you carry twice the
 ammo, and there's more armor. **Version 0.4**: twelve levels with twelve bosses, light and shadow (lamps, glowing signs, flickering fires and red
 emergency lights), a sharper picture on computers, and better maps for the first six places.
 
@@ -106,10 +108,28 @@ them), screamers that make the others go wild, zombie dogs, rats, bats, spiders 
 that split, gators in the sewer water, and mannequins that only move when you're not looking.
 
 ## Weapons
-You start with the **Brass Knuckles**, the **Machete** and the **9mm Pistol**. The shop and the levels have the
-Baseball Bat, Fire Axe, Laser Sword, Pump Shotgun, Auto Shotgun, SMG, 7.62 Battle Rifle, 7.62 Minigun, Flamethrower,
-Rocket Launcher and Laser Cannon, plus grenades. Every shot leaves a tracer, and bullets spark and leave holes in the
-walls.
+You start with the **Brass Knuckles**, the **Machete** and the **9mm Pistol**; the rest are in the shop (sell them back
+for what you paid, so try them all) and some lie in the levels. Every weapon has a **special**:
+
+| Weapon | Special |
+|---|---|
+| Brass Knuckles | **Daze**: every punch stuns a zombie for a moment |
+| Machete | **Finisher**: cuts down a badly hurt zombie in one swing |
+| Baseball Bat | **Home run**: knocks zombies flying |
+| Fire Axe | **Knockdown**: knocks zombies off their feet |
+| Laser Sword | **Cuts through shields** |
+| 9mm Pistol | **Steady aim**: headshots do triple damage |
+| Flare Gun | **Flare**: sets zombies on fire, and the flare lights up dark rooms for a while |
+| .44 Magnum | **Hand cannon**: goes through 3 zombies and knocks them down |
+| Pump Shotgun, Auto Shotgun | **Blast back**: a close blast throws zombies back and stuns them |
+| SMG | **Slowdown**: every hit slows a zombie down |
+| 7.62 Battle Rifle | **Armor piercing**: goes through 4 zombies, even riot shields |
+| 7.62 Minigun | **Chain gun dance**: zombies under fire shake and can't move |
+| Flamethrower | **Spreading fire**: burning zombies set others alight |
+| Rocket Launcher | **Shockwave**: throws zombies back and blasts them apart |
+| Laser Cannon | **Disintegrate**: burns through everything; kills turn to glowing dust |
+
+Plus grenades. Every shot leaves a tracer, and bullets spark and leave holes in the walls.
 
 ## What the files do
 | File | What it does |

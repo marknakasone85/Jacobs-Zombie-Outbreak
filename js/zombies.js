@@ -143,19 +143,24 @@ function updateZombies(dt) {
     z.hurtT = Math.max(0, z.hurtT - dt);
     z.atkT = Math.max(0, z.atkT - dt);
     z.cd -= dt; z.rage = Math.max(0, z.rage - dt);
+    if (z.slowT > 0) z.slowT -= dt;
+    if (z.danceT > 0) z.danceT -= dt;
+    if (z.dazed > 0) { z.dazed -= dt; if (Math.random() < dt * 6) addPart(z.x + rand(-0.15, 0.15), z.y + rand(-0.15, 0.15), (z.z || 0) + (z.art ? z.art.hw : 0.7) + 0.05, rand(-0.5, 0.5), rand(-0.5, 0.5), 0.2, 0.03, 0xff40f0ff, 0, true); }   // little stars
     if (z.burn > 0) {
       z.burn -= dt;
       if (Math.random() < dt * 12) addPart(z.x + rand(-0.15, 0.15), z.y + rand(-0.15, 0.15), z.z + rand(0.1, 0.5), 0, 0, rand(0.4, 0.8), rand(0.3, 0.6), pick([0xff2a8cff, 0xff1ac8ff, 0xff40f0ff]), 0.05, true);
       hurtZombie(z, 12 * dt, null, { fire: true, quiet: true });
       if (z.state === 'dead') continue;
+      // the fire spreads to zombies touching this one (the flamethrower's special)
+      if (z.burn > 0.6 && Math.random() < dt * 3) for (const o of G.zombies) if (o !== z && o.state !== 'dead' && !(o.burn > 0) && !o.T.fly && dist2(o.x, o.y, z.x, z.y) < 0.8 * 0.8) o.burn = 1.8;
     }
-    if (z.stun > 0) { z.stun -= dt; continue; }
-    // knock-back slides
+    // knock-back slides (also while stunned: a shotgun blast throws them back)
     if (z.kx || z.ky) {
       moveBody(z, z.kx * dt, z.ky * dt, T.r);
       const f = Math.pow(0.02, dt); z.kx *= f; z.ky *= f;
       if (Math.abs(z.kx) + Math.abs(z.ky) < 0.05) z.kx = z.ky = 0;
     }
+    if (z.stun > 0) { z.stun -= dt; continue; }
     const p = nearestPlayer(z.x, z.y);
     if (!p) { z.step += dt * 2; continue; }
     const dx = p.x - z.x, dy = p.y - z.y, d = Math.hypot(dx, dy);
@@ -220,7 +225,7 @@ function updateZombies(dt) {
         if (di >= 0 && G.map.kind[di] === K_DOOR && G.map.door[di].open < 0.9) tryDoor(di, z, true);
       }
     }
-    let sp = T.speed * D.speed * (z.rage > 0 ? 1.6 : 1) * (G.map.water[cellAt(z.x, z.y)] && T.body !== 'gator' ? 0.75 : 1) * (z.burn > 0 ? 1.15 : 1);
+    let sp = T.speed * D.speed * (z.slowT > 0 ? z.slowK : 1) * (z.rage > 0 ? 1.6 : 1) * (G.map.water[cellAt(z.x, z.y)] && T.body !== 'gator' ? 0.75 : 1) * (z.burn > 0 ? 1.15 : 1);
     if (T.body === 'gator' && G.map.water[cellAt(z.x, z.y)]) sp *= 1.5;
     const ang = Math.atan2(ty - z.y, tx - z.x);
     z.a = angLerp(z.a, ang, Math.min(1, dt * 8));
@@ -446,7 +451,7 @@ function summon(z, type, n) {
 function hurtZombie(z, dmg, from, o = {}) {
   if (z.state === 'dead' || dmg <= 0) return false;
   if (z.state === 'hang' || z.state === 'drop') { z.state = 'drop'; }
-  if (z.shield > 0 && from && !o.blast && !o.fire && !o.cuts && !o.head) {   // a headshot goes over the shield
+  if (z.shield > 0 && from && !o.blast && !o.fire && !o.cuts && !o.head && !o.ap) {   // a headshot goes over the shield
     const toHit = Math.atan2(from.y - z.y, from.x - z.x);
     if (Math.abs(angDiff(z.a, toHit)) < 1.15) {
       z.shield -= dmg;
@@ -474,6 +479,11 @@ function killZombie(z, o = {}) {
   gooBurst(z.x, z.y, z.T.boss ? 40 : z.T.small ? 6 : 14, z.T.r);
   dropCoins(z.x, z.y, z.T.coins);
   dropLoot(z);
+  if (!z.T.boss && (o.gib || o.dust)) {
+    z.gone = true;
+    if (o.gib) { goo(z.x, z.y, 0.4, 26); for (let k = 0; k < 10; k++) addPart(z.x, z.y, rand(0.2, 0.6), rand(-3, 3), rand(-3, 3), rand(1, 3), rand(0.05, 0.1), pick([0xff2a8a3a, 0xff1a6a2a, 0xff4ac05a]), 0.9); }
+    else for (let k = 0; k < 30; k++) addPart(z.x + rand(-0.2, 0.2), z.y + rand(-0.2, 0.2), rand(0.05, (z.art ? z.art.hw : 0.7)), rand(-0.3, 0.3), rand(-0.3, 0.3), rand(0.2, 0.8), rand(0.02, 0.04), pick([0xffd0f8ff, 0xff60e0ff, 0xffffffff, 0xff3ab0ff]), -0.05, true);
+  }
   const T = z.T;
   if (T.pop) { Sound.play('splat', z); explode(z.x, z.y, T.pop[0] * diff().dmg, T.pop[1], { gas: true, by: null }); }
   if (T.bomb) setTimeout(() => { if (G.zombies.includes(z)) bombieBlast(z); }, 120);

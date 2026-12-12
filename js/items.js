@@ -144,7 +144,7 @@ function pickUps(p) {
     if (it.taken || Math.abs(it.x - p.x) > 0.55 || Math.abs(it.y - p.y) > 0.55) continue;
     if (it.wpn) {
       const wp = WEAPONS[it.wpn], first = !p.owned.includes(it.wpn);
-      if (first) { p.owned.push(it.wpn); switchWeapon(p, it.wpn); banner(wp.name.toUpperCase() + '!', 'YOU FOUND A NEW WEAPON'); Sound.play('levelup'); }
+      if (first) { p.owned.push(it.wpn); switchWeapon(p, it.wpn); banner(wp.name.toUpperCase() + '!', 'YOU FOUND A NEW WEAPON'); Sound.play('levelup'); if (wp.special && p === G.me) noteSay('NEW WEAPON: ' + wp.special); }
       if (wp.ammo) p.ammo[wp.ammo] = Math.min(AMMO[wp.ammo].max, p.ammo[wp.ammo] + AMMO[wp.ammo].give);
       if (!first) toast(wp.name.toUpperCase() + ' AMMO', AMMO[wp.ammo] ? AMMO[wp.ammo].col : '#fff');
       it.taken = true; Sound.play('pickup'); flashScreen('#ffd23f', 0.25);
@@ -186,7 +186,9 @@ function buildDrawList() {
   }
   for (const c of G.coins) { const pic = sprPic('coin' + (Math.floor(c.spin) & 3)); list.push({ x: c.x, y: c.y, z: c.z - 0.06, pic, scale: 0.13 / pic.h, bright: true }); }
   for (const z of G.zombies) { const s = zombieSprite(z); if (s) list.push(s); }
+  for (const f of G.flares || []) { const pic = flarePic(); list.push({ x: f.x, y: f.y, z: 0.02, pic, scale: (0.07 + Math.sin(t * 30 + f.x) * 0.012) / pic.h, bright: true }); }
   for (const s of G.shots) {
+    if (s.kind === 'flare') { const pic = flarePic(); list.push({ x: s.x, y: s.y, z: s.z - 0.05, pic, scale: 0.1 / pic.h, bright: true, near: 0.25 }); continue; }
     const name = s.kind === 'flame' ? 'flame' + (Math.floor(s.t * 12) & 1) : s.kind;
     const E = s.enemy && own(ENEMY_SHOTS, s.kind) ? ENEMY_SHOTS[s.kind] : null;
     const pic = sprPic(name), size = E ? E.size || 0.22 : s.kind === 'flame' ? 0.1 + s.t * 0.55 : s.kind === 'grenade' ? 0.12 : s.kind === 'rocket' ? 0.22 : 0.22;
@@ -215,8 +217,10 @@ function zombieSprite(z) {
   else if (z.atkT > 0 || z.fuse > 0) pic = fr('attack');
   else if (z.hurtT > 0) pic = fr('hurt');
   else pic = fr((Math.floor(z.step) & 1) ? 'walk1' : 'walk0');
+  if (z.gone) return null;   // blasted apart or turned to dust
   const scale = A.hw / F.walk0.h;
   let zz = z.state === 'dead' ? 0 : z.z;
   if (z.state === 'hang' || z.state === 'drop') zz = 0.68 * (z.state === 'hang' ? 1 : Math.min(1, z.z));   // just under the ceiling, the thread going up
-  return { x: z.x, y: z.y, z: zz, pic, scale, squash, flash: z.flash * 0.8, flip: !z.T.boss && (z.id & 1) === 1 && z.state !== 'dead' };
+  const dance = z.danceT > 0 && z.state !== 'dead' ? Math.sin(G.time * 70 + z.id) * 0.035 : 0;
+  return { x: z.x + dance * Math.cos(G.time * 13), y: z.y + dance * Math.sin(G.time * 17), z: zz + Math.abs(dance) * 0.6, pic: z.danceT > 0 && F.hurt && (Math.floor(G.time * 24) & 1) ? F.hurt : pic, scale, squash, flash: z.flash * 0.8, flip: !z.T.boss && ((z.id & 1) === 1) !== (z.danceT > 0 && (Math.floor(G.time * 16) & 1) === 1) && z.state !== 'dead' };
 }

@@ -4,23 +4,30 @@
 
 // dmg = per bullet (pellets = bullets per shot), cd = seconds between shots, spread = radians, pierce = extra
 // zombies a bullet goes through, ammo = which ammo it uses (none = never runs out), auto = hold to keep firing.
+// Every weapon has a special (v0.6, the owner: "if each of them had a special thing they did to bad guys"), shown in
+// the shop and when you pick it up: stun = seconds a hit stops a zombie (not bosses), slow = [speed x, seconds],
+// headMul = headshot damage (default HEADSHOT), finisher = cuts down a zombie below that share of its health, ap = goes
+// through riot shields, blastBack = shotgun pellets knock back and stun, dance = the minigun holds zombies in place,
+// shock = the rocket's shockwave, dust = laser kills turn to dust, flare = fires a burning flare.
 const WEAPONS = table({
-  knuckles:    { name: 'Brass Knuckles', melee: true, punch: true, dmg: 22, reach: 0.95, arc: 0.6, cd: 0.34, knock: 1.6, price: 0, sound: 'jab', hit: 'punch', slot: 1 },
-  machete:     { name: 'Machete', melee: true, dmg: 42, reach: 1.15, arc: 0.8, cd: 0.46, knock: 1.6, price: 0, sound: 'sword', hit: 'slice', slot: 1 },
-  bat:         { name: 'Baseball Bat', melee: true, dmg: 36, reach: 1.2, arc: 0.85, cd: 0.5, knock: 3.5, price: 40, sound: 'bat', hit: 'bonk', slot: 1 },
-  axe:         { name: 'Fire Axe', melee: true, dmg: 85, reach: 1.2, arc: 0.7, cd: 0.62, knock: 2, price: 150, sound: 'axe', hit: 'chop', slot: 1 },
-  saber:       { name: 'Laser Sword', melee: true, dmg: 130, reach: 1.55, arc: 0.9, cd: 0.42, knock: 1.5, price: 700, sound: 'saber', hit: 'zap', cuts: true, slot: 1 },
-  pistol:      { name: '9mm Pistol', dmg: 20, cd: 0.3, spread: 0.012, ammo: 'bullets', price: 0, sound: 'pistol', slot: 2 },
-  shotgun:     { name: 'Pump Shotgun', dmg: 13, pellets: 8, cd: 0.85, spread: 0.085, ammo: 'shells', price: 60, sound: 'shotgun', slot: 3, knock: 1.5 },
-  smg:         { name: 'SMG', dmg: 14, cd: 0.075, spread: 0.035, ammo: 'bullets', auto: true, price: 150, sound: 'smg', slot: 4 },
-  rifle:       { name: '7.62 Battle Rifle', dmg: 44, cd: 0.14, spread: 0.008, pierce: 1, ammo: 'bullets', auto: true, price: 300, sound: 'rifle', slot: 4 },
-  autoshotgun: { name: 'Auto Shotgun', dmg: 13, pellets: 8, cd: 0.27, spread: 0.1, ammo: 'shells', auto: true, price: 450, sound: 'shotgun', slot: 3, knock: 1.2 },
-  flamer:      { name: 'Flamethrower', dmg: 10, cd: 0.05, ammo: 'fuel', auto: true, flame: true, price: 550, slot: 5 },
-  rocket:      { name: 'Rocket Launcher', dmg: 150, blast: 2.5, cd: 0.9, ammo: 'rockets', price: 750, sound: 'rocket', slot: 6, rocket: true },
-  minigun:     { name: '7.62 Minigun', dmg: 24, cd: 0.045, spread: 0.05, pierce: 1, ammo: 'bullets', auto: true, spin: 0.45, price: 1000, sound: 'mini', slot: 4 },
-  laser:       { name: 'Laser Cannon', dmg: 170, cd: 0.5, pierce: 12, ammo: 'cells', price: 1400, sound: 'laser', slot: 7, beam: true },
+  knuckles:    { name: 'Brass Knuckles', melee: true, punch: true, dmg: 22, reach: 0.95, arc: 0.6, cd: 0.34, knock: 1.6, price: 0, sound: 'jab', hit: 'punch', slot: 1, stun: 0.5, special: 'DAZE: every punch stuns a zombie for a moment' },
+  machete:     { name: 'Machete', melee: true, dmg: 42, reach: 1.15, arc: 0.8, cd: 0.46, knock: 1.6, price: 0, sound: 'sword', hit: 'slice', slot: 1, finisher: 0.35, special: 'FINISHER: cuts down a badly hurt zombie in one swing' },
+  bat:         { name: 'Baseball Bat', melee: true, dmg: 36, reach: 1.2, arc: 0.85, cd: 0.5, knock: 3.5, price: 40, sound: 'bat', hit: 'bonk', slot: 1, special: 'HOME RUN: knocks zombies flying' },
+  axe:         { name: 'Fire Axe', melee: true, dmg: 85, reach: 1.2, arc: 0.7, cd: 0.62, knock: 2, price: 150, sound: 'axe', hit: 'chop', slot: 1, stun: 0.7, special: 'KNOCKDOWN: knocks zombies off their feet' },
+  saber:       { name: 'Laser Sword', melee: true, dmg: 130, reach: 1.55, arc: 0.9, cd: 0.42, knock: 1.5, price: 700, sound: 'saber', hit: 'zap', cuts: true, slot: 1, special: 'CUTS THROUGH SHIELDS: riot shields are no help' },
+  pistol:      { name: '9mm Pistol', dmg: 20, cd: 0.3, spread: 0.012, ammo: 'bullets', price: 0, sound: 'pistol', slot: 2, headMul: 3, special: 'STEADY AIM: headshots do triple damage' },
+  magnum:      { name: '.44 Magnum', dmg: 95, cd: 0.62, spread: 0.008, pierce: 2, ammo: 'bullets', price: 250, sound: 'magnum', slot: 2, knock: 3, stun: 0.6, special: 'HAND CANNON: goes through 3 zombies and knocks them down' },
+  flaregun:    { name: 'Flare Gun', dmg: 45, cd: 0.8, ammo: 'shells', price: 120, sound: 'glaunch', slot: 2, flare: true, special: 'FLARE: sets zombies on fire, and the flare lights up the dark' },
+  shotgun:     { name: 'Pump Shotgun', dmg: 13, pellets: 8, cd: 0.85, spread: 0.085, ammo: 'shells', price: 60, sound: 'shotgun', slot: 3, knock: 1.5, blastBack: 1, special: 'BLAST BACK: knocks zombies back and stuns them' },
+  smg:         { name: 'SMG', dmg: 14, cd: 0.075, spread: 0.035, ammo: 'bullets', auto: true, price: 150, sound: 'smg', slot: 4, slow: [0.5, 0.6], special: 'SLOWDOWN: every hit slows a zombie down' },
+  rifle:       { name: '7.62 Battle Rifle', dmg: 44, cd: 0.14, spread: 0.008, pierce: 3, ap: true, ammo: 'bullets', auto: true, price: 300, sound: 'rifle', slot: 4, special: 'ARMOR PIERCING: goes through 4 zombies, even riot shields' },
+  autoshotgun: { name: 'Auto Shotgun', dmg: 13, pellets: 8, cd: 0.27, spread: 0.1, ammo: 'shells', auto: true, price: 450, sound: 'shotgun', slot: 3, knock: 1.2, blastBack: 0.7, special: 'BLAST BACK: a wall of pellets that pushes the crowd back' },
+  flamer:      { name: 'Flamethrower', dmg: 10, cd: 0.05, ammo: 'fuel', auto: true, flame: true, price: 550, slot: 5, special: 'SPREADING FIRE: burning zombies set others alight' },
+  rocket:      { name: 'Rocket Launcher', dmg: 150, blast: 2.5, cd: 0.9, ammo: 'rockets', price: 750, sound: 'rocket', slot: 6, rocket: true, special: 'SHOCKWAVE: throws zombies back and blasts them apart' },
+  minigun:     { name: '7.62 Minigun', dmg: 24, cd: 0.045, spread: 0.05, pierce: 1, ammo: 'bullets', auto: true, spin: 0.45, price: 1000, sound: 'mini', slot: 4, dance: true, special: "CHAIN GUN DANCE: zombies under fire shake and can't move" },
+  laser:       { name: 'Laser Cannon', dmg: 170, cd: 0.5, pierce: 12, ammo: 'cells', price: 1400, sound: 'laser', slot: 7, beam: true, special: 'DISINTEGRATE: burns through everything; kills turn to glowing dust' },
 });
-const WEAPON_ORDER = ['knuckles', 'machete', 'bat', 'axe', 'saber', 'pistol', 'shotgun', 'autoshotgun', 'smg', 'rifle', 'minigun', 'flamer', 'rocket', 'laser'];
+const WEAPON_ORDER = ['knuckles', 'machete', 'bat', 'axe', 'saber', 'pistol', 'flaregun', 'magnum', 'shotgun', 'autoshotgun', 'smg', 'rifle', 'minigun', 'flamer', 'rocket', 'laser'];
 const STARTER = ['knuckles', 'machete', 'pistol'];   // everyone has these; they can't be sold
 // Ammo matters (the owner asked for it): every gun uses some, even the pistol. max = the most you can carry (doubled
 // in v0.5: enough in one gun for a level, and it builds up between levels),
@@ -69,9 +76,12 @@ function updateWeapon(p, dt, firing) {
   makeNoise(p.x, p.y, wp.flame ? 7 : 16);
   if (wp.flame) return fireFlame(p, wp);
   if (wp.rocket) return fireRocket(p, wp);
+  if (wp.flare) return fireFlare(p, wp);
   if (wp.beam) return fireBeam(p, wp);
   const base = p.a + aimAssist(p, wp), sl = aimUpDown(p, base);
+  SHOT_HITS.clear();
   for (let k = 0; k < (wp.pellets || 1); k++) { const f = k ? 1 : 0.4; hitscan(p, base + rand(-1, 1) * wp.spread * f, wp, sl + rand(-1, 1) * wp.spread * f * 0.7); }
+  if (wp.blastBack) blastBack(p, wp);
   if (wp.pellets) shake(0.12);
 }
 // A little X on the crosshair when a shot lands (red when it was the last hit, gold on the head).
@@ -205,8 +215,9 @@ function hitscan(p, a, wp, s = 0) {
   for (const h of hits) {
     if (h.b) { hitBarrel(h.b, wp.dmg, p); left = 0; endT = h.t - h.b.r * 0.8; endZ = EYE + s * endT; addPart(h.b.x - dx * 0.3, h.b.y - dy * 0.3, endZ, 0, 0, 0.2, 0.15, 0xff30d0ff, 0.04, true); break; }
     if (h.d) { hitProp(h.d, wp.dmg, p); left = 0; endT = h.t - h.d.hitR * 0.7; endZ = EYE + s * endT; impact = { x: p.x + dx * endT, y: p.y + dy * endT, z: endZ, nx: -dx, ny: -dy, kind: 'prop' }; break; }
-    const mul = h.head ? (h.z.T.boss ? BOSS_HEADSHOT : HEADSHOT) : 1;
-    const res = hurtZombie(h.z, wp.dmg * mul * (p.dmgMul || 1), p, { knock: wp.knock || 1, head: h.head });
+    const mul = h.head ? (h.z.T.boss ? BOSS_HEADSHOT : wp.headMul || HEADSHOT) : 1;
+    const res = hurtZombie(h.z, wp.dmg * mul * (p.dmgMul || 1), p, { knock: wp.knock || 1, head: h.head, ap: wp.ap });
+    if (res === true) onHitSpecial(p, h.z, wp);
     endT = h.t - h.z.T.r * 0.6; endZ = h.h;
     const hx = p.x + dx * endT, hy = p.y + dy * endT;
     if (res === 'shield') { sparks(hx, hy, h.h, 4); left = 0; break; }
@@ -233,6 +244,58 @@ function headHit(p, z, x, y, h) {
   Sound.play('headshot', z);
   if (z.state === 'dead') { G.headshots = (G.headshots || 0) + 1; G.headPop = 1; }
 }
+// ---- Specials (see WEAPONS) ----
+const SHOT_HITS = new Map();   // zombie -> pellets that hit it this shot (shotguns)
+function onHitSpecial(p, z, wp) {
+  if (z.state === 'dead') return;
+  if (wp.pellets) SHOT_HITS.set(z, (SHOT_HITS.get(z) || 0) + 1);
+  if (wp.stun && !z.T.boss) { z.stun = Math.max(z.stun || 0, wp.stun * (z.T.heavy ? 0.4 : 1)); if (wp.melee) z.dazed = 0.8; }
+  if (wp.slow) { z.slowK = z.T.boss ? Math.max(wp.slow[0], 0.8) : wp.slow[0]; z.slowT = wp.slow[1]; }
+  if (wp.dance) { z.danceT = 0.25; if (!z.T.boss) z.stun = Math.max(z.stun || 0, z.T.heavy ? 0.06 : 0.14); }   // held in place while you keep firing
+}
+// Shotguns: a zombie that took most of a blast flies back and is stunned for a moment.
+function blastBack(p, wp) {
+  for (const [z, n] of SHOT_HITS) {
+    if (n < 4 || z.state === 'dead' || z.T.boss) continue;
+    const a = Math.atan2(z.y - p.y, z.x - p.x), f = (z.T.heavy ? 2 : 5) * wp.blastBack * Math.min(1.5, n / 5);
+    z.kx += Math.cos(a) * f; z.ky += Math.sin(a) * f;
+    z.stun = Math.max(z.stun || 0, 0.45 * wp.blastBack);
+  }
+  SHOT_HITS.clear();
+}
+// The flare gun: a burning flare flies (dropping a little), sets the zombie it hits on fire, and keeps burning where it
+// lands for FLARE_TIME seconds: it sets zombies near it on fire and lights up the place (a light in js/light.js).
+const FLARE_TIME = 10;
+function fireFlare(p, wp) {
+  const a = p.a + aimAssist(p, wp), sl = aimUpDown(p, a), sp = 12;
+  G.shots.push({ kind: 'flare', x: p.x + Math.cos(a) * 0.3, y: p.y + Math.sin(a) * 0.3, z: EYE - 0.08 + sl * 0.3, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: sl * sp + 0.6, grav: 2.2, dmg: wp.dmg, life: 4, r: 0.12, owner: p });
+}
+function landFlare(s) {
+  if (!G.flares) G.flares = [];
+  if (G.flares.length >= 6) G.flares.shift();
+  const f = { x: s.x, y: s.y, t: 0, owner: s.owner };
+  G.flares.push(f);
+  if (typeof addTempLight === 'function') addTempLight(s.x, s.y, '#ff6a3a', 5, 1.15, FLARE_TIME, 'fire');
+  Sound.play('fuse', f);
+}
+function updateFlares(dt) {
+  if (!G.flares || !G.flares.length) return;
+  for (const f of G.flares) {
+    f.t += dt;
+    if (Math.random() < dt * 14) addPart(f.x + rand(-0.05, 0.05), f.y + rand(-0.05, 0.05), 0.06, rand(-0.4, 0.4), rand(-0.4, 0.4), rand(0.6, 1.4), 0.025, pick([0xff3a5aff, 0xff60c0ff, 0xffd0f0ff]), 0.5, true);
+    if (Math.random() < dt * 3) G.fx.push({ x: f.x + rand(-0.1, 0.1), y: f.y + rand(-0.1, 0.1), z: 0.1, pic: 'puff', life: 1.2, t: 0, size: 0.35, tint: true });
+    for (const z of G.zombies) if (z.state !== 'dead' && !z.T.fly && dist2(z.x, z.y, f.x, f.y) < 0.55) z.burn = Math.max(z.burn, 2.5);
+  }
+  G.flares = G.flares.filter(f => f.t < FLARE_TIME);
+}
+function flarePic() {
+  return flarePic.pic || (flarePic.pic = makePic(10, 10, c => {
+    c.fillStyle = '#ff3a1a'; c.beginPath(); c.arc(5, 5, 4.5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#ffb040'; c.beginPath(); c.arc(5, 5, 3, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(5, 5, 1.6, 0, Math.PI * 2); c.fill();
+  }));
+}
+
 // ---- Tracers ----
 // A bright streak flies from the gun to where the bullet stopped (the shot itself already hit: this is just to see
 // it). When it gets to a wall: sparks, a puff of dust and a bullet hole that stays (the last 90).
@@ -289,6 +352,10 @@ function meleeHit(p, wp) {
     if (Math.abs(angDiff(p.a, Math.atan2(dy, dx))) > wp.arc) continue;
     if (!canSee(p.x, p.y, z.x, z.y)) continue;
     const res = hurtZombie(z, wp.dmg * (p.dmgMul || 1), p, { knock: wp.knock, cuts: wp.cuts });
+    if (res === true) {
+      onHitSpecial(p, z, wp);
+      if (wp.finisher && !z.T.boss && z.state !== 'dead' && z.hp < z.maxHp * wp.finisher) { hurtZombie(z, z.hp + 1, p, { quiet: true }); if (p === G.me) toast('FINISHER!', '#ffd23f'); }
+    }
     if (res === 'shield') sparks(z.x, z.y, 0.45, 5);
     else { goo(z.x - dx / d * z.T.r, z.y - dy / d * z.T.r, 0.4, 5); hitMark(p, z); }
     hit = true;
@@ -326,7 +393,7 @@ function fireBeam(p, wp) {
   hits.sort((u, v) => u.t - v.t);
   hits.slice(0, 1 + wp.pierce).forEach(h => {
     const mul = h.head ? (h.z.T.boss ? BOSS_HEADSHOT : HEADSHOT) : 1;
-    hurtZombie(h.z, wp.dmg * mul * (p.dmgMul || 1), p, { blast: true, knock: 0.5, head: h.head });
+    hurtZombie(h.z, wp.dmg * mul * (p.dmgMul || 1), p, { blast: true, knock: 0.5, head: h.head, dust: true });
     goo(h.z.x, h.z.y, h.h, 4); if (h.head) headHit(p, h.z, h.z.x, h.z.y, h.h); hitMark(p, h.z, h.head);
   });
   for (const b of G.barrels) { if (b.gone) continue; const rx = b.x - p.x, ry = b.y - p.y, t = rx * dx + ry * dy; if (t > 0 && t < wall && Math.abs(rx * dy - ry * dx) < b.r && EYE + sl * t < b.pic.h * b.scale + 0.03) hitBarrel(b, wp.dmg, p); }
@@ -369,14 +436,15 @@ function updateShots(dt) {
     const top = G.map.out[cellAt(nx, ny)] ? G.maxTall + 1 : 1;   // indoors the ceiling, outdoors the sky
     if (!cellFree(cellAt(nx, ny)) || s.z < 0 || s.z > top) {
       s.dead = true;
-      if (s.kind === 'rocket') explode(s.x, s.y, s.dmg, s.blast, { by: s.owner });
+      if (s.kind === 'rocket') explode(s.x, s.y, s.dmg, s.blast, { shock: true, by: s.owner });
+      else if (s.kind === 'flare') { s.x -= s.vx * dt; s.y -= s.vy * dt; landFlare(s); }
       else if (s.kind === 'acid') { goo(s.x, s.y, s.z, 4); Sound.play('splat', s); }
       else if (s.kind === 'syringe') sparks(s.x, s.y, s.z, 3);
       if (s.enemy && own(ENEMY_SHOTS, s.kind) && ENEMY_SHOTS[s.kind].wall) ENEMY_SHOTS[s.kind].wall(s);
       continue;
     }
     s.x = nx; s.y = ny;
-    if (s.life <= 0) { s.dead = true; continue; }
+    if (s.life <= 0) { s.dead = true; if (s.kind === 'flare') landFlare(s); continue; }
     if (s.enemy) {
       for (const p of G.players) {
         if (p.dead) continue;
@@ -394,12 +462,13 @@ function updateShots(dt) {
     for (const z of G.zombies) {
       if (z.state === 'dead' || z.state === 'hang') continue;
       if (Math.hypot(z.x - s.x, z.y - s.y) > z.T.r + s.r || Math.abs((z.z || 0) + 0.35 - s.z) > 0.6) continue;
-      if (s.kind === 'rocket') { s.dead = true; explode(s.x, s.y, s.dmg, s.blast, { by: s.owner, direct: z }); break; }
+      if (s.kind === 'rocket') { s.dead = true; explode(s.x, s.y, s.dmg, s.blast, { shock: true, by: s.owner, direct: z }); break; }
+      if (s.kind === 'flare') { s.dead = true; hurtZombie(z, s.dmg * (s.owner.dmgMul || 1), s, { fire: true, knock: 1.5 }); z.burn = Math.max(z.burn, 4); landFlare(s); break; }
       if (s.kind === 'flame' && !s.hit.has(z)) { s.hit.add(z); hurtZombie(z, s.dmg * (s.owner.dmgMul || 1), s, { fire: true, knock: 0.2 }); z.burn = Math.max(z.burn, 2.5); }
     }
     if (s.kind === 'flame') for (const b of G.barrels) if (!b.gone && Math.hypot(b.x - s.x, b.y - s.y) < b.r + s.r) hitBarrel(b, 4, s.owner);
     if (s.kind === 'rocket') {
-      for (const b of G.barrels) if (!b.gone && Math.hypot(b.x - s.x, b.y - s.y) < b.r + s.r) { s.dead = true; explode(s.x, s.y, s.dmg, s.blast, { by: s.owner }); break; }
+      for (const b of G.barrels) if (!b.gone && Math.hypot(b.x - s.x, b.y - s.y) < b.r + s.r) { s.dead = true; explode(s.x, s.y, s.dmg, s.blast, { shock: true, by: s.owner }); break; }
       if (Math.random() < 0.7) addPart(s.x, s.y, s.z, rand(-0.3, 0.3), rand(-0.3, 0.3), rand(0.4, 0.7), 0.12, 0xff8a8a8a, 0.3);
     }
   }
@@ -415,6 +484,7 @@ function explode(x, y, dmg, radius, o = {}) {
   G.fx.push({ x, y, z: Math.max(0, 0.45 - exSize / 2), pic: 'ex', anim: 4, life: 0.5, t: 0, size: exSize, bright: true });
   for (let k = 0; k < 18; k++) addPart(x, y, rand(0.1, 0.6), rand(-4, 4), rand(-4, 4), rand(0.4, 0.9), rand(0.08, 0.16), o.gas ? pick([0xff40c060, 0xff60e080, 0xff2a8040]) : pick([0xff2a8cff, 0xff1ac8ff, 0xff60e0ff, 0xff505050]), 0.4, !o.gas);
   if (o.gas) for (let k = 0; k < 8; k++) G.fx.push({ x: x + rand(-1, 1) * radius * 0.5, y: y + rand(-1, 1) * radius * 0.5, z: 0.1, pic: 'puff', life: 1.2, t: 0, size: 0.5, tint: true });
+  if (o.shock) ring(x, y, radius * 1.3, 0xff9ae0ff);   // the shockwave
   if (dmg <= 0) return;
   makeNoise(x, y, 18);
   for (const z of G.zombies.slice()) {
@@ -424,8 +494,12 @@ function explode(x, y, dmg, radius, o = {}) {
     if (d > 0.4 && !canSee(x, y, z.x, z.y)) continue;
     const k = z === o.direct ? 1 : clamp(1 - d / radius, 0.25, 1);
     const boss = z.T.boss;   // grenades and rockets hit bosses harder and make them stagger for a moment
-    hurtZombie(z, dmg * k * (boss ? 1.3 : 1) * (o.by && o.by.dmgMul || 1), { x, y }, { blast: true, knock: 2.5 });
+    hurtZombie(z, dmg * k * (boss ? 1.3 : 1) * (o.by && o.by.dmgMul || 1), { x, y }, { blast: true, knock: 2.5, gib: o.shock });
     if (boss && k > 0.3 && z.state !== 'dead') { z.stun = Math.max(z.stun || 0, 0.35); z.hurtT = 0.3; }
+    if (o.shock && !boss && z.state !== 'dead') {   // the rocket's shockwave throws the survivors back
+      const a = Math.atan2(z.y - y, z.x - x), f = (z.T.heavy ? 2.5 : 6) * k;
+      z.kx += Math.cos(a) * f; z.ky += Math.sin(a) * f; z.stun = Math.max(z.stun || 0, 0.5 * k);
+    }
   }
   for (const p of G.players) {
     if (p.dead) continue;

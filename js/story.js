@@ -10,6 +10,7 @@ const MAP_SKIP = 1.0;
 const STOPS = table({
   hospital: { x: 95, y: 300, icon: 'hospital', talk: [
     "*KSSHT* ...this is COMMANDER, at THE SUPER FORTRESS. The fortress held! But the zombies keep coming out of the city.",
+    "You flew out of Zombie City once. This time you're going back in: there has to be a cure.",
     "We need to know where this started. First stop: ST. MERCY HOSPITAL. The first sick patients came from there.",
     "Find the keycards, search the place, and get out. Good luck. Over." ] },
   downtown: { x: 180, y: 215, icon: 'city', talk: [

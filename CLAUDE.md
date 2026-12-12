@@ -11,7 +11,8 @@ live in their own folders: never change them from here. Their CLAUDE.md files ha
 this game borrows (zombie types, bosses, sounds, phone fixes, Wi-Fi).
 
 ## Story
-Part 2 ended with the horde broken at THE SUPER FORTRESS. In Part 3, COMMANDER (on the radio, from Part 2) sends you
+Part 1 (Jacob's Zombie Survival) ended with a helicopter escape out of Zombie City; Part 2 ended with the horde broken
+at THE SUPER FORTRESS. In Part 3, COMMANDER (on the radio, from Part 2) sends you
 into the infected city to find where the outbreak started and bring back the cure:
 hospital -> downtown streets -> subway -> shopping mall -> sewers -> the secret lab under the army base -> rescue.
 
@@ -72,7 +73,9 @@ because two top-level functions with the same name in different files silently r
   weapon switching, so draw with the bottom centre of the screen at (240, 270). s = `{ t, kick, flash, swing, spin }`.
 - `drawThrowHand(c, t)`: an arm throwing a grenade, t 0..1.
 - `drawGunIcon(c, id, x, y, w, h)`: a side view of the weapon fitted into that box (shop cards and the HUD).
-- Weapon ids: knuckles, machete, bat, axe, saber, pistol, shotgun, smg, rifle, autoshotgun, flamer, rocket, minigun, laser.
+- Weapon ids: knuckles, machete, bat, axe, saber, pistol, flaregun, magnum, shotgun, smg, rifle, autoshotgun, flamer, rocket,
+  minigun, laser. (magnum: a stainless revolver with a big muzzle flip; flaregun: orange plastic; v0.6. iconModel passes
+  `icon: true` to gun builders; only flaregun uses it, to turn so its bore shows.)
   (knuckles and machete were added in v0.2: `knuckles()` is worn on the fist and `PUNCH` is a jab, palm down.)
 
 ### js/levels.js - the maps
@@ -221,6 +224,9 @@ baggage, general + skins pilot, firefighter)
   - `git push` signs in through the GitHub CLI (`gh`, account marknakasone85), set in this repo's `.git/config`. If
     GitHub says it isn't signed in: `gh auth login --hostname github.com --git-protocol https --web </dev/null` in a
     Terminal tab, and the owner enters the one-time code at github.com/login/device.
+- Version 0.6 (2026-12-12): every weapon has a special (the owner: "if each of them had a special thing they did to bad
+  guys... the minigun can make that chain gun dance... the shotguns knock them back... the 7.62 penetrates"), and two
+  new handguns, the .44 Magnum and the Flare Gun ("there could be more handguns"). See "Weapon specials".
 - Version 0.5 (2026-12-12): the story runs through the levels (LEVEL_STORY in js/story.js: COMMANDER on the radio a
   few seconds in and after the boss, the exit objective names where it leads, the win screen says the next stop),
   bosses have about a third less health and blasts do 1.3x to bosses and stagger them (the owner: the Road Hulk "needs a
@@ -330,6 +336,21 @@ baggage, general + skins pilot, firefighter)
     in `MELEE`/`SWING`; the throw in `THROW`.
 - Things right in front of the camera are skipped (`near`, and particles closer than 0.45), or flames fill the screen.
 - Flamethrower flames start small and grow as they fly (items.js `buildDrawList`).
+
+## Weapon specials (v0.6)
+- Each WEAPONS entry has `special` (the line in the shop, in the note box when you find it, in the README) and its
+  effect fields: stun (s, not bosses; heavy zombies less), slow [speed x, s] (bosses at least 0.8), headMul (the pistol's
+  3x headshots), finisher (the machete kills a zombie below 35%), ap (the rifle goes through riot shields: hurtZombie
+  `o.ap`), pierce, blastBack (shotguns: SHOT_HITS counts pellets per zombie per shot; 4+ = thrown back and stunned),
+  dance (the minigun refreshes a short stun and z.danceT: the sprite jitters and flashes its hurt frame), shock (rocket
+  explosions: a ring, survivors thrown back and stunned, kills `o.gib` = blasted apart, no body), dust (laser kills
+  turn to glowing particles, no body; `z.gone` hides a zombie's sprite), flare (the Flare Gun, shells).
+- `onHitSpecial(p, z, wp)` applies them after a hit (hitscan and melee). Burning zombies set touching ones alight
+  (zombies.js, the burn block). Knock-back slides now happen while stunned (the stun check comes after the slide).
+- Flares: `fireFlare` (a lobbed shot, kind 'flare'), `landFlare` (G.flares, at most 6, FLARE_TIME 10 s: sets zombies
+  near it on fire) and `addTempLight` in js/light.js (a flickering light with a life, kept in G.flickers and removed
+  after it fades). `flarePic` draws it. Magnum sound 'magnum', Flare Gun 'glaunch' (both in js/audio.js).
+- Their first-person models and icons are `magnum` and `flaregun` in js/gunart.js GUNS.
 
 ## Aiming up and down, headshots (v0.3)
 - The owner (2026-12-12): aiming was "one-dimensional": no headshots, and a crawler got hit while the crosshair was
