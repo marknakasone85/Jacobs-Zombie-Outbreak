@@ -181,7 +181,7 @@ const NetGame = {
     const zs = [];
     for (const z of G.zombies) {
       const row = [z.id, ZTYPE_IDS.indexOf(z.type), z.skin || '', r2(z.x), r2(z.y), r2(z.z), Math.max(0, Z_STATES.indexOf(z.state)), r1(z.step), r2(z.atkT), r2(z.hurtT), r2(z.spec || 0), r2(z.fuse || 0),
-        r2(z.flash), r1(z.deadT), z.gone ? 1 : 0, z.T.shield ? r2(clamp(z.shield / (z.T.shield || 1), 0, 1)) : 1, r2(z.danceT || 0), r2(clamp(z.hp / z.maxHp, 0, 1)), z.burn > 0 ? 1 : 0];
+        r2(z.flash), r1(z.deadT), z.gone ? 1 : 0, z.T.shield ? r2(clamp(z.shield / (z.T.shield || 1), 0, 1)) : 1, r2(z.danceT || 0), r2(clamp(z.hp / z.maxHp, 0, 1)), z.burn > 0 ? 1 : 0, z.feed && z.feed.at ? 1 : 0];
       const sig = row.join(',');
       if (full || z.sig !== sig) { z.sig = sig; zs.push(row); }
     }
@@ -302,7 +302,8 @@ const NetGame = {
       const mine = a[0] === Net.id, p = mine ? me : old.get(a[0]) || Object.assign(makePlayer(a[0], newPlayerSave()), { walkT: 0, tx: nNum(a[1], 0, XYM), ty: nNum(a[2], 0, XYM) });
       const x = nNum(a[1], 0, XYM), y = nNum(a[2], 0, XYM), tp = nInt(a[24], 0, 1e9), ride = !!a[26];
       p.hp = nNum(a[5], 0, 1e4); p.maxHp = nNum(a[6], 1, 1e4, 100); p.armor = nNum(a[7], 0, 1e4);
-      const wasDead = p.dead; p.dead = !!a[8]; p.deadT = nNum(a[9], 0, 1e4);
+      const wasDead = p.dead, hostDeadT = nNum(a[9], 0, 1e4); p.dead = !!a[8];
+      if (!p.dead) { p.deadT = 0; p.death = null; } else if (p !== me || !wasDead || Math.abs(hostDeadT - p.deadT) > 0.6) p.deadT = hostDeadT;   // my own runs smoothly here (guestStep)
       p.coins = nInt(a[17], 0, 1e7); p.grenades = nInt(a[18], 0, 99);
       const am = nList(a[19], 5, false); Object.keys(AMMO).forEach((k, i) => { p.ammo[k] = nInt(am[i], 0, AMMO[k].max); });
       const mask = nInt(a[20], 0, 2 ** 31); p.owned = WEAPON_ORDER.filter((id, i) => mask & (1 << i));
@@ -358,7 +359,7 @@ const NetGame = {
       z.flash = nNum(a[12], 0, 2); z.deadT = nNum(a[13], 0, 1e5); z.gone = !!a[14];
       z.shield = z.T.shield ? nNum(a[15], 0, 1) * z.T.shield : 0; z.danceT = nNum(a[16], 0, 5);
       const hp = nNum(a[17], 0, 1) * 1000; if (z.hp !== undefined && hp < z.hp - 0.5) z.barT = G.time;
-      z.maxHp = 1000; z.hp = hp; z.burn = a[18] ? 1 : 0;
+      z.maxHp = 1000; z.hp = hp; z.burn = a[18] ? 1 : 0; z.feeding = !!a[19];   // crouched over a body (js/death.js)
     }
     // shots, coins, flares, doors, barrels
     G.shots = nList(s.sh, 300).map(a => ({ kind: pickOf(SHOT_IDS, a[0], 'grenade'), x: nNum(a[1], 0, XYM), y: nNum(a[2], 0, XYM), z: nNum(a[3], -2, 8), vx: nNum(a[4], -60, 60), vy: nNum(a[5], -60, 60), vz: nNum(a[6], -60, 60), t: nNum(a[7], 0, 60), enemy: !!a[8] }));
@@ -497,7 +498,7 @@ const NetGame = {
       if (INP.fire) this.fireLatch = true;
       G.ghost = true;
       try { updateWeapon(me, dt, INP.fire && !me.search); } finally { G.ghost = false; }
-    } else { INP.look = 0; INP.lookY = 0; }
+    } else { INP.look = 0; INP.lookY = 0; if (me.dead) me.deadT += dt; }
     INP.lookY = 0;
     me.hurtT = Math.max(0, me.hurtT - dt); me.hitT = Math.max(0, me.hitT - dt); me.coinFlash = Math.max(0, me.coinFlash - dt * 2);
     // everyone else: glide to where the host says they are

@@ -205,8 +205,9 @@ function buildDrawList() {
   for (const q of G.parts) list.push(q);
   // other players (Wi-Fi games later)
   // the other players in a Wi-Fi game (js/playerart.js; knocked out ones lie on the ground)
-  if (G.players.length > 1 && typeof playerSprite === 'function' && G.me) for (const p of G.players) {
-    if (p === G.me || p.ride) continue;
+  if ((G.players.length > 1 || (G.me && G.me.dead)) && typeof playerSprite === 'function' && G.me) for (const p of G.players) {
+    if (p.dead) { const pic = bloodPic(), sz = 0.35 + 0.85 * clamp(p.deadT / 4, 0, 1); list.push({ x: p.x + 0.05, y: p.y + 0.03, z: 0, pic, scale: sz / pic.w, squash: 0.35 }); }   // a pool of blood lying flat (js/death.js)
+    if (p.ride || (p === G.me && !(p.dead && (G.deathDist || 0) > 0.25))) continue;   // your own body once the camera pulls back
     const s = playerSprite(p, G.me.x, G.me.y);
     if (s && s.pic) list.push({ x: p.x, y: p.y, z: 0, pic: s.pic, scale: s.scale || 0.72 / s.pic.h, flip: !!s.flip });
   }
@@ -227,6 +228,7 @@ function zombieSprite(z) {
   else pic = fr((Math.floor(z.step) & 1) ? 'walk1' : 'walk0');
   if (z.gone) return null;   // blasted apart or turned to dust
   const scale = A.hw / F.walk0.h;
+  if ((z.feed && z.feed.at) || z.feeding) squash = 0.74 + 0.05 * Math.sin(G.time * 9 + z.id);   // crouched low, feeding (js/death.js)
   let zz = z.state === 'dead' ? 0 : z.z;
   if (z.state === 'hang' || z.state === 'drop') zz = 0.68 * (z.state === 'hang' ? 1 : Math.min(1, z.z));   // just under the ceiling, the thread going up
   const dance = z.danceT > 0 && z.state !== 'dead' ? Math.sin(G.time * 70 + z.id) * 0.035 : 0;

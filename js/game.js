@@ -113,6 +113,7 @@ function updatePlay(dt) {
   const p = G.me;
   while (actionQ.length) {
     const a = actionQ.shift();
+    if (p.dead && !isNet()) { if (p.deadT > DEATH.skip) G.deathSkip = true; continue; }   // a key after 1.5 s skips the death scene (js/death.js)
     if (a === 'pause') { pauseGame(); if (G.state !== 'play') return; continue; }
     if (a === 'map') { G.showMap = (G.showMap + 1) % 3; if (G.showMap < 2) { save.showMap = G.showMap; writeSave(); } }
     else if (a === 'center') p.pitch = 0;
@@ -123,6 +124,12 @@ function updatePlay(dt) {
     if (q.remote) for (const a of q.acts.splice(0, 8)) playerAction(q, a);
     G.curP = q; updatePlayer(q, dt); G.curP = null;
     if (G.state !== 'play') return;
+  }
+  updateDeaths(dt);   // the death scene: zombies feed (js/death.js)
+  if (p.dead && !isNet()) {   // alone: THE ZOMBIES GOT YOU! when the scene is over, or sooner with any key
+    if (!INP.fire) G.deathFireUp = true;   // the fire button only skips once it's been let go (you were shooting as you went down)
+    else if (G.deathFireUp && p.deadT > DEATH.skip) G.deathSkip = true;
+    if (p.deadT >= DEATH.end || G.deathSkip) { showOver(); return; }
   }
   if (G.state !== 'play') return;
   updateDoors(dt);
@@ -185,14 +192,19 @@ function render() {
   if (!live && !G.attract) { c.fillStyle = '#05070a'; c.fillRect(0, 0, W, H); return; }
   const p = G.me, title = !live;
   const sh = G.shake;
-  const cam = title
+  const dc = !title && p.dead ? deathCam(p) : null;   // the death scene (js/death.js)
+  const cam = dc ? { x: dc.x, y: dc.y, a: dc.a + (sh ? rand(-1, 1) * sh * 0.01 : 0), hz: dc.hz, eye: dc.eye, flash: 0 } : title
     ? { x: G.attract.x, y: G.attract.y, a: G.attract.a, hz: RH / 2, flash: 0 }
     : { x: p.x, y: p.y, a: p.a + (sh ? rand(-1, 1) * sh * 0.015 : 0), hz: RH / 2 + Math.tan(p.pitch || 0) * FOCAL + (Math.sin(p.bob * 2) * 1.6 * p.bobAmt + (sh ? rand(-1, 1) * sh * 5 : 0) - (p.dead ? Math.min(1, p.deadT * 1.5) * 50 : 0)) * VS, flash: G.light };
   buildDrawList();
   View.draw(cam);
-  c.drawImage(View.canvas(), 0, 0, W, H);
+  if (dc && Math.abs(dc.roll) > 0.002) {   // tipped over on the floor
+    c.save(); c.translate(W / 2, H / 2); c.rotate(dc.roll); const k = 1 + Math.abs(dc.roll) * 0.55; c.scale(k, k);
+    c.drawImage(View.canvas(), -W / 2, -H / 2, W, H); c.restore();
+  } else c.drawImage(View.canvas(), 0, 0, W, H);
   if (title) { c.fillStyle = 'rgba(4,6,10,0.45)'; c.fillRect(0, 0, W, H); return; }
   // the weapon in your hands: its own 480x270 layer (js/gunart.js draws at that size), shaded by the light you stand in
+  if (p.dead) return drawHUD(c, p);   // no weapon in your hands while you're down
   const gl = gunLayer();
   gl.clearRect(0, 0, 480, 270);
   if (p.car && !p.dead && typeof drawCarView === 'function') { try { drawCarView(gl, { t: G.time, speed: p.car.v, steer: p.car.steer, hp: p.hp / p.maxHp, flash: p.flash, look: p.car.look, hand: !TWO_HANDED.has(p.weapon) }); } catch (e) { /* no dashboard */ } }
@@ -222,7 +234,7 @@ function shadeHands(gl, p) {
 // ---- Levels ----
 function resetWorld() {
   Object.assign(G, {
-    zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [], fx: [], coins: [], clouds: [], decals: [], toasts: [], tracers: [], holes: [], look: null, broke: 0, dmgNums: [],
+    zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [], fx: [], coins: [], clouds: [], decals: [], toasts: [], tracers: [], holes: [], look: null, broke: 0, dmgNums: [], deathSkip: false, deathFireUp: false, deathDist: 0,
     banner: null, goal: null, headshots: 0, headPop: 0, saidStart: false, saidBoss: false, saidDrive: false, bossDownAt: undefined, flares: [], tip: null, tipQ: [], guideT: 0, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
     shake: 0, light: 0, flashA: 0, zid: 0, allDead: false, drawList: [], zgrid: null, playT: 0, runCoins: 0,
   });

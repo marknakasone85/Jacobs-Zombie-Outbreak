@@ -253,7 +253,8 @@ Artifact (a frame), not a double-clicked copy (it explains how to share).
   reads JSON nested thousands deep without a RecursionError (Part 1's 400 for that doesn't happen here); the 8 KB
   limit keeps a friend's messages to about 1,400 levels, which is fine. `python3 tools/test_share_server.py <port>`
   checks it all (43 checks, all pass): run it after any change to the server.
-- **Players:** friends spawn next to the host (`placeNear`). Knocked out in a Wi-Fi game: back next to a teammate
+- **Players:** friends spawn next to the host (`placeNear`). Knocked out in a Wi-Fi game (the death scene plays, see
+  "The death scene"): back next to a teammate
   after `NET_RESPAWN` (6 s) with 60% health; everyone down: 'over' for all (`netAllDown`), the host presses TRY AGAIN.
   Wi-Fi games never pause: Esc opens `netmenu` and the game goes on. Only one window may host (a second HOST stops the
   first, `TAKEN_OVER`). The host's game keeps running while its window is hidden (`startHostTicker`, a Worker timer:
@@ -341,6 +342,22 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
 - Bots: `carControl(p, wantA, aimA)` in tools/test_helpers.js steers with the keys towards an angle and aims the view;
   `guidePlay` and `autoPlay` drive when `p.car` is set.
 
+## The death scene (v0.9, js/death.js)
+- `p.deadT` drives it: 0-0.9 s you fall (the view's eye height drops to 0.1 and it tips over: `deathCam` returns
+  { x, y, a, hz, eye, roll }; `View.draw` takes `cam.eye`, and `render` rotates the picture by `roll`); 0.25-3 s blood
+  runs down the screen (`drawBlood`: splats, a sheet with an uneven edge, drips that thin out and end in a drop, all on
+  4 px steps); 2-3.6 s the camera pulls back and up over your body (to where there's room, best behind where you were
+  looking; never through a wall) and slowly circles it; 3.2 s THE ZOMBIES GOT YOU!; 7.2 s the game-over panel. A key,
+  click or tap after 1.5 s skips it (held fire only counts once it's let go: `G.deathFireUp`).
+- Your body is drawn with `playerSprite` ('down') once the camera is 0.25 away (`G.deathDist`), in a pool of blood
+  (`bloodPic`, flattened with `squash`) that spreads for 4 s. Every knocked-out teammate gets one too.
+- The zombies feed (`updateDeaths`, `chooseFeeders`, `feedStep`, called from `updateZombies` after the stun check):
+  alone, up to 3 within 12 cells, and 2 walkers come out of the dark if nobody was near; in a Wi-Fi game only the ones
+  within 4 cells (up to 2), let go when that player is back. Bosses and flying zombies don't feed. Feeders crouch
+  (`squash` 0.74 in `zombieSprite`), bite (`atkT` pulses), and red bits, `splat`/`chop` and zombie voices come off the
+  body; a `thud` when you hit the floor. You can still shoot them while they feed. Wi-Fi: the zombie row carries the
+  feeding flag (index 19), and a friend's own `deadT` runs smoothly on their device.
+
 ## Rules the owner cares about (carried over from Parts 1 and 2)
 - Version 0.1 was started on 2026-12-12 when the owner asked for "a Part 3 that's more like a Doom style one, mainly
   indoors or kind of a mix... first person shooter... traveling around trying to survive the zombies... all the
@@ -356,6 +373,8 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   - `git push` signs in through the GitHub CLI (`gh`, account marknakasone85), set in this repo's `.git/config`. If
     GitHub says it isn't signed in: `gh auth login --hostname github.com --git-protocol https --web </dev/null` in a
     Terminal tab, and the owner enters the one-time code at github.com/login/device.
+- Version 0.9 (2026-12-12): the death scene (the owner: "when you die by the zombies... you get on the ground... the
+  blood pours down, it zooms out, and then you show them eating the player for a few seconds"). See "The death scene".
 - Version 0.8 (2026-12-12): Wi-Fi co-op like Parts 1 and 2 (the owner: "Home Wi-Fi, like 1 and 2"; they had been
   asked: home Wi-Fi or over the internet). See "Wi-Fi co-op (v0.8)". Over the internet would need an outside service
   (a relay or STUN server), which the no-outside-connections rule forbids: ask the owner before ever adding one.
@@ -385,7 +404,8 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   republish it (the owner plays it there), and commit here.
 - Part 3 is for "kind of mature kids": the owner said on 2026-12-12 that the violence and blood level doesn't matter,
   but it must be clear and playable for them (instructions on screen, what the objective is, where to go). The goo is
-  still green like Parts 1 and 2 (no need to change it unless the owner asks). Health packs have a GREEN cross. No
+  still green like Parts 1 and 2 (no need to change it unless the owner asks); the player's own blood in the death
+  scene is red (the owner asked for it, v0.9). Health packs have a GREEN cross. No
   real brand names, logos, insignia or real aircraft markings (real calibres like "7.62" are fine).
 - Keep it small and easy to deploy: no build tools, no npm, no outside scripts, fonts, trackers or analytics.
   Fonts are in `css/fonts` (OFL). `index.html` has a Content-Security-Policy line that enforces this.

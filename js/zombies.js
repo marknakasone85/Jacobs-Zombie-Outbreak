@@ -161,6 +161,7 @@ function updateZombies(dt) {
       if (Math.abs(z.kx) + Math.abs(z.ky) < 0.05) z.kx = z.ky = 0;
     }
     if (z.stun > 0) { z.stun -= dt; continue; }
+    if (z.feed) { feedStep(z, dt); continue; }   // crouched over a player who went down (js/death.js)
     const p = nearestPlayer(z.x, z.y);
     if (!p) { z.step += dt * 2; continue; }
     const dx = p.x - z.x, dy = p.y - z.y, d = Math.hypot(dx, dy);

@@ -14,7 +14,8 @@ hospital, the streets, a police station, the subway, a school, a shopping mall, 
 the airport, a drive down the highway in a pickup truck and an army bunker, down into the secret lab under the old
 army base.
 
-**Version 0.8**: play together on your home Wi-Fi, up to 4 friends on their own computers, tablets and phones (in The
+**Version 0.9**: when the zombies get you, you fall, blood runs down the screen, and the camera pulls back to show them
+feeding on you. **Version 0.8**: play together on your home Wi-Fi, up to 4 friends on their own computers, tablets and phones (in The
 Highway, friends ride in the back of the truck and shoot while you drive). **Version 0.7**: The Highway, a driving
 level: drive a pickup truck to the army base, shoot out of the window and run the zombies over. Boss: THE BIG RIG.
 Health bars and damage numbers over the zombies you hit. **Version 0.6**: every weapon has a special (the minigun's chain gun dance, the shotgun's blast back, the rifle
@@ -112,7 +113,8 @@ Nothing goes over the internet: the game is shared from one computer in your hom
 - Shoot the red barrels when zombies are next to them. Green ones leave a cloud that hurts zombies.
 - **Health bars** show over the zombies you hit (tougher kinds have longer bars), and every hit pops a number: white
   on the body, gold on the head, red for the hit that beats it. HEALTH BARS: OFF in the pause menu hides them.
-- If the zombies get you, you keep the coins you picked up and try the level again.
+- If the zombies get you, you see them feed (any key skips it), you keep the coins you picked up and try the level
+  again. In a Wi-Fi game you're back next to a teammate in a few seconds.
 
 ## The places
 1. **St. Mercy Hospital** - where it all started. Boss: THE HEAD NURSE.
@@ -191,6 +193,7 @@ Plus grenades. Every shot leaves a tracer, and bullets spark and leave holes in 
 | `tools/test_share_server.py` | checks that the sharing server only shares the game and refuses tricks |
 | `js/hud.js` | health, ammo, coins, the kill counter, the minimap |
 | `js/story.js` | the journey map, COMMANDER on the radio, the ending |
+| `js/death.js` | the death scene: the fall, the blood on the screen, the camera pulling back, the zombies feeding |
 | `js/audio.js` | every sound, made in code (from Part 1) |
 | `js/game.js` | the main loop, saving, the menus and the shop |
 | `manifest.webmanifest`, `icons/`, `sw.js` | the home-screen app and playing offline (only on the public web page) |

@@ -53,16 +53,7 @@ function drawHUD(c, p) {
   drawDmgNums(c);
   drawFriendTags(c);
   if (G.flashA > 0) { c.globalAlpha = Math.min(0.6, G.flashA); c.fillStyle = G.flashCol; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
-  if (p.dead) {
-    c.fillStyle = `rgba(120,0,0,${Math.min(0.55, p.deadT * 0.4)})`; c.fillRect(0, 0, W, H);
-    if (isNet() && G.players.some(q => !q.dead)) {   // a Wi-Fi game: back next to a teammate in a moment (js/netgame.js)
-      text(c, 'KNOCKED OUT!', W / 2, H / 2 - 30, { size: 44, font: SPOOKY, color: '#ff5a5a', stroke: '#000', lw: 6 });
-      text(c, `BACK IN ${Math.max(1, Math.ceil(NET_RESPAWN - p.deadT))}...`, W / 2, H / 2 + 22, { size: 24, color: '#fff', stroke: '#000', lw: 5 });
-      return;
-    }
-    text(c, 'THE ZOMBIES GOT YOU!', W / 2, H / 2 - 20, { size: 44, font: SPOOKY, color: '#ff5a5a', stroke: '#000', lw: 6 });
-    return;
-  }
+  if (p.dead) { drawDeathOverlay(c, p); return; }   // the death scene (js/death.js)
   // where a hit came from
   if (p.hitT > 0) {
     const rel = angDiff(p.a, p.hitFrom);

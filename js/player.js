@@ -109,7 +109,7 @@ function hurtPlayer(p, dmg, from) {
     p.hp = 0; p.dead = true; p.deadT = 0;
     Sound.play('die', undefined);
     Sound.hold('mini' + p.id, 'mini', false); Sound.hold('flame' + p.id, 'flame', false);
-    if (p === G.me && !isNet()) setTimeout(() => { if (G.state === 'play' && G.me.dead) showOver(); }, 2200);   // Wi-Fi: back in a moment (js/netgame.js)
+    flashScreen('#a0000c', 0.55);   // the death scene follows (js/death.js); THE ZOMBIES GOT YOU! comes from updatePlay
   }
 }
 function padRumble(strong, weak, ms) {
