@@ -22,19 +22,37 @@ function makePlayer(id, from) {
 function updatePlayer(p, dt) {
   p.hurtT = Math.max(0, p.hurtT - dt); p.hitT = Math.max(0, p.hitT - dt); p.coinFlash = Math.max(0, p.coinFlash - dt * 2);
   if (p.dead) { p.deadT += dt; return; }
-  p.coarseAim = lastInput === 'touch' || lastInput === 'pad';
+  // A Wi-Fi friend (js/netgame.js, on the host) walks and looks on their own device: p.remote, p.inp = their buttons.
+  const I = p.inp || INP;
+  if (!p.remote) {
+    p.coarseAim = lastInput === 'touch' || lastInput === 'pad'; p.aimAuto = save.aimAuto;
+    // looking up and down (AIM UP/DOWN: AUTO keeps you looking straight ahead and aims for you)
+    p.pitch = p.aimAuto ? 0 : clamp(p.pitch - I.lookY + I.pitch * PITCH_RATE * dt, -PITCH_MAX, PITCH_MAX);
+    I.lookY = 0;
+  }
+  if (p.car) driveTruck(p, dt);   // in a truck (js/vehicle.js)
+  else if (p.ride) rideTruck(p, dt);   // a friend in the back of the truck (js/vehicle.js)
+  else if (p.remote) followFriend(p, dt);   // where the friend's device says they walked (js/netgame.js)
+  else walk(p, dt, I);
+  const ci = cellAt(p.x, p.y); if (ci >= 0) G.map.seen[ci] = 1;
+  markSeen(p);
+  pickUps(p);
+  updateSearch(p, dt);
+  if (p.remote) G.muteFor = p.id;   // a Wi-Fi friend's own gun: their device already played it (js/netgame.js)
+  updateWeapon(p, dt, I.fire && G.state === 'play' && !p.search && !p.menu);
+  G.muteFor = -1;
+}
+// On foot: turning with the keys and the mouse, moving, bumping into doors.
+function walk(p, dt, I = INP) {
   // turning
-  p.a += INP.look; INP.look = 0;
-  p.a += INP.turn * TURN * dt * (INP.run ? 1.15 : 1);
+  p.a += I.look; I.look = 0;
+  p.a += I.turn * TURN * dt * (I.run ? 1.15 : 1);
   p.a = (p.a + Math.PI * 4) % (Math.PI * 2);
-  // looking up and down (AIM UP/DOWN: AUTO keeps you looking straight ahead and aims for you)
-  p.pitch = save.aimAuto ? 0 : clamp(p.pitch - INP.lookY + INP.pitch * PITCH_RATE * dt, -PITCH_MAX, PITCH_MAX);
-  INP.lookY = 0;
   // moving
   const water = G.map.water[cellAt(p.x, p.y)] ? 0.7 : 1;
-  const sp = (INP.run ? SPRINT : WALK) * water;
+  const sp = (I.run ? SPRINT : WALK) * water;
   const ca = Math.cos(p.a), sa = Math.sin(p.a);
-  let mx = ca * INP.fwd - sa * INP.side, my = sa * INP.fwd + ca * INP.side;
+  let mx = ca * I.fwd - sa * I.side, my = sa * I.fwd + ca * I.side;
   const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
   // a little speed-up and slow-down, so it doesn't feel like ice or like a robot
   const k = Math.min(1, dt * 14);
@@ -48,17 +66,12 @@ function updatePlayer(p, dt) {
   p.stepT -= dt * moved;
   if (p.stepT <= 0) { p.stepT = 1.6; if (moved > 0.5) Sound.play(water < 1 ? 'splash' : 'step', p); }
   // walking into a door opens it (and E opens the one in front of you)
-  if (ml > 0.1 || p.wantUse) {
+  if ((ml > 0.1 || p.wantUse) && !G.ghost) {
     const ang = ml > 0.1 ? Math.atan2(my, mx) : p.a;
     const di = doorAhead(p.x, p.y, ang, p.r + 0.45);
     if (di >= 0) bumpDoor(p, di);
     p.wantUse = false;
   }
-  const ci = cellAt(p.x, p.y); if (ci >= 0) G.map.seen[ci] = 1;
-  markSeen(p);
-  pickUps(p);
-  updateSearch(p, dt);
-  updateWeapon(p, dt, INP.fire && G.state === 'play' && !p.search);
 }
 function bumpDoor(p, di) {
   const why = tryDoor(di, p, false);
@@ -84,6 +97,8 @@ function markSeen(p) {
 function hurtPlayer(p, dmg, from) {
   if (p.dead || dmg <= 0 || G.state !== 'play') return;
   if (G.godMode) return;
+  if (p.car) dmg *= 0.5;   // the truck takes half
+  else if (p.ride) dmg *= 0.7;   // in the back of it, a bit less
   dmg = Math.round(dmg);
   if (p.armor > 0) { const soak = Math.min(p.armor, Math.ceil(dmg * 0.6)); p.armor -= soak; dmg -= soak; }
   p.hp -= dmg; p.hurtT = 0.35;
@@ -94,7 +109,7 @@ function hurtPlayer(p, dmg, from) {
     p.hp = 0; p.dead = true; p.deadT = 0;
     Sound.play('die', undefined);
     Sound.hold('mini' + p.id, 'mini', false); Sound.hold('flame' + p.id, 'flame', false);
-    if (p === G.me) setTimeout(() => { if (G.state === 'play' && G.me.dead) showOver(); }, 2200);
+    if (p === G.me && !isNet()) setTimeout(() => { if (G.state === 'play' && G.me.dead) showOver(); }, 2200);   // Wi-Fi: back in a moment (js/netgame.js)
   }
 }
 function padRumble(strong, weak, ms) {

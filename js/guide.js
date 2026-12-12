@@ -265,13 +265,13 @@ function updateTips(dt) {
   // things to explain when they first happen
   const p = G.me, L = G.look, T = G.playT;
   if (!p || p.dead) return;
-  if (T > 1.5) tip('move');
+  if (T > 1.5 && !p.car) tip('move');
   if (T > 9) tip('goal');
   if (T > 16 && !save.aimAuto) tip('aim');
   if (L) { if (L.kind === 'door' && L.name === 'DOOR') tip('door'); else if (L.kind === 'break') tip('crate'); else if (L.kind === 'search') tip('search'); else if (L.kind === 'barrel') tip('barrel'); }
   if (G.boss && G.boss.state !== 'dead') tip('boss');
   if (p.hp < 35) tip('health');
-  if (T > 40) tip('run');
+  if (T > 40 && !p.car) tip('run');
   if (T > 70) tip('map');
   if (p.owned.filter(id => !WEAPONS[id].melee).length >= 2) tip('weapons');
   if (WEAPONS[p.weapon].melee && T > 3) tip('melee');

@@ -54,6 +54,28 @@
     power: () => setup(byId('power'), 'laser', ['walker', 'slime', 'walker', 'spider', 'brute', 'walker'], { fire: 3 }),
     airport: () => setup(byId('airport'), 'rocket', ['walker', 'walker', 'dog', 'brute', 'walker', 'mannequin', 'walker'], { fire: 14 }),
     bunker: () => setup(byId('bunker'), 'minigun', ['walker', 'riot', 'walker', 'mannequin', 'brute', 'walker', 'runner'], { fire: 16 }),
+    highway: () => {   // driving: the dashboard, a crowd on the road ahead, the health bars of the ones just hit
+      save.tipsOff = true;
+      startLevel(byId('highway')); hideAll(); G.state = 'play'; G.godMode = true; G.banner = null;
+      const p = G.me, s = bestSpot(true);
+      if (s) { p.x = s.x; p.y = s.y; p.car.a = s.a; p.a = s.a; }
+      for (const z of G.zombies) if (!z.T.boss) z.x = -50;
+      ['walker', 'walker', 'runner', 'brute', 'walker', 'walker', 'dog', 'walker'].forEach((t, k) => {
+        const d = 4.2 + (k % 4) * 1.5 + rand(0.4), side = ((k * 3) % 5 - 2) * 0.8 + rand(-0.2, 0.2);
+        const x = p.x + Math.cos(p.a) * d - Math.sin(p.a) * side, y = p.y + Math.sin(p.a) * d + Math.cos(p.a) * side;
+        if (cellFree(cellAt(x, y))) { const z = spawnZombie(t, x, y, { awake: true }); if (z) { z.a = p.a + Math.PI; z.cd = 9; z.T = Object.assign({}, z.T, { speed: 0.2 }); } }
+      });
+      p.weapon = 'magnum'; if (!p.owned.includes('magnum')) p.owned.push('magnum'); p.ammo.bullets = 200;
+      p.car.v = 0; p.car.steer = 0;   // standing still while it's set up (the speedometer shows speed at the end)
+      for (let i = 0; i < 10; i++) step(1 / 60);
+      const zs = G.zombies.filter(z => z.x > 0 && z.state !== 'dead').sort((u, v) => Math.hypot(u.x - p.x, u.y - p.y) - Math.hypot(v.x - p.x, v.y - p.y));
+      for (const z of zs.slice(0, 3)) { hurtZombie(z, z.maxHp * 0.45, p, {}); }
+      for (let i = 0; i < 30; i++) { step(1 / 60); p.car.v = 0; }   // the hit flash fades, the bars stay
+      mouseDown = true; for (let i = 0; i < 3; i++) { step(1 / 60); p.car.v = 0; } mouseDown = false;
+      p.car.v = 6.5; p.car.steer = 0.2;
+      G.banner = null; G.look = null; G.tip = null; G.tipQ = [];
+      window.step = () => {};
+    },
     lab: () => setup(byId('lab'), 'rocket', ['walker', 'brute', 'walker', 'spitter', 'bombie', 'walker', 'runner', 'walker'], { outdoors: true, fire: 18 }),
     boss: () => {
       const lv = byId('hospital');

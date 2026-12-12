@@ -30,7 +30,7 @@ from collections import Counter, deque
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEVELS_JS = os.path.join(ROOT, 'js', 'levels.js')
-LEVEL_FILES = [('levels.js', 'LEVELS'), ('levels_a.js', 'LEVELS_A'), ('levels_b.js', 'LEVELS_B')]
+LEVEL_FILES = [('levels.js', 'LEVELS'), ('levels_a.js', 'LEVELS_A'), ('levels_b.js', 'LEVELS_B'), ('levels_c.js', 'LEVELS_C')]
 ORDER_JS = os.path.join(ROOT, 'js', 'level_order.js')
 
 # ---- The contract (CLAUDE.md, "js/texart.js" and "js/zombieart.js") ------------------------------------------------
@@ -58,7 +58,7 @@ ceil_lamp emergency_light fire_barrel floodlight locker school_desk water_cooler
 generator transformer ammo_crate bunk_bed filing_cabinet barrier forklift goalpost'''.split())
 WALK_THROUGH_DECOR = {'lamp_hang', 'slime_puddle', 'ceil_lamp', 'emergency_light'}   # hang from the ceiling / lie flat: everything else blocks
 SKINS = set('civilian patient doctor nurse cop worker shopper soldier scientist hazmat sewerman athlete janitor pilot firefighter'.split())
-BOSSES = set('nurse roadhulk conductor mascot ratking patientzero captain lunchlady linebacker livewire baggage general'.split())
+BOSSES = set('nurse roadhulk conductor mascot ratking patientzero captain lunchlady linebacker livewire baggage general trucker'.split())
 WEAPONS = set('knuckles machete bat axe saber pistol shotgun smg rifle autoshotgun flamer rocket minigun laser'.split())
 
 # ---- The legend ---------------------------------------------------------------------------------------------------
@@ -90,6 +90,7 @@ ALLOWED = {
     'power': 'wcrfsxqtveiou',
     'airport': 'wcrfsdxqeum',
     'bunker': 'wcrfsxqeudtvimo',
+    'highway': 'wcrfsdxqeu',
 }
 
 

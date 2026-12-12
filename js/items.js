@@ -136,6 +136,7 @@ function updateCoins(dt) {
 function gainCoins(p, n) {
   p.coins += n; p.coinFlash = 1;
   if (p === G.me) { G.runCoins += n; Sound.play('coin'); }
+  else if (p.remote) { const was = G.curP; G.curP = p; Sound.play('coin'); G.curP = was; }   // the coin sound on their device
 }
 
 // Walking over things picks them up (not when you don't need them: full health leaves a health pack).
@@ -158,10 +159,12 @@ function pickUps(p) {
     else if (I.coins) { gainCoins(p, I.coins); if (I.coins > 5) toast(`+${I.coins} COINS`, '#ffd23f'); }
     else if (I.key) {
       for (const q of G.players) q.keys[I.key] = true;
+      const was = G.curP; G.curP = null;   // keycards are the whole team's: everyone hears about it
       banner(I.key.toUpperCase() + ' KEYCARD!', 'IT OPENS THE ' + I.key.toUpperCase() + ' DOORS');
+      Sound.play('keycard'); flashScreen(KEY_COLS[I.key], 0.35);
+      G.curP = was;
       if (p === G.me) tip('key');
       G.guideT = 0;
-      Sound.play('keycard'); flashScreen(KEY_COLS[I.key], 0.35);
       makeNoise(it.x, it.y, 12);   // something heard you...
     }
     it.taken = true;
@@ -201,7 +204,12 @@ function buildDrawList() {
   }
   for (const q of G.parts) list.push(q);
   // other players (Wi-Fi games later)
-  for (const p of G.players) if (p !== G.me && !p.dead && p.pic) list.push({ x: p.x, y: p.y, z: 0, pic: p.pic, scale: 0.72 / p.pic.h });
+  // the other players in a Wi-Fi game (js/playerart.js; knocked out ones lie on the ground)
+  if (G.players.length > 1 && typeof playerSprite === 'function' && G.me) for (const p of G.players) {
+    if (p === G.me || p.ride) continue;
+    const s = playerSprite(p, G.me.x, G.me.y);
+    if (s && s.pic) list.push({ x: p.x, y: p.y, z: 0, pic: s.pic, scale: s.scale || 0.72 / s.pic.h, flip: !!s.flip });
+  }
   return list;
 }
 function zombieSprite(z) {

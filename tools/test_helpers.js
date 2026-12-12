@@ -5,6 +5,20 @@
 // G.testing stops the game pausing itself when the window is hidden. God mode stops damage.
 G.testing = true;
 
+// In a truck (js/vehicle.js) a bot can't just face where it wants to go: it steers the truck towards wantA with the
+// A/D keys, drives with W (backs up when it's stuck), and aims by turning its view (car.look) towards aimA.
+window.carControl = function (p, wantA, aimA) {
+  const c = p.car, diff = angDiff(c.a, wantA);
+  c.stuckT = (c.stuckT || 0) + (Math.abs(c.v) < 0.6 ? 0.1 : -0.3); c.stuckT = Math.max(0, c.stuckT);
+  if (c.reverseT > 0) { c.reverseT -= 0.1; keys.KeyW = false; keys.KeyS = true; keys.KeyA = diff > 0; keys.KeyD = diff < 0; }
+  else {
+    keys.KeyS = false; keys.KeyW = Math.abs(diff) < 1.4; keys.KeyA = diff < -0.06; keys.KeyD = diff > 0.06;
+    if (c.stuckT > 1.2) { c.reverseT = 0.8; c.stuckT = 0; }
+  }
+  if (aimA !== null && aimA !== undefined) { c.look = angDiff(c.a, aimA); c.idleLook = 0; } else c.look = 0;
+};
+window.carStop = () => { for (const k of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) keys[k] = false; };
+
 // Point player p at zombie z: left-right and up-down (at the chest, the way a player would).
 window.aimAt = function (p, z) {
   const b = zBody(z), d = Math.max(0.3, Math.hypot(z.x - p.x, z.y - p.y)), zc = b.head !== null ? b.lo + (b.head - b.lo) * 0.7 : (b.lo + b.hi) / 2;
@@ -102,7 +116,12 @@ window.autoPlay = function (lv, maxSecs = 900) {
     // a zombie in sight and close? shoot it
     let foe = null, fd = 1e9;
     for (const z of G.zombies) { if (z.state === 'dead' || z.state === 'hang') continue; const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < 9 && d < fd && canSee(p.x, p.y, z.x, z.y)) { fd = d; foe = z; } }
-    if (foe && (fd < 5 || g.boss)) { aimAt(p, foe); mouseDown = true; keys.KeyW = false; }
+    if (p.car) {   // driving: steer along the path (a few cells ahead), shoot out of the window
+      mouseDown = !!foe; if (foe) aimAt(p, foe);
+      const pa = path(g.x, g.y), k = pa ? Math.min(pa.length - 1, 3) : 0;
+      const want = pa && k > 0 ? Math.atan2((pa[k] / M.w | 0) + 0.5 - p.y, pa[k] % M.w + 0.5 - p.x) : Math.atan2(g.y - p.y, g.x - p.x);
+      carControl(p, want, foe ? p.a : null);
+    } else if (foe && (fd < 5 || g.boss)) { aimAt(p, foe); mouseDown = true; keys.KeyW = false; }
     else {
       mouseDown = !!foe; if (foe) aimAt(p, foe);
       const pa = path(g.x, g.y);
@@ -120,7 +139,7 @@ window.autoPlay = function (lv, maxSecs = 900) {
     if (d < lastD) { lastD = d; stuckT = 0; } else stuckT += 0.1;
     if (stuckT > 25 && !foe) { log.push(`STUCK at ${p.x.toFixed(1)},${p.y.toFixed(1)} going to ${g.what}`); break; }
   }
-  keys.KeyW = false; mouseDown = false;
+  keys.KeyW = false; mouseDown = false; carStop();
   return { level: LEVELS[lv].name, state: G.state, secs: Math.round(t), kills: G.kills + '/' + G.killGoal, log };
 };
 
@@ -137,7 +156,8 @@ window.guidePlay = function (lv, maxSecs = 900) {
     let foe = null, fd = 1e9;
     for (const z of G.zombies) { if (z.state === 'dead' || z.state === 'hang') continue; const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < 7 && d < fd && canSee(p.x, p.y, z.x, z.y)) { fd = d; foe = z; } }
     const walkA = g && g.ax !== undefined ? Math.atan2(g.ay - p.y, g.ax - p.x) : p.a;
-    if (foe) { aimAt(p, foe); mouseDown = true; keys.KeyW = false; if (!(fd < 4 || (g && g.kind === 'boss'))) { p.vx = Math.cos(walkA) * WALK; p.vy = Math.sin(walkA) * WALK; } }
+    if (p.car) { if (foe) aimAt(p, foe); else p.pitch = 0; mouseDown = !!foe; carControl(p, walkA, foe ? p.a : null); }
+    else if (foe) { aimAt(p, foe); mouseDown = true; keys.KeyW = false; if (!(fd < 4 || (g && g.kind === 'boss'))) { p.vx = Math.cos(walkA) * WALK; p.vy = Math.sin(walkA) * WALK; } }
     else { mouseDown = false; p.a = walkA; p.pitch = 0; keys.KeyW = true; if (g && g.kind === 'exit' && g.steps <= 1) actionQ.push('use'); }
     for (let i = 0; i < 6; i++) step(1 / 60);
     t += 0.1;
@@ -146,7 +166,7 @@ window.guidePlay = function (lv, maxSecs = 900) {
     if (d < best) { best = d; stuckT = 0; } else stuckT += 0.1;
     if (stuckT > 25 && !foe) { log.push(`STUCK at ${p.x.toFixed(1)},${p.y.toFixed(1)}: ${g && g.text}`); break; }
   }
-  keys.KeyW = false; mouseDown = false;
+  keys.KeyW = false; mouseDown = false; carStop();
   return { level: LEVELS[lv].name, state: G.state, secs: Math.round(t), kills: G.kills + '/' + G.killGoal, log };
 };
 

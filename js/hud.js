@@ -49,9 +49,17 @@ function drawHUD(c, p) {
     g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(200,0,0,${Math.min(0.75, pain)})`);
     c.fillStyle = g; c.fillRect(0, 0, W, H);
   }
+  drawZombieBars(c);
+  drawDmgNums(c);
+  drawFriendTags(c);
   if (G.flashA > 0) { c.globalAlpha = Math.min(0.6, G.flashA); c.fillStyle = G.flashCol; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
   if (p.dead) {
     c.fillStyle = `rgba(120,0,0,${Math.min(0.55, p.deadT * 0.4)})`; c.fillRect(0, 0, W, H);
+    if (isNet() && G.players.some(q => !q.dead)) {   // a Wi-Fi game: back next to a teammate in a moment (js/netgame.js)
+      text(c, 'KNOCKED OUT!', W / 2, H / 2 - 30, { size: 44, font: SPOOKY, color: '#ff5a5a', stroke: '#000', lw: 6 });
+      text(c, `BACK IN ${Math.max(1, Math.ceil(NET_RESPAWN - p.deadT))}...`, W / 2, H / 2 + 22, { size: 24, color: '#fff', stroke: '#000', lw: 5 });
+      return;
+    }
     text(c, 'THE ZOMBIES GOT YOU!', W / 2, H / 2 - 20, { size: 44, font: SPOOKY, color: '#ff5a5a', stroke: '#000', lw: 6 });
     return;
   }
@@ -204,6 +212,11 @@ function drawMinimap(c, p, mx, my, R) {
     if (Math.abs(z.x - p.x) > span || Math.abs(z.y - p.y) > span) continue;
     circle(c, (z.x - p.x) * S, (z.y - p.y) * S, z.T.boss ? 4 : 2, z.T.boss ? '#ff2a2a' : '#ff6a5a');
   }
+  // Wi-Fi friends: a dot in their colour (P2 blue, P3 yellow, P4 purple)
+  for (const q of G.players) {
+    if (q === p || q.dead || Math.abs(q.x - p.x) > span || Math.abs(q.y - p.y) > span) continue;
+    circle(c, (q.x - p.x) * S, (q.y - p.y) * S, 4.5, '#000'); circle(c, (q.x - p.x) * S, (q.y - p.y) * S, 3.2, ['#ff7a59', '#5ab0ff', '#ffd23f', '#c78bff'][q.id & 3]);
+  }
   c.restore();
   drawGoalOnMinimap(c, p, mx, my, R, S);
   // you: an arrow pointing up
@@ -226,6 +239,7 @@ function drawBigMap(c, p) {
   }
   for (const it of G.items) if (it.I && it.I.key && M.seen[cellAt(it.x, it.y)]) circle(c, ox + it.x * S, oy + it.y * S, S * 0.6, KEY_COLS[it.I.key]);
   drawGoalOnBigMap(c, ox, oy, S);
+  for (const q of G.players) if (q !== p && !q.dead) { circle(c, ox + q.x * S, oy + q.y * S, S * 0.85, '#000'); circle(c, ox + q.x * S, oy + q.y * S, S * 0.6, ['#ff7a59', '#5ab0ff', '#ffd23f', '#c78bff'][q.id & 3]); }   // Wi-Fi friends
   c.save(); c.translate(ox + p.x * S, oy + p.y * S); c.rotate(p.a + Math.PI / 2);
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, -S * 1.1); c.lineTo(S * 0.8, S * 0.9); c.lineTo(0, S * 0.4); c.lineTo(-S * 0.8, S * 0.9); c.closePath(); c.fill();
   c.restore();
@@ -253,4 +267,74 @@ function drawTouch(c) {
     c.globalAlpha = 0.5; text(c, 'MOVE', 130, 420, { size: 11 });
   }
   c.restore();
+}
+
+// ---- Health bars and damage numbers over zombies (v0.7, the owner: "health bars over the zombies and flags for
+// hits... the damage to show that they were shot. Because they all seem to be about the same strength") ----
+// A zombie you hit shows a bar over its head for a few seconds. Tougher kinds get a longer bar (a walker's is short,
+// a brute's long), and the part you just shot off stays white for a moment. Every hit pops a number off it: white on
+// the body, gold on the head, red for the hit that finished it. Hits close together add up into one number (the
+// minigun). Bosses have the big bar at the top instead. HEALTH BARS: OFF in the pause menu hides both.
+const BAR_TIME = 3;
+function zombieHit(z, dmg, head, kill) {
+  z.barT = G.time;
+  if (!G.dmgNums) G.dmgNums = [];
+  const last = G.dmgNums.find(d => d.zid === z.id && G.time - d.t0 < 0.3 && d.head === !!head);
+  if (last) { last.n += dmg; last.t0 = G.time; last.kill = last.kill || !!kill; last.x = z.x; last.y = z.y; return; }
+  if (G.dmgNums.length > 40) G.dmgNums.shift();
+  G.dmgNums.push({ zid: z.id, x: z.x + rand(-0.12, 0.12), y: z.y + rand(-0.12, 0.12), h: zBody(z).hi + 0.12, n: dmg, head: !!head, kill: !!kill, t0: G.time, block: false });
+}
+function zombieBlocked(z) {   // a riot shield stopped it
+  if (!G.dmgNums) G.dmgNums = [];
+  if (G.dmgNums.some(d => d.zid === z.id && d.block && G.time - d.t0 < 0.4)) return;
+  G.dmgNums.push({ zid: z.id, x: z.x, y: z.y, h: zBody(z).hi + 0.12, n: 0, block: true, t0: G.time });
+}
+function drawZombieBars(c) {
+  if (!save.bars || typeof View.project !== 'function') return;
+  const k = W / RW;
+  for (const z of G.zombies) {
+    if (!z.barT || z.state === 'dead' || z.gone || z.T.boss || G.time - z.barT > BAR_TIME) continue;
+    const b = zBody(z), s = View.project(z.x, z.y, b.hi + 0.08);
+    if (!s) continue;
+    const frac = clamp(z.hp / z.maxHp, 0, 1);
+    z.barShow = z.barShow === undefined || z.barShow < frac ? frac : approach(z.barShow, frac, 1 / 60 * 1.2);
+    const px = FOCAL / s.d * k, w = clamp(clamp(Math.sqrt(z.T.hp) * 0.06, 0.4, 1.4) * px, 26, 150), h = clamp(0.045 * px, 4, 9);   // walker 0.46 wide, brute 1.27
+    const x = s.x * k - w / 2, y = s.y * k - h - 2;
+    c.globalAlpha = clamp((BAR_TIME - (G.time - z.barT)) / 0.6, 0, 1) * clamp(5.5 - s.d * 0.25, 0.35, 1);
+    c.fillStyle = 'rgba(0,0,0,0.7)'; c.fillRect(x - 1.5, y - 1.5, w + 3, h + 3);
+    c.fillStyle = '#ffffff'; c.fillRect(x, y, w * z.barShow, h);
+    c.fillStyle = frac > 0.6 ? '#7CFC4A' : frac > 0.3 ? '#FFD23F' : '#ff4a3a'; c.fillRect(x, y, w * frac, h);
+    c.globalAlpha = 1;
+  }
+}
+function drawDmgNums(c) {
+  if (!G.dmgNums || !G.dmgNums.length) return;
+  G.dmgNums = G.dmgNums.filter(d => G.time - d.t0 < 0.9);
+  if (!save.bars || typeof View.project !== 'function') return;
+  const k = W / RW;
+  for (const d of G.dmgNums) {
+    const t = G.time - d.t0, s = View.project(d.x, d.y, d.h + t * 0.45, false);
+    if (!s) continue;
+    const pop = t < 0.08 ? 1 + (0.08 - t) * 5 : 1;
+    const size = clamp(24 * 2 / s.d, 12, 30) * (d.kill ? 1.25 : 1) * pop;
+    c.globalAlpha = clamp((0.9 - t) / 0.3, 0, 1);
+    const str = d.block ? 'BLOCKED' : String(Math.max(1, Math.round(d.n)));
+    text(c, str, s.x * k, s.y * k, { size: d.block ? size * 0.7 : size, font: "'Bungee', sans-serif", color: d.block ? '#9fd8ff' : d.kill ? '#ff7a59' : d.head ? '#ffd23f' : '#ffffff', stroke: '#000', lw: Math.max(3, size / 6) });
+  }
+  c.globalAlpha = 1;
+}
+// Wi-Fi friends: a little P2 / P3 / P4 tag over their heads (hidden behind walls)
+function drawFriendTags(c) {
+  if (G.players.length < 2 || typeof View.project !== 'function') return;
+  const k = W / RW;
+  for (const q of G.players) {
+    if (q === G.me || q.dead || q.ride) continue;
+    const s = View.project(q.x, q.y, 0.86);
+    if (!s || s.d > 18) continue;
+    const size = clamp(15 * 2.5 / s.d, 10, 16), x = s.x * k, y = s.y * k - size;
+    c.globalAlpha = clamp(1.4 - s.d / 16, 0.45, 1);
+    fillRR(c, x - size * 1.1, y - size * 0.62, size * 2.2, size * 1.24, size * 0.3, ['#ff7a59', '#5ab0ff', '#ffd23f', '#c78bff'][q.id & 3]);
+    text(c, 'P' + (q.id + 1), x, y + 1, { size, font: "'Bungee', sans-serif", color: '#10101a' });
+    c.globalAlpha = 1;
+  }
 }

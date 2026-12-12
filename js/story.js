@@ -35,8 +35,9 @@ Object.assign(STOPS, {
   school: { x: 452, y: 306, icon: 'school' },
   stadium: { x: 608, y: 302, icon: 'stadium' },
   power: { x: 722, y: 328, icon: 'power' },
-  airport: { x: 752, y: 145, icon: 'airport' },
-  bunker: { x: 850, y: 212, icon: 'bunker' },
+  airport: { x: 730, y: 150, icon: 'airport' },
+  highway: { x: 825, y: 85, icon: 'truck' },
+  bunker: { x: 860, y: 205, icon: 'bunker' },
 });
 // The story during each level (v0.5, the owner: "fighting their way through the map to get to somewhere... so there's
 // some purpose"). exit = the objective once the boss is down (where the exit leads), start = COMMANDER on the radio a
@@ -69,9 +70,12 @@ const LEVEL_STORY = table({
   power: { exit: 'OUT THE NORTH GATE TO THE AIRPORT',
     start: "It's dark in there. Find the keycards and get to the switchyard. Use the emergency lights.",
     boss: "Lights back on! Out the north gate: THE AIRPORT is between you and the army base." },
-  airport: { exit: 'OUT THE HANGAR TO THE ARMY BASE',
+  airport: { exit: 'OUT THE HANGAR TO THE TRUCKS',
     start: "Through security, past the gates, out to the hangar. Don't stop for souvenirs.",
-    boss: "Baggage handled! The hangar opens onto the runway. The ARMY BASE is right across it." },
+    boss: "Baggage handled! There's a pickup truck past the hangar. Take the old military road to the ARMY BASE." },
+  highway: { exit: 'THROUGH THE GATE INTO THE BUNKER',
+    start: "Floor it! Run them over, shoot out of the window, and follow the road all the way to the army base.",
+    boss: "The Big Rig is off the road! The base gate is open: the bunker entrance is right inside." },
   bunker: { exit: 'THROUGH THE DOOR DOWN TO THE LAB',
     start: "Barracks, armory, then the war room. The way down to the lab is behind THE GENERAL.",
     boss: "The General is relieved of duty! The lab door is open. Go get that cure!" },
@@ -84,6 +88,13 @@ const levelStory = () => (G.level && own(LEVEL_STORY, G.level.id) ? LEVEL_STORY[
 function updateStory() {
   const S = levelStory();
   if (!S || !G.me || G.me.dead) return;
+  if (G.me.car && !G.saidDrive && G.playT > 0.8) {   // how to drive, at the start of a driving level
+    G.saidDrive = true; G.noRoute = true;   // only the driver's screen (Wi-Fi friends ride in the back: js/netgame.js)
+    noteSay(touch.on || lastInput === 'touch' ? 'DRIVING: LEFT THUMB DRIVES AND STEERS, DRAG ON THE RIGHT TO AIM, FIRE SHOOTS OUT OF THE WINDOW. RUN THEM OVER!'
+      : lastInput === 'pad' ? 'DRIVING: LEFT STICK DRIVES AND STEERS, RIGHT STICK AIMS, RT SHOOTS OUT OF THE WINDOW. RUN THEM OVER!'
+      : 'DRIVING: W AND S DRIVE, A AND D STEER, THE MOUSE AIMS: SHOOT OUT OF THE WINDOW. RUN THEM OVER!');
+    G.noRoute = false;
+  }
   if (!G.saidStart && G.playT > 2.5) { G.saidStart = true; radioSay(S.start); }
   if (!G.saidBoss && G.bossDownAt !== undefined && G.playT > G.bossDownAt + 2.2) { G.saidBoss = true; radioSay(S.boss); }
 }
@@ -255,6 +266,7 @@ function drawStopIcon(c, icon, x, y) {
     case 'stadium': c.beginPath(); c.ellipse(0, 0, 8, 5.5, 0, 0, Math.PI * 2); c.stroke(); c.fillRect(-4, -1, 8, 2); break;
     case 'power': c.beginPath(); c.moveTo(2, -8); c.lineTo(-5, 1); c.lineTo(0, 1); c.lineTo(-2, 8); c.lineTo(5, -1); c.lineTo(0, -1); c.closePath(); c.fill(); break;   // a lightning bolt
     case 'airport': c.beginPath(); c.moveTo(0, -8); c.lineTo(1.5, -3); c.lineTo(8, 1); c.lineTo(8, 3); c.lineTo(1.5, 1); c.lineTo(1, 6); c.lineTo(3, 8); c.lineTo(-3, 8); c.lineTo(-1, 6); c.lineTo(-1.5, 1); c.lineTo(-8, 3); c.lineTo(-8, 1); c.lineTo(-1.5, -3); c.closePath(); c.fill(); break;
+    case 'truck': c.fillRect(-8, -1, 11, 6); c.fillRect(3, -4, 5, 9); circle(c, -5, 6, 2.4, '#fff'); circle(c, 5, 6, 2.4, '#fff'); break;   // a pickup truck
     case 'bunker': c.beginPath(); c.arc(0, 3, 8, Math.PI, 0); c.lineTo(8, 6); c.lineTo(-8, 6); c.closePath(); c.fill(); c.fillStyle = '#3a4250'; c.fillRect(-2.5, -1, 5, 7); break;
   }
   c.restore();

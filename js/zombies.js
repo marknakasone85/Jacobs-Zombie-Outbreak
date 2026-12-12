@@ -457,11 +457,16 @@ function hurtZombie(z, dmg, from, o = {}) {
       z.shield -= dmg;
       if (!o.quiet) Sound.play('clang', z);
       if (z.shield <= 0) { z.shield = 0; toast('SHIELD SMASHED!', '#9fd8ff'); Sound.play('crack', z); }
+      else if (from === G.me) zombieBlocked(z);
       wakeZombie(z);
       return 'shield';
     }
   }
+  const had = z.hp;
   z.hp -= dmg;
+  // the bar over its head and a number popping off it (js/hud.js), on the screen of whoever hit it
+  const who = from && from.ammo ? from : o.by && o.by.ammo ? o.by : null;
+  if (who) hitShown(who, z, Math.min(dmg, Math.max(0, had)), !!o.head, z.hp <= 0); else z.barT = G.time;
   if (!o.quiet) { z.flash = 1; z.hurtT = 0.15; if (Math.random() < 0.5) Sound.zombie(z, 'hit'); }
   if (from && !z.T.boss && !o.quiet) {
     const a = Math.atan2(z.y - from.y, z.x - from.x), k = (o.knock || 1) * Math.min(4, dmg / 25) / (z.T.heavy ? 3 : 1);
@@ -470,6 +475,10 @@ function hurtZombie(z, dmg, from, o = {}) {
   if (z.state === 'idle') wakeZombie(z);
   if (z.hp <= 0) killZombie(z, o);
   return true;
+}
+function hitShown(who, z, dmg, head, kill) {
+  if (who === G.me) zombieHit(z, dmg, head, kill);
+  else { z.barT = G.time; if (who.remote && typeof NetGame !== 'undefined') NetGame.say(who.id, 'dmg', [z.id, Math.round(dmg * 10) / 10, (head ? 1 : 0) + (kill ? 2 : 0)]); }
 }
 function killZombie(z, o = {}) {
   if (z.state === 'dead') return;

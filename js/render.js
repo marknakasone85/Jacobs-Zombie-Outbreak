@@ -210,6 +210,7 @@ const View = (() => {
     // ---- 3. sprites ----
     const list = G.drawList;
     const invDet = 1 / (plX * dirY - dirX * plY);
+    last.px = px; last.py = py; last.dirX = dirX; last.dirY = dirY; last.plX = plX; last.plY = plY; last.invDet = invDet; last.hz = hz;
     let n = 0;
     for (const s of list) {
       const rx = s.x - px, ry = s.y - py;
@@ -298,5 +299,17 @@ const View = (() => {
   }
   const canvas = () => cv;
   const ctx = () => vc;
-  return { init, draw, canvas, ctx, zbuf };
+  // Where a spot in the world was on the last frame: { x, y } in view pixels (RW x RH) and its distance, or null if
+  // it's behind you or behind a wall (health bars and damage numbers over zombies, js/hud.js).
+  const last = { px: 0, py: 0, dirX: 1, dirY: 0, plX: 0, plY: 1, invDet: 1, hz: RH / 2 };
+  function project(x, y, z, wallCheck = true) {
+    const L = last, dx = x - L.px, dy = y - L.py;
+    const d = L.invDet * (-L.plY * dx + L.plX * dy), t = L.invDet * (L.dirY * dx - L.dirX * dy);
+    if (d < 0.2) return null;
+    const sx = (RW / 2) * (1 + t / d), sy = L.hz + (EYE - z) * FOCAL / d;
+    if (sx < -40 || sx > RW + 40) return null;
+    if (wallCheck) { const col = clamp(Math.round(sx), 0, RW - 1); if (zbuf[col] < d - 0.3) return null; }
+    return { x: sx, y: sy, d };
+  }
+  return { init, draw, canvas, ctx, zbuf, project };
 })();

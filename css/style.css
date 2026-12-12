@@ -139,3 +139,18 @@ h3 { font-family: 'Bungee'; font-weight: 400; font-size: 15px; margin: 10px 0 6p
   .link { margin-top: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { .rotphone { animation: none; } }
+
+/* Wi-Fi games (v0.8, js/netgame.js) */
+input.code { width: 120px; font: 800 26px 'Bungee', sans-serif; letter-spacing: 6px; text-align: center; background: rgba(0, 0, 0, .35); color: var(--text); border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+input.code:focus { outline: none; border-color: var(--green); }
+.neterr { color: var(--hazard); font-weight: 700; min-height: 1.2em; margin: 8px 0; }
+.nethelp { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.joincode { font-family: 'Bungee', sans-serif; font-size: 18px; color: var(--muted); margin: 6px 0; }
+.joincode b { font-size: 44px; color: var(--gold); letter-spacing: 8px; margin-left: 10px; vertical-align: -6px; }
+.lplayers { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 12px 0; }
+.lp { display: flex; align-items: center; gap: 4px; background: rgba(255, 255, 255, .05); border-radius: 12px; padding: 10px 12px; font-size: 14px; text-align: left; }
+.lp.empty { opacity: .45; }
+.lpc { margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--gold); font-weight: 800; }
+.ptag { display: inline-block; font-family: 'Bungee', sans-serif; font-size: 11px; padding: 2px 6px; border-radius: 6px; margin-right: 6px; color: #10101a; }
+.ptag.p1 { background: #ff7a59; } .ptag.p2 { background: #5ab0ff; } .ptag.p3 { background: #ffd23f; } .ptag.p4 { background: #c78bff; }
+@media (max-height: 500px) { .joincode b { font-size: 32px; } .lp { padding: 7px 10px; } }

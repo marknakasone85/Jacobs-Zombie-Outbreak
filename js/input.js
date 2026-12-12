@@ -148,6 +148,7 @@ function readInput(dt) {
     else if (a === 'left') side -= 1; else if (a === 'right') side += 1;
     else if (a === 'turnL') turn -= 1; else if (a === 'turnR') turn += 1;
   }
+  INP.keyTurn = turn; INP.padTurn = pad.turn;   // the truck steers with the arrow keys but aims with the right stick
   fwd = clamp(fwd + pad.fwd, -1, 1); side = clamp(side + pad.side, -1, 1); turn = clamp(turn + pad.turn, -1, 1);
   if (touch.stick) {
     const dx = touch.stick.x - touch.stick.ox, dy = touch.stick.y - touch.stick.oy, d = Math.hypot(dx, dy), m = Math.min(1, d / 60);

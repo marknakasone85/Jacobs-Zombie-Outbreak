@@ -48,8 +48,9 @@ function updateWeapon(p, dt, firing) {
   p.cool -= dt;
   p.kick = Math.max(0, p.kick - dt * (wp.auto ? 9 : 4));
   p.flash = Math.max(0, p.flash - dt * 12);
-  if (p.swing >= 0) { p.swing += dt / (wp.cd * 0.9); if (p.swing >= 1) p.swing = -1; if (p.swing >= 0.35 && !p.swung) { p.swung = true; meleeHit(p, wp); } }
-  if (p.throwT >= 0) { p.throwT += dt / 0.55; if (p.throwT >= 0.6 && !p.thrown) { p.thrown = true; throwGrenade(p); } if (p.throwT >= 1) p.throwT = -1; }
+  // G.ghost: a Wi-Fi friend's own device only shows the gun (the host does the real hits: js/netgame.js)
+  if (p.swing >= 0) { p.swing += dt / (wp.cd * 0.9); if (p.swing >= 1) p.swing = -1; if (p.swing >= 0.35 && !p.swung) { p.swung = true; if (!G.ghost) meleeHit(p, wp); } }
+  if (p.throwT >= 0) { p.throwT += dt / 0.55; if (p.throwT >= 0.6 && !p.thrown) { p.thrown = true; if (!G.ghost) throwGrenade(p); } if (p.throwT >= 1) p.throwT = -1; }
   if (p.switchT > 0) { p.switchT -= dt; if (p.switchT <= 0.15 && p.nextWeapon) { p.weapon = p.nextWeapon; p.nextWeapon = null; Sound.play('swap'); } return; }
   // the minigun spins up first
   if (wp.spin) {
@@ -69,10 +70,12 @@ function updateWeapon(p, dt, firing) {
   p.autoSwitched = false;
   p.cool = wp.cd;
   if (wp.melee) { p.swing = 0; p.swung = false; Sound.play(wp.sound, p); return; }
-  if (wp.ammo) { p.ammo[wp.ammo]--; if (p === G.me && p.ammo[wp.ammo] <= AMMO[wp.ammo].max * 0.06 && typeof tip === 'function') tip('lowammo'); }
+  if (wp.ammo && !G.ghost) { p.ammo[wp.ammo]--; if (p === G.me && p.ammo[wp.ammo] <= AMMO[wp.ammo].max * 0.06 && typeof tip === 'function') tip('lowammo'); }
   p.kick = 1; p.flash = 1; G.light = Math.max(G.light, wp.flame ? 0.35 : 0.8);
   if (wp.sound && !wp.spin) Sound.play(wp.sound, p);
   else if (wp.spin && Math.random() < 0.5) Sound.play('mini', p);
+  G.muteFor = -1;
+  if (G.ghost) return;
   makeNoise(p.x, p.y, wp.flame ? 7 : 16);
   if (wp.flame) return fireFlame(p, wp);
   if (wp.rocket) return fireRocket(p, wp);
@@ -86,7 +89,7 @@ function updateWeapon(p, dt, firing) {
 }
 // A little X on the crosshair when a shot lands (red when it was the last hit, gold on the head).
 function hitMark(p, z, head) {
-  if (p !== G.me) return;
+  if (p !== G.me) { if (p && p.remote) { p.hm = Math.max(p.hm || 0, z.state === 'dead' ? 0.3 : 0.12); p.hk = z.state === 'dead'; p.hh = !!head; } return; }   // a Wi-Fi friend's screen (js/netgame.js)
   G.hitMark = z.state === 'dead' ? 0.3 : Math.max(G.hitMark || 0, 0.12); G.hitKill = z.state === 'dead'; G.hitHead = !!head;
 }
 const hasAmmo = (p, wp) => !wp.ammo || p.ammo[wp.ammo] > 0;
@@ -110,14 +113,17 @@ function switchWeapon(p, id) {
   p.nextWeapon = id; p.switchT = 0.3; p.swing = -1;
 }
 // Next/previous gun you own (Q, the mouse wheel, LB/RB).
+// In the truck (js/vehicle.js) only guns: you can't swing a bat out of the window (out of ammo it still falls back to melee).
+const canPick = (p, id) => p.owned.includes(id) && !((p.car || p.ride) && WEAPONS[id].melee);
 function cycleWeapon(p, dir) {
-  const list = WEAPON_ORDER.filter(id => p.owned.includes(id));
+  const list = WEAPON_ORDER.filter(id => canPick(p, id));
+  if (!list.length) return;
   const cur = list.indexOf(p.nextWeapon || p.weapon);
   switchWeapon(p, list[(cur + dir + list.length) % list.length]);
 }
 // Number keys: slot 1 melee, 2 pistol, 3 shotguns, 4 rifles, 5 flamer, 6 rockets, 7 laser. Pressing again goes to the next one in that slot.
 function slotWeapon(p, slot) {
-  const list = WEAPON_ORDER.filter(id => p.owned.includes(id) && WEAPONS[id].slot === slot);
+  const list = WEAPON_ORDER.filter(id => canPick(p, id) && WEAPONS[id].slot === slot);
   if (!list.length) return;
   const cur = list.indexOf(p.nextWeapon || p.weapon);
   switchWeapon(p, list[cur < 0 ? list.length - 1 : (cur + 1) % list.length]);   // the best one first, then the next
@@ -162,10 +168,10 @@ function aimUpDown(p, a) {
     if ((s0 <= -reach && c.hi < -lim) || (s0 >= reach && c.lo > lim)) { const b = c.b, zc = b.head !== null ? b.lo + (b.head - b.lo) * 0.7 : (b.lo + b.hi) / 2; return (zc - EYE) / c.t; }
   }
   for (const c of col) {
-    const tol = save.aimAuto ? 9 : p.coarseAim ? 0.2 : 0.018, err = s0 < c.lo ? c.lo - s0 : s0 - c.hi;
+    const tol = p.aimAuto ? 9 : p.coarseAim ? 0.2 : 0.018, err = s0 < c.lo ? c.lo - s0 : s0 - c.hi;
     if (err > tol) continue;
     const b = c.b;
-    if (save.aimAuto || p.coarseAim) { const zc = b.head !== null ? b.lo + (b.head - b.lo) * 0.7 : (b.lo + b.hi) / 2; return (zc - EYE) / c.t; }
+    if (p.aimAuto || p.coarseAim) { const zc = b.head !== null ? b.lo + (b.head - b.lo) * 0.7 : (b.lo + b.hi) / 2; return (zc - EYE) / c.t; }
     if (s0 < c.lo) return c.lo + (c.hi - c.lo) * 0.12;                                   // just under it
     return b.head !== null ? (b.head - 0.03 - EYE) / c.t : c.hi - (c.hi - c.lo) * 0.12;    // just over it: the shoulders, not the head
   }
@@ -240,6 +246,7 @@ function hitscan(p, a, wp, s = 0) {
 // A hit on the head: more goo, a crunch, and HEADSHOT! when it was the last hit.
 function headHit(p, z, x, y, h) {
   goo(x, y, h, 6);
+  if (p && p.remote) { Sound.play('headshot'); if (z.state === 'dead') { G.headshots = (G.headshots || 0) + 1; p.hpop = (p.hpop || 0) + 1; } return; }   // their device's crunch and HEADSHOT!
   if (p !== G.me) return;
   Sound.play('headshot', z);
   if (z.state === 'dead') { G.headshots = (G.headshots || 0) + 1; G.headPop = 1; }
@@ -494,7 +501,7 @@ function explode(x, y, dmg, radius, o = {}) {
     if (d > 0.4 && !canSee(x, y, z.x, z.y)) continue;
     const k = z === o.direct ? 1 : clamp(1 - d / radius, 0.25, 1);
     const boss = z.T.boss;   // grenades and rockets hit bosses harder and make them stagger for a moment
-    hurtZombie(z, dmg * k * (boss ? 1.3 : 1) * (o.by && o.by.dmgMul || 1), { x, y }, { blast: true, knock: 2.5, gib: o.shock });
+    hurtZombie(z, dmg * k * (boss ? 1.3 : 1) * (o.by && o.by.dmgMul || 1), { x, y }, { blast: true, knock: 2.5, gib: o.shock, by: o.by });
     if (boss && k > 0.3 && z.state !== 'dead') { z.stun = Math.max(z.stun || 0, 0.35); z.hurtT = 0.3; }
     if (o.shock && !boss && z.state !== 'dead') {   // the rocket's shockwave throws the survivors back
       const a = Math.atan2(z.y - y, z.x - x), f = (z.T.heavy ? 2.5 : 6) * k;

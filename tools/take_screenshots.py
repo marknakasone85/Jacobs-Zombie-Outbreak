@@ -25,7 +25,7 @@ SCENES = {
     'hospital': 'hospital', 'downtown': 'downtown', 'subway': 'subway', 'mall': 'mall',
     'sewers': 'sewers', 'lab': 'secret-lab', 'boss': 'boss-fight', 'map': 'journey-map', 'shop': 'gun-shop',
     'help': 'help', 'police': 'police-station', 'school': 'school', 'stadium': 'stadium', 'power': 'power-plant',
-    'airport': 'airport', 'bunker': 'army-bunker',
+    'airport': 'airport', 'bunker': 'army-bunker', 'highway': 'highway',
 }
 
 

@@ -14,14 +14,19 @@ const G = {
 // ---- Saving ----
 const newPlayerSave = () => ({ owned: STARTER.slice(), had: STARTER.slice(), ammo: { bullets: PISTOL_MIN, shells: 0, rockets: 0, fuel: 0, cells: 0 }, grenades: 3, coins: 0, armor: 0, maxHp: 100, weapon: 'pistol' });
 const int = (v, d) => (Number.isFinite(+v) ? Math.floor(+v) : d);
-// Saves made before the six new levels (v0.4) count levels in the old order: move them to the new places.
-const OLD_LEVELS = ['hospital', 'downtown', 'subway', 'mall', 'sewers', 'lab'];
+// Saves count levels by their place in LEVELS. When levels were added in between, older saves are moved by the ids
+// of the order they were made with (s.lvv: none = 1, the first six (v0.1 - v0.3); 2 = twelve (v0.4 - v0.6)).
+const OLD_ORDERS = {
+  1: ['hospital', 'downtown', 'subway', 'mall', 'sewers', 'lab'],
+  2: ['hospital', 'downtown', 'police', 'subway', 'school', 'mall', 'stadium', 'sewers', 'power', 'airport', 'bunker', 'lab'],
+};
 function migrateLevels(s) {
   if (!s || typeof s !== 'object' || s.lvv === LEVEL_LAYOUT) return s;
-  const to = i => (Number.isInteger(i) && i >= 0 && i < OLD_LEVELS.length ? LEVELS.findIndex(L => L.id === OLD_LEVELS[i]) : -1);
+  const OLD = OLD_ORDERS[s.lvv] || OLD_ORDERS[1];
+  const to = i => (Number.isInteger(i) && i >= 0 && i < OLD.length ? LEVELS.findIndex(L => L.id === OLD[i]) : -1);
   const out = Object.assign({}, s);
   out.beaten = Array.isArray(s.beaten) ? s.beaten.map(to).filter(i => i >= 0) : [];
-  const furthest = to(clamp(int(s.unlocked, 1), 1, OLD_LEVELS.length) - 1);   // everything up to the furthest open level is open
+  const furthest = to(clamp(int(s.unlocked, 1), 1, OLD.length) - 1);   // everything up to the furthest open level is open
   out.unlocked = furthest + 1;
   out.best = {};
   if (s.best && typeof s.best === 'object') for (const k in s.best) { const j = to(+k); if (j >= 0) out.best[j] = s.best[k]; }
@@ -29,13 +34,13 @@ function migrateLevels(s) {
 }
 function cleanSave(s) {
   s = migrateLevels(s);
-  const o = { v: 1, lvv: LEVEL_LAYOUT, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, aimAuto: false, tips: {}, player: newPlayerSave(), best: {} };
+  const o = { v: 1, lvv: LEVEL_LAYOUT, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, aimAuto: false, bars: true, tips: {}, player: newPlayerSave(), best: {} };
   if (!s || typeof s !== 'object') return o;
   o.unlocked = clamp(int(s.unlocked, 1), 1, LEVELS.length);
   o.beaten = Array.isArray(s.beaten) ? [...new Set(s.beaten.filter(i => Number.isInteger(i) && i >= 0 && i < LEVELS.length))] : [];
   o.diff = typeof s.diff === 'string' && own(DIFFS, s.diff) ? s.diff : 'normal';
   o.muted = !!s.muted; o.sens = clamp(+s.sens || 1, 0.3, 3); o.showMap = s.showMap === 0 ? 0 : 1;
-  o.guide = s.guide !== false; o.tipsOff = s.tipsOff === true; o.aimAuto = s.aimAuto === true;
+  o.guide = s.guide !== false; o.tipsOff = s.tipsOff === true; o.aimAuto = s.aimAuto === true; o.bars = s.bars !== false;
   if (s.tips && typeof s.tips === 'object') for (const id in TIPS) if (own(s.tips, id) && s.tips[id]) o.tips[id] = 1;
   const P = s.player && typeof s.player === 'object' ? s.player : {};
   if (Array.isArray(P.owned)) o.player.owned = [...new Set([...STARTER, ...P.owned.filter(id => typeof id === 'string' && own(WEAPONS, id))])];
@@ -84,9 +89,14 @@ function loop(t) {
   requestAnimationFrame(loop);   // first, so a hiccup below never stops the game
   const dt = Math.min(0.05, Math.max(0, (t - lastT) / 1000) || 0); lastT = t;
   try { step(dt); render(); } catch (e) { console.error(e); }
-  Sound.endFrame();
+  finally { Sound.endFrame(); if (typeof netLastStep !== 'undefined') netLastStep = performance.now(); }
 }
 function step(dt) {
+  if (isNet() && Net.isGuest) { NetGame.guestStep(dt); NetGame.sendInput(dt); return; }   // a Wi-Fi friend (js/netgame.js)
+  stepGame(dt);
+  if (isNet() && Net.isHost) NetGame.hostTick(dt);
+}
+function stepGame(dt) {
   G.time += dt;
   if (G.state === 'play') return updatePlay(dt);
   readInput(dt);
@@ -103,17 +113,17 @@ function updatePlay(dt) {
   const p = G.me;
   while (actionQ.length) {
     const a = actionQ.shift();
-    if (a === 'pause') { pauseGame(); return; }
-    if (p.dead) continue;
-    if (a === 'nade') startThrow(p);
-    else if (a === 'next') cycleWeapon(p, 1);
-    else if (a === 'prev') cycleWeapon(p, -1);
-    else if (a === 'map') { G.showMap = (G.showMap + 1) % 3; if (G.showMap < 2) { save.showMap = G.showMap; writeSave(); } }
+    if (a === 'pause') { pauseGame(); if (G.state !== 'play') return; continue; }
+    if (a === 'map') { G.showMap = (G.showMap + 1) % 3; if (G.showMap < 2) { save.showMap = G.showMap; writeSave(); } }
     else if (a === 'center') p.pitch = 0;
-    else if (a === 'use') { if (!useThing(p)) p.wantUse = true; }
-    else if (a.startsWith('slot')) slotWeapon(p, +a.slice(4));
+    else playerAction(p, a);
   }
-  updatePlayer(p, dt);
+  // everyone in the game: this computer's player, and Wi-Fi friends (their buttons come from js/netgame.js)
+  for (const q of G.players) {
+    if (q.remote) for (const a of q.acts.splice(0, 8)) playerAction(q, a);
+    G.curP = q; updatePlayer(q, dt); G.curP = null;
+    if (G.state !== 'play') return;
+  }
   if (G.state !== 'play') return;
   updateDoors(dt);
   updateZombies(dt);
@@ -139,6 +149,15 @@ function updatePlay(dt) {
   G.aimT = (G.aimT || 0) - dt;
   if (G.aimT <= 0) { G.aimT = 0.08; G.aimOn = onTarget(p); G.look = p.dead ? null : lookAt(p); }
 }
+// A button press for player p: a grenade, the next gun, open or search, a weapon slot.
+function playerAction(p, a) {
+  if (p.dead || typeof a !== 'string') return;
+  if (a === 'nade') startThrow(p);
+  else if (a === 'next') cycleWeapon(p, 1);
+  else if (a === 'prev') cycleWeapon(p, -1);
+  else if (a === 'use') { if (!useThing(p)) p.wantUse = true; }
+  else if (/^slot[1-7]$/.test(a)) slotWeapon(p, +a.slice(4));
+}
 // Is a zombie right under the crosshair? 'head', 'body' or false.
 function onTarget(p) {
   const dx = Math.cos(p.a), dy = Math.sin(p.a), sl = Math.tan(p.pitch || 0), end = shotEnd(p.x, p.y, dx, dy, sl).t;
@@ -154,6 +173,8 @@ function onTarget(p) {
   return best || false;
 }
 // ---- Drawing ----
+// Guns held with both hands: in the truck the dashboard then draws the steering wheel without the left hand.
+const TWO_HANDED = new Set(['shotgun', 'smg', 'rifle', 'autoshotgun', 'flamer', 'rocket', 'minigun', 'laser']);
 function render() {
   const c = G.ctx;
   c.setTransform(RES, 0, 0, RES, 0, 0);
@@ -174,6 +195,7 @@ function render() {
   // the weapon in your hands: its own 480x270 layer (js/gunart.js draws at that size), shaded by the light you stand in
   const gl = gunLayer();
   gl.clearRect(0, 0, 480, 270);
+  if (p.car && !p.dead && typeof drawCarView === 'function') { try { drawCarView(gl, { t: G.time, speed: p.car.v, steer: p.car.steer, hp: p.hp / p.maxHp, flash: p.flash, look: p.car.look, hand: !TWO_HANDED.has(p.weapon) }); } catch (e) { /* no dashboard */ } }
   drawHands(gl, p);
   shadeHands(gl, p);
   c.drawImage(gl.canvas, 0, 0, W, H);
@@ -200,8 +222,8 @@ function shadeHands(gl, p) {
 // ---- Levels ----
 function resetWorld() {
   Object.assign(G, {
-    zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [], fx: [], coins: [], clouds: [], decals: [], toasts: [], tracers: [], holes: [], look: null, broke: 0,
-    banner: null, goal: null, headshots: 0, headPop: 0, saidStart: false, saidBoss: false, bossDownAt: undefined, flares: [], tip: null, tipQ: [], guideT: 0, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
+    zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [], fx: [], coins: [], clouds: [], decals: [], toasts: [], tracers: [], holes: [], look: null, broke: 0, dmgNums: [],
+    banner: null, goal: null, headshots: 0, headPop: 0, saidStart: false, saidBoss: false, saidDrive: false, bossDownAt: undefined, flares: [], tip: null, tipQ: [], guideT: 0, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
     shake: 0, light: 0, flashA: 0, zid: 0, allDead: false, drawList: [], zgrid: null, playT: 0, runCoins: 0,
   });
 }
@@ -237,10 +259,13 @@ function startLevel(i) {
   p.ammo.bullets = Math.max(p.ammo.bullets, PISTOL_MIN);   // never start a level with an empty pistol
   const wp = WEAPONS[p.weapon];
   if (wp.ammo && !p.ammo[wp.ammo]) p.weapon = 'pistol';
+  if (L.vehicle === 'truck') enterTruck(p);   // a driving level (js/vehicle.js)
   G.players = [p]; G.me = p;
   G.levelSnap = JSON.parse(JSON.stringify(save.player));
   placeThings(L, things);
   setupProps();
+  numberDecor();   // so Wi-Fi friends know which props are broken (js/netgame.js)
+  if (isNet() && Net.isHost) NetGame.addFriends();
   buildLights(L);
   G.levelKeys = keyOrder(p);
   G.killGoal = G.zombies.reduce((n, z) => n + brood(z.type), 0);
@@ -271,6 +296,7 @@ function levelDone() {
   const b = save.best[i] || { kills: 0, time: 0, secrets: 0 };
   save.best[i] = { kills: Math.max(b.kills, G.kills), time: b.time ? Math.min(b.time, G.playT) : G.playT, secrets: Math.max(b.secrets, G.secretsFound) };
   writeSave();
+  if (isNet() && Net.isHost) NetGame.levelWon(i);
   unlockPointer();
   showWin(false);
 }
@@ -283,6 +309,7 @@ function keepCoins() {
 }
 function pauseGame() {
   if (G.state !== 'play') return;
+  if (isNet()) { for (const k in keys) keys[k] = false; mouseDown = false; openNetMenu(); return; }   // Wi-Fi games never pause: a menu, the game goes on
   G.state = 'pause';
   unlockPointer();
   for (const k in keys) keys[k] = false; mouseDown = false;
@@ -312,7 +339,7 @@ function goTo(i) {
 
 // ---- Menus (HTML on top of the canvas) ----
 const $ = id => document.getElementById(id);
-const OVERLAYS = ['title', 'levels', 'shop', 'pause', 'over', 'win', 'howto'];
+const OVERLAYS = ['title', 'levels', 'shop', 'pause', 'over', 'win', 'howto', 'wifi', 'lobby', 'netmenu'];
 function hideAll() { for (const id of OVERLAYS) $(id).classList.remove('show'); }
 function show(id) { hideAll(); $(id).classList.add('show'); }
 function esc(s) { return String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]); }
@@ -340,18 +367,24 @@ function setupMenus() {
   $('sens').oninput = e => { save.sens = clamp(+e.target.value, 0.3, 3); writeSave(); };
   $('pauseSound').onclick = () => { Sound.init(); Sound.setMuted(!save.muted); renderPause(); };
   $('aimBtn').onclick = () => { save.aimAuto = !save.aimAuto; writeSave(); renderPause(); Sound.play('click'); };   // AUTO: like the old games, it aims up and down for you (no headshots)
+  $('barsBtn').onclick = () => { save.bars = !save.bars; writeSave(); renderPause(); Sound.play('click'); };
   $('guideBtn').onclick = () => { save.guide = !save.guide; writeSave(); renderPause(); Sound.play('click'); };
   $('tipsBtn').onclick = () => { save.tipsOff = !save.tipsOff; if (!save.tipsOff) save.tips = {}; writeSave(); renderPause(); Sound.play('click'); };   // back on = every tip shows again
   $('tryBtn').onclick = () => startLevel(G.lv);
-  $('overQuit').onclick = () => showTitle();
+  $('overQuit').onclick = () => (isNet() ? (Net.isHost ? NetGame.toLobby() : leaveWifi()) : showTitle());
   $('winGo').onclick = () => {
     Sound.play('click');
-    if (G.winFinal) return showTitle();
+    if (G.winFinal) return isNet() ? NetGame.toLobby() : showTitle();
     if (G.lv >= LEVELS.length - 1) startEnding(); else goTo(G.lv + 1);
   };
   $('winTitle').onclick = () => showTitle();
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { G.shopTab = b.dataset.t; renderShop(); Sound.play('click'); });
-  $('shopGo').onclick = () => { Sound.play('click'); const f = G.shopNext; G.shopNext = null; if (f) f(); else showTitle(); };
+  $('shopGo').onclick = () => {
+    Sound.play('click');
+    if (isNet() && Net.isGuest) { NetGame.ready = !NetGame.ready; NetGame.sendProf(); renderShopNet(true); return; }   // a Wi-Fi friend: READY, the host starts
+    const f = G.shopNext; G.shopNext = null; if (f) f(); else showTitle();
+  };
+  setupNetMenus();
 }
 function showTitle() {
   G.state = 'title';
@@ -387,6 +420,7 @@ function renderPause() {
   $('guideBtn').textContent = save.guide ? 'HELP ARROW: ON' : 'HELP ARROW: OFF';
   $('tipsBtn').textContent = save.tipsOff ? 'TIPS: OFF' : 'TIPS: ON';
   $('aimBtn').textContent = save.aimAuto ? 'AIM UP/DOWN: AUTO' : 'AIM UP/DOWN: YOU';
+  $('barsBtn').textContent = save.bars ? 'HEALTH BARS: ON' : 'HEALTH BARS: OFF';
 }
 function showWin(final) {
   G.winFinal = final;
@@ -398,7 +432,12 @@ function showWin(final) {
   $('winStats').innerHTML = final ? '<div class="credits">Game by <b>Jacob</b> (age 9), with his Dad<br>Made with Claude Code<br>Part 3 of Jacob\'s Zombie Survival<br><br>THE END... FOR NOW</div>' :
     `<div class="stat"><b>${G.kills} / ${G.killGoal}</b><span>zombies</span></div><div class="stat"><b>${G.secretsFound} / ${G.secretsTotal}</b><span>secrets</span></div><div class="stat"><b>${G.headshots}</b><span>headshots</span></div><div class="stat"><b>${G.runCoins}</b><span>coins found</span></div><div class="stat"><b>${mins}:${String(secs).padStart(2, '0')}</b><span>time</span></div>`;
   $('winGo').textContent = final ? 'BACK TO THE TITLE' : i >= LEVELS.length - 1 ? 'GET TO THE HELICOPTER!' : 'ON TO THE NEXT PLACE ▶';
-  $('winTitle').style.display = final ? 'none' : '';
+  $('winTitle').style.display = final || isNet() ? 'none' : '';
+  if (isNet()) {   // a Wi-Fi game: the host goes on, friends wait for them
+    $('winGo').style.display = Net.isGuest ? 'none' : '';
+    if (Net.isGuest) $('winSub').textContent += ' Waiting for the host...';
+    else if (final) $('winGo').textContent = 'BACK TO THE LOBBY';
+  } else $('winGo').style.display = '';
   show('win');
 }
 
@@ -442,6 +481,7 @@ function showShop(next) {
 }
 function renderShop() {
   const P = save.player;
+  if (isNet() && Net.isGuest) NetGame.sendProf();
   $('shopCoins').textContent = P.coins;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.t === G.shopTab));
   const grid = $('shopGrid');

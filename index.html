@@ -27,9 +27,49 @@
       <button class="btn alt" id="levelsBtn">LEVELS</button>
       <button class="btn gold" id="shopBtn">GUN SHOP <span class="coin"></span><span id="titleCoins">0</span></button>
       <button class="btn alt" id="howBtn">HOW TO PLAY</button>
+      <button class="btn alt" id="wifiBtn" style="display:none">WI-FI</button>
     </div>
     <div class="mode" id="diffRow"><button data-d="easy">EASY</button><button data-d="normal">NORMAL</button><button data-d="hard">HARD</button><button data-d="insane">INSANE</button></div>
     <div class="links"><button class="link" id="soundBtn">SOUND: ON</button><button class="link" id="resetBtn">Reset progress</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="wifi">
+  <div class="panel small">
+    <h2>PLAY ON WI-FI</h2>
+    <p class="lead">Up to 4 friends, each on their own computer, tablet or phone, on the same home Wi-Fi.</p>
+    <div class="row"><button class="btn big" id="netHostBtn">HOST A GAME</button></div>
+    <p class="sub">or join a friend's game: type the code from their screen</p>
+    <div class="row"><input class="code" id="netCode" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off"><button class="btn gold" id="netJoinBtn">JOIN</button></div>
+    <p class="neterr" id="netErr"></p>
+    <p class="nethelp" id="netHelp">To play on Wi-Fi, double-click <b>share-on-network.command</b> in the game's folder first. Then everyone opens the address it shows (it starts with http:// and ends with :8030) in their web browser. The host opens <b>http://localhost:8030</b> on the sharing computer.</p>
+    <div class="row"><button class="btn alt" id="netBack">BACK</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="lobby">
+  <div class="panel wide">
+    <h2>WI-FI GAME</h2>
+    <div id="lobbyHost">
+      <div class="joincode">JOIN CODE <b id="lCode">----</b></div>
+      <p class="lead">Friends: open <b id="lAddr"></b> in your web browser, press <b>WI-FI</b>, then type the code and press <b>JOIN</b>. Then pick a level.</p>
+    </div>
+    <div id="lobbyGuest">
+      <p class="lead">You're in! The host picks the level. (Code <b id="lGuestCode"></b>)</p>
+    </div>
+    <div class="lplayers" id="lPlayers"></div>
+    <div class="levels" id="lLevels"></div>
+    <div class="row"><button class="btn alt" id="lLeave">LEAVE</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="netmenu">
+  <div class="panel small">
+    <h2>MENU</h2>
+    <p class="lead">The game keeps going for everyone while this is open!</p>
+    <label class="slider">Look speed <input type="range" id="nmSens" min="0.3" max="3" step="0.1"></label>
+    <div class="row"><button class="btn" id="nmBack">BACK TO THE GAME</button></div>
+    <div class="row"><button class="btn alt" id="nmLobby">BACK TO THE LOBBY</button><button class="btn alt" id="nmEnd">END THE WI-FI GAME</button></div>
   </div>
 </div>
 
@@ -62,7 +102,7 @@
     <label class="slider">Look speed <input type="range" id="sens" min="0.3" max="3" step="0.1"></label>
     <div class="row"><button class="btn" id="resumeBtn">KEEP GOING</button></div>
     <div class="row"><button class="btn alt" id="restartBtn">START THE LEVEL AGAIN</button><button class="btn alt" id="quitBtn">QUIT</button></div>
-    <div class="links"><button class="link" id="pauseSound">SOUND: ON</button><button class="link" id="guideBtn">HELP ARROW: ON</button><button class="link" id="tipsBtn">TIPS: ON</button><button class="link" id="aimBtn">AIM UP/DOWN: YOU</button></div>
+    <div class="links"><button class="link" id="pauseSound">SOUND: ON</button><button class="link" id="guideBtn">HELP ARROW: ON</button><button class="link" id="tipsBtn">TIPS: ON</button><button class="link" id="aimBtn">AIM UP/DOWN: YOU</button><button class="link" id="barsBtn">HEALTH BARS: ON</button></div>
   </div>
 </div>
 
@@ -105,6 +145,9 @@
         <p><b>Aim up and down</b>: low for crawlers and rats, up for bats and spiders. <b>Headshots</b> do double damage (and go over riot shields).</p>
         <p>Look at something: the words under the crosshair say what it is and what to do.</p>
         <p>Every weapon has a <b>special</b> (shown in the gun shop): the shotgun blasts zombies back, the minigun holds them in place, the rifle pierces shields... In the shop you can <b>sell</b> things back for what you paid, so try them out.</p>
+        <p><b>The Highway</b> is a driving level: <b>W / S</b> (left stick, left thumb) drive and brake, <b>A / D</b> or the arrows steer, and the mouse (right stick, right thumb) aims anywhere: shoot out of the window and <b>run them over</b>. Big ones and bosses bounce you back.</p>
+        <p><b>Health bars</b> show over the zombies you hit (tougher kinds have longer bars) and every hit pops a number: gold on the head, red for the last hit.</p>
+        <p><b>WI-FI</b> (on the title screen, when the game is shared with <b>share-on-network.command</b>): up to 4 friends on the same home Wi-Fi. The host presses HOST A GAME, friends type the code.</p>
         <p>Shoot the red <b>barrels</b> when zombies are near them. Look for <b>secret walls</b>: push the walls that look a little different.</p>
         <p>Mannequins only move when you <b>don't</b> look at them. Riot zombies have a shield: blast or burn round it.</p></div>
     </div>
@@ -115,10 +158,13 @@
 <script src="js/util.js"></script>
 <script src="js/texart.js"></script>
 <script src="js/zombieart.js"></script>
+<script src="js/playerart.js"></script>
 <script src="js/gunart.js"></script>
+<script src="js/carart.js"></script>
 <script src="js/levels.js"></script>
 <script src="js/levels_a.js"></script>
 <script src="js/levels_b.js"></script>
+<script src="js/levels_c.js"></script>
 <script src="js/level_order.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/world.js"></script>
@@ -126,15 +172,19 @@
 <script src="js/zombies.js"></script>
 <script src="js/bosses_a.js"></script>
 <script src="js/bosses_b.js"></script>
+<script src="js/bosses_c.js"></script>
 <script src="js/light.js"></script>
 <script src="js/weapons.js"></script>
 <script src="js/items.js"></script>
 <script src="js/props.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/player.js"></script>
+<script src="js/vehicle.js"></script>
 <script src="js/input.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/story.js"></script>
 <script src="js/game.js"></script>
+<script src="js/net.js"></script>
+<script src="js/netgame.js"></script>
 </body>
 </html>

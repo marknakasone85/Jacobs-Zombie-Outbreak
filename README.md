@@ -9,11 +9,15 @@ keycards and doors, lots of zombies, and a boss at the end of every level.
 
 In Part 1 you fought your way out of Zombie City and escaped by helicopter. In Part 2 you held THE SUPER FORTRESS. But
 the zombies keep coming out of the city, so COMMANDER sends you back in to find where the outbreak started and bring
-back the cure. Fight your way across the city through twelve places: a
+back the cure. Fight your way across the city through thirteen places: a
 hospital, the streets, a police station, the subway, a school, a shopping mall, a stadium, the sewers, a power plant,
-the airport and an army bunker, down into the secret lab under the old army base.
+the airport, a drive down the highway in a pickup truck and an army bunker, down into the secret lab under the old
+army base.
 
-**Version 0.6**: every weapon has a special (the minigun's chain gun dance, the shotgun's blast back, the rifle
+**Version 0.8**: play together on your home Wi-Fi, up to 4 friends on their own computers, tablets and phones (in The
+Highway, friends ride in the back of the truck and shoot while you drive). **Version 0.7**: The Highway, a driving
+level: drive a pickup truck to the army base, shoot out of the window and run the zombies over. Boss: THE BIG RIG.
+Health bars and damage numbers over the zombies you hit. **Version 0.6**: every weapon has a special (the minigun's chain gun dance, the shotgun's blast back, the rifle
 pierces shields...) and two new handguns: the .44 Magnum and the Flare Gun. **Version 0.5**: COMMANDER talks you through every level on the radio, bosses go down faster, you carry twice the
 ammo, and there's more armor. **Version 0.4**: twelve levels with twelve bosses, light and shadow (lamps, glowing signs, flickering fires and red
 emergency lights), a sharper picture on computers, and better maps for the first six places.
@@ -31,10 +35,11 @@ Game by Jacob (age 9) with his Dad. Made with Claude Code.
 | ![The Stadium: The Linebacker on the field](screenshots/stadium.jpg) | ![Power Plant](screenshots/power-plant.jpg) |
 | ![The Airport: the hangar of The Baggage Brute](screenshots/airport.jpg) | ![Army Bunker: The General's war room](screenshots/army-bunker.jpg) |
 | ![The journey map](screenshots/journey-map.jpg) | ![The gun shop](screenshots/gun-shop.jpg) |
-| ![Help on screen: the objective arrow, the route on the minimap, what's under the crosshair, a tip](screenshots/help.jpg) | |
+| ![Help on screen: the objective arrow, the route on the minimap, what's under the crosshair, a tip](screenshots/help.jpg) | ![The Highway: driving the pickup truck, health bars and damage numbers over the zombies](screenshots/highway.jpg) |
 
 ## Play it
-- **In your web browser:** https://marknakasone85.github.io/Jacobs-Zombie-Outbreak/ (one player).
+- **In your web browser:** https://marknakasone85.github.io/Jacobs-Zombie-Outbreak/ (one player; for friends, see
+  **Play with friends on Wi-Fi** below).
 - **On your phone's home screen, even with no internet:** open the web page above, then
   - **iPhone or iPad:** tap Safari's **Share** button, then **Add to Home Screen**.
   - **Android:** tap Chrome's **⋮** menu, then **Add to Home screen** (or **Install app**).
@@ -45,6 +50,29 @@ Game by Jacob (age 9) with his Dad. Made with Claude Code.
   `index.html`. Nothing to install, no internet needed: every picture and sound is made by the game itself.
 
 Your progress is saved in the web browser you play in.
+
+## Play with friends on Wi-Fi
+Up to 4 players, each on their own computer, tablet or phone, all on the same home Wi-Fi (like Parts 1 and 2).
+Nothing goes over the internet: the game is shared from one computer in your home.
+1. On a Mac, download the folder (**Code** → **Download ZIP**, then unzip it) and double-click
+   **`share-on-network.command`**. (The first time, macOS may ask: right-click it, **Open**, **Open**.) Its window shows
+   an address like `http://192.168.x.x:8030`. Keep the window open while you play.
+   On Windows or Linux with Python 3 installed: open a terminal in the game's folder and run
+   `python3 tools/share_server.py` (on Windows maybe `python tools\share_server.py`).
+2. **The host** (on that computer) opens **http://localhost:8030**, presses **WI-FI**, then **HOST A GAME**. A 4-digit
+   code shows up.
+3. **Friends** open the address from step 1 in their web browser (Safari or Chrome, also on iPhones and iPads), press
+   **WI-FI**, type the code and press **JOIN**.
+4. The host picks a level. Everyone plays in the same place: zombies, doors, keycards and the boss are shared, and each
+   player keeps their own coins and guns on their own device. Between levels everyone shops on their own screen and
+   presses **I'M READY**; the host starts the next level.
+- Knocked out? You're back next to a teammate in a few seconds. If everyone is down, the host tries the level again.
+- In **The Highway** the host drives and friends ride in the back of the truck: aim all round and shoot.
+- The game doesn't pause in a Wi-Fi game: Esc (or II) opens a menu while the others keep playing.
+- Safe by design: only the game's own files are shared (read-only), joining needs the code, only the sharing computer
+  can host, and sharing stops by itself after 3 hours (or when you close the window). Use it on your home Wi-Fi only,
+  not on public Wi-Fi.
+- The public web page and the Claude Artifact are one player only (there's no WI-FI button there).
 
 ## How to play
 
@@ -58,6 +86,7 @@ Your progress is saved in the web browser you play in.
 | Open a door, search | walk into it, or E | walk into it, USE | X |
 | Map | M (twice for the big map) | MAP | Y |
 | Pause | Esc or P | II | Start |
+| **Driving** (The Highway) | W / S drive and brake, A / D or the arrows steer, the mouse aims | left thumb drives and steers, drag on the right to aim | left stick drives and steers, right stick aims |
 
 - **Aim up and down.** Bullets go exactly where the crosshair is: aim low for crawlers, rats and dogs, up for bats and
   the spiders hanging from the ceiling. A hit on the **head** does double damage (HEADSHOT!) and goes over a riot
@@ -81,6 +110,8 @@ Your progress is saved in the web browser you play in.
   different). Spend them in the gun shop between levels: guns, ammo, armor. Changed your mind? **SELL** it back:
   guns and health upgrades give back everything they cost (swap freely), ammo and grenades give back half.
 - Shoot the red barrels when zombies are next to them. Green ones leave a cloud that hurts zombies.
+- **Health bars** show over the zombies you hit (tougher kinds have longer bars), and every hit pops a number: white
+  on the body, gold on the head, red for the hit that beats it. HEALTH BARS: OFF in the pause menu hides them.
 - If the zombies get you, you keep the coins you picked up and try the level again.
 
 ## The places
@@ -95,8 +126,10 @@ Your progress is saved in the web browser you play in.
 9. **Power Plant** - the turbine hall, the flooded basement and a control building with the lights out. Boss: THE
    LIVE WIRE.
 10. **The Airport** - check-in, security, the gates, baggage handling and the hangar. Boss: THE BAGGAGE BRUTE.
-11. **Army Bunker** - barracks, the armory and the war room. Boss: THE GENERAL.
-12. **The Secret Lab** - the cure is down there. Boss: PATIENT ZERO.
+11. **The Highway** - a driving level: take the pickup truck down the old military road to the army base. Run them
+    over, shoot out of the window. Boss: THE BIG RIG.
+12. **Army Bunker** - barracks, the armory and the war room. Boss: THE GENERAL.
+13. **The Secret Lab** - the cure is down there. Boss: PATIENT ZERO.
 
 Every boss has a tip on how to beat it, and every attack can be dodged. Grenades and rockets make bosses stagger.
 The whole trip takes about an hour.
@@ -139,18 +172,23 @@ Plus grenades. Every shot leaves a tracer, and bullets spark and leave holes in 
 | `js/render.js` | the 3D view: a raycaster that draws walls, floors, ceilings, sky and sprites pixel by pixel |
 | `js/light.js` | light and shadow: lamps, signs and windows light what they can see; fires and emergency lights flicker |
 | `js/world.js` | loading a map, doors, bumping into walls, line of sight, the zombies' path map |
-| `js/levels.js`, `js/levels_a.js`, `js/levels_b.js` | the twelve maps (drawn with letters) |
+| `js/levels.js`, `js/levels_a.js`, `js/levels_b.js`, `js/levels_c.js` | the thirteen maps (drawn with letters) |
 | `js/level_order.js` | the order the levels are played in |
 | `js/texart.js` | walls, floors, skies, items, decorations and effects, drawn in code |
 | `js/zombieart.js` | every zombie and boss, drawn in code |
 | `js/gunart.js` | the weapons in your hands and the shop pictures |
 | `js/zombies.js` | what each zombie can do, and the bosses |
 | `js/bosses_a.js`, `js/bosses_b.js` | the six bosses added in 0.4, how they look and fight, and four new kinds of walkers |
+| `js/bosses_c.js` | THE BIG RIG, the boss of The Highway |
+| `js/vehicle.js`, `js/carart.js` | driving the pickup truck (running zombies over, shooting out of the window), and the dashboard you see |
 | `js/weapons.js` | weapons, ammo, tracers and bullet holes, rockets, grenades, explosions, barrels, particles |
 | `js/items.js` | pickups, coins, keycards, decorations, the ammo zombies drop |
 | `js/props.js` | things you can break or search, and the words under the crosshair |
 | `js/guide.js` | the objective and its arrow, the route on the map, the tips, the mission list |
 | `js/player.js`, `js/input.js` | you, and the keyboard, mouse, touch and controller |
+| `js/net.js`, `js/netgame.js`, `js/playerart.js` | Wi-Fi games: the connection, what the host sends and checks, your friends as you see them |
+| `share-on-network.command`, `tools/share_server.py` | shares the game on your home Wi-Fi (port 8030), and passes messages between players |
+| `tools/test_share_server.py` | checks that the sharing server only shares the game and refuses tricks |
 | `js/hud.js` | health, ammo, coins, the kill counter, the minimap |
 | `js/story.js` | the journey map, COMMANDER on the radio, the ending |
 | `js/audio.js` | every sound, made in code (from Part 1) |

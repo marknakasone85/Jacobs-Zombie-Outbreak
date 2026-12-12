@@ -209,6 +209,138 @@ baggage, general + skins pilot, firefighter)
   level's own weapon, 12-18 health, 3-5 armor, 3-4 grenades, coins and coin piles; 110-200 zombies, more later on.
 - `python3 tools/check_levels.py` must pass. A helper can't play the level; Claude tests every level with the bots.
 
+## Wi-Fi co-op (v0.8)
+Up to 4 friends on the same home Wi-Fi, each on their own computer, tablet or phone. Ported from Part 1 (Jacob's
+Zombie Survival) with its security fixes: `tools/share_server.py` (port 8030), `js/net.js`, `share-on-network.command`.
+Only the share server's address shows the WI-FI button: not the public web page (`Net.onPublicWebsite()`), not the
+Artifact (a frame), not a double-clicked copy (it explains how to share).
+- **How it works** (js/netgame.js): the host's browser runs the real game (zombies, damage, pickups, doors, bosses).
+  Each friend's own device moves and turns their player (`walk` with `G.ghost`: no doors, no pickups) and animates
+  their own gun (`updateWeapon` with `G.ghost`: kick, flash, sound, no hits, no ammo used), so it feels like playing
+  alone, and sends `in` 30 times a second: x, y, angle, pitch, fire (latched, so a quick tap still fires), run, the
+  way they push (`ma`, so walking into a door opens it), AUTO aim, touch/pad aim help, and button presses (`acts`,
+  only `NET_ACTS`). The host follows them with `followFriend` (walls, doors and solid things stop it, never faster than
+  sprinting x 1.35; more than 3 cells away = ignored, and the friend's device jumps back when it's 1.6 off).
+- **Snapshots** (host -> everyone, every 40 ms in a level, 200 ms in the menus; `NetGame.snapshot`): `g` (kills, goal,
+  play time, boss), `ky` keycards (the team's), `pl` players (a row each: see the code for the order), `zs` zombies
+  that changed (all of them every 25th snapshot, `zf`), `sh` things in the air, `co` coins, `fl` flares, `dr` doors,
+  `ba` barrels, then every 25th or when they change: `it` items, `dc` broken and searched props (`numberDecor`: the
+  props in map order) and found secret walls. New things since the last snapshot (each sent once, marked `net`): `np`
+  particles, `nf` effects, `nt` tracers (without their impact: the impact's sparks and hole come as their own new
+  things), `nh` bullet holes, `nd` goo, `nl` lights (addTempLight). Plus `au` sounds, `zv` zombie voices and `ev`
+  messages. **A new effect, list or field needs its own line in `snapshot()` and in `world()`.**
+- **Who hears and sees what:** `G.curP` = the player whose buttons are being handled. A toast, banner, tip, shake or
+  sound with no place made then goes only to that player (the host's own only to the host); one made with no `G.curP`
+  (a boss waking up, the radio) goes to everyone. `hurtPlayer` sets `G.curP` to the one bitten. `G.muteFor` = a friend's
+  own gun sounds, which their device already played. `G.noRoute` = only the host (the driver's how-to-drive note).
+  Damage numbers go to whoever hit (`hitShown` -> `ev` 'dmg'). Keycards are announced to everyone.
+- **Profiles:** each player's coins, guns, ammo and armor live on their own device. `hello` is taken once per seat
+  (`s.helloed`): a resent hello (a reconnect, or sent on purpose) never refills anything. `prof` (shopping on their
+  own device between levels, with READY) is taken only in 'shop', 'lobby', 'map' and 'win', never during a level. Both
+  go through `cleanProfile` = `cleanSave`'s checks. A friend saves what they earned when the level is won (or their
+  coins when everyone is down) and the levels they won with friends open on their device too (`won`).
+- **Checking on a friend's device** (`NetGame.apply`/`world`): every number through `nNum`/`nInt` with limits, every
+  name through `pickOf` or `own()` (zombie types, skins via `zombieArt`, effect pictures must be in `SPR`, sound names
+  via Sound's own check, tips via `TIPS`, light kinds and colours by pattern), every list through `nList(v, max)`.
+  Nothing from a snapshot goes into innerHTML except numbers (`Number(...) | 0` in the lobby). A huge `n` can't block
+  later snapshots (a jump back of 5000+ = a new host game). Tested 2026-12-12 with booby-trapped snapshots (100,000
+  zombies/particles/doors, coordinates of 1e17, NaN, '__proto__' and 'constructor' names, HTML in toasts, banners and
+  lobby coins, n = 1e15): no error, no HTML in the page, no prototype pollution, 55 ms in all.
+  And on the host with booby-trapped `in`/`hello`/`prof` messages from a friend: nothing refilled, no teleport.
+- **The share server** is Part 1's (only index.html, css/ and js/; IP addresses and home names only; X-Zombie header;
+  4-digit code, lockout after 8 wrong codes, joining closes after 100 wrong codes from everyone; 8 KB and 60 messages a
+  second from other devices; idle connections close; 24 connections per device; stops after 3 hours). Python 3.14
+  reads JSON nested thousands deep without a RecursionError (Part 1's 400 for that doesn't happen here); the 8 KB
+  limit keeps a friend's messages to about 1,400 levels, which is fine. `python3 tools/test_share_server.py <port>`
+  checks it all (43 checks, all pass): run it after any change to the server.
+- **Players:** friends spawn next to the host (`placeNear`). Knocked out in a Wi-Fi game: back next to a teammate
+  after `NET_RESPAWN` (6 s) with 60% health; everyone down: 'over' for all (`netAllDown`), the host presses TRY AGAIN.
+  Wi-Fi games never pause: Esc opens `netmenu` and the game goes on. Only one window may host (a second HOST stops the
+  first, `TAKEN_OVER`). The host's game keeps running while its window is hidden (`startHostTicker`, a Worker timer:
+  the CSP allows `worker-src blob:`).
+- **The driving level:** the host drives, friends ride in the back (`p.ride`, `rideTruck`: seats `BED`) and aim all
+  round (their own view, not turned by the truck). A rider's device glides to the truck's place and moves it on by
+  the truck's real speed between snapshots (`hvx`/`hvy`), so the ride is smooth.
+- **Teammates** are drawn by `playerSprite` (js/playerart.js, Part 1's four looks: P1 red-orange, P2 green with a
+  blue cap, P3 orange, P4 purple; 5 views, walking, shooting, knocked out), with a P2/P3/P4 tag over their heads
+  (`drawFriendTags`) and a dot in their colour on the minimap and the big map. Riders aren't drawn (they're behind
+  the driver).
+- **Testing Wi-Fi:** `python3 tools/share_server.py --local --port 8831 --hours 2` (this computer only; never test on
+  8030, the family may be playing), then three tabs in the app's browser pane: http://localhost:8831,
+  http://127.0.0.1:8831 and http://zombie.localhost:8831 (three origins = three separate saves; set `writeSave = () =>
+  {}` in each first). A background tab doesn't animate: drive a friend's tab with `step(0.033)` plus a real wait
+  (`await new Promise(r => setTimeout(r, 33))`) so messages flow; the host keeps going by its ticker. Host with
+  `await NetGame.host()`, join with `await NetGame.join(code)`, start with `startLevel(i)`. Running the attack test
+  locks joining from this computer for a minute (8 wrong codes): wait it out.
+
+## The v0.7 update: The Highway, a driving level (the contract for the helpers)
+The owner (2026-12-12): "having a level where you're driving around on stuff is also cool... that was really good in
+the first game... driving a car while shooting stuff and running over stuff". Keep the game about an hour: one level.
+- Level `highway`: "The Highway", between The Airport and Army Bunker (LEVEL_ORDER). Story: past the airport the old
+  military road runs to the army base; you take a pickup truck. js/levels_c.js (`const LEVELS_C = [highway]`), same
+  format as js/levels.js plus `vehicle: 'truck'`. Boss `trucker`: THE BIG RIG (js/bosses_c.js). Skins: civilian,
+  worker, cop, soldier. Weapons: [] (no pickup). Allowed creatures: wcrfsdxqeu.
+- Driving (js/vehicle.js, Claude): you are in the truck the whole level. W/S (left stick up/down) speed up, brake and
+  reverse; A/D (left stick sideways) steer; the mouse (right stick, touch drag) aims anywhere and you shoot out of the
+  window (any gun; melee switches to the pistol). Top speed about 9 cells/s, the truck is a circle of radius 0.42
+  (it needs roads at least 3 cells wide, better 4-7). Running into zombies hurts or kills them (faster = harder; brutes
+  and bosses stop the truck and bounce it back), walls bounce it. Driving over items picks them up. Doors open when
+  the truck drives into them.
+- The map (js/levels_c.js): outdoors at night (`,` floors, sky 'night', outFloor 'asphalt'), a long winding highway
+  through the whole 64x64 square: roads 4-7 cells wide, curves and junctions, wrecked cars, barriers and cones to weave
+  round (solid decor must leave a 3-wide gap), crowds on the road to plough through, a few side stops (a gas station, a
+  rest stop, a toll plaza) with health, armor, ammo and coins, explosive barrels next to crowds, streetlamps and fire
+  barrels for light, tall walls (`tall`) for buildings along the road. 0-2 keycards (e.g. the toll gate needs one).
+  The boss arena: the army base's outer gate yard (big, lit with floodlights), the exit '=' leads to the bunker.
+  About 150-180 zombies; `ambient`, `radio` (two lines) like the other new levels. `python3 tools/check_levels.py`.
+- THE BIG RIG (`trucker`, js/bosses_c.js, like js/bosses_a.js): a huge zombie trucker (cap, plaid shirt, belly, chains;
+  no brand names), hp about 2300 (normal). Fair attacks for a player in a truck: winds up and hurls tyres that roll
+  along the ground straight at you (new ENEMY_SHOTS kind 'tyre', dodge by steering), and charges (clearly wound up);
+  when the truck rams him he staggers. `hint` line. Art via ZART_EXTRA, stats via Object.assign(ZTYPES/HEADS), BOSS_AI.
+- The dashboard (js/carart.js, `drawCarView(c, s)`): drawn on the 480x270 weapon layer under the gun, s = { t, speed
+  (cells/s, negative = reverse), steer (-1..1), hp (0..1), flash, look (radians the view is turned from the truck's
+  heading) }: the truck's hood at the bottom, the dashboard with a speedometer and a needle, a steering wheel that turns
+  with steer, the left hand on the wheel (the right hand holds the gun, drawn by js/gunart.js on top), the windscreen
+  pillars at the sides; when `look` turns far to a side the dashboard slides away that way so you see out of the side
+  window. Pixel art in the game's style; no brand names or words.
+
+### What came out of it (v0.7, 2026-12-12)
+- **The Highway** (js/levels_c.js, level 11, by a helper): one winding road (6-7 cells wide, two S-bends) from the
+  airport hangar to the army base: a gas station (drive across its forecourt), Main Street through a small town, a rest
+  stop (red keycard), the toll plaza (four red gates), a weigh station (blue keycard), a sandbag checkpoint, the base
+  gate (three blue gates) and the outer gate yard (the boss). 167 zombies + the boss. Every door is one cell wide, so
+  the truck has to line up with a lane; `driveTruck` opens doors up to 4 cells ahead at speed (the exit only when you
+  drive into it). The helper's generator and truck-reach test are in its scratchpad (not in the repo).
+- **THE BIG RIG** (`trucker`, js/bosses_c.js, by a helper): 2300 hp; lifts a tyre over his head (0.9 s) and rolls it
+  at the truck (ENEMY_SHOTS `tyre`..`tyre3`; every third throw a second one): steer out of its line; pulls his air horn
+  (1.2 s, his own engine revving) and charges: drive aside. Ramming him cancels his wind-up and staggers him (he reads
+  `z.ramT`; keep that name). A circling bot with the pistol beats him in ~36 s with no damage.
+- **The dashboard** (js/carart.js `drawCarView`, by a helper): hood, speedometer and rev counter, warning lights,
+  the steering wheel and the left hand (`hand: false` for two-handed guns, `TWO_HANDED` in game.js), pillars, mirror;
+  it slides away when you look out of a side window; cracks below 40% health.
+- **Health bars and damage numbers** (js/hud.js `drawZombieBars`, `drawDmgNums`; `View.project` gives the screen place
+  of a world point and hides it behind walls): a bar over a zombie for 3 s after it's hit, longer for tougher kinds
+  (`sqrt(T.hp)`), with the part just lost in white; a number pops off every hit (white body, gold head, red kill,
+  BLOCKED on a riot shield), hits close together add up. HEALTH BARS: ON/OFF in the pause menu (`save.bars`).
+
+### How driving works (js/vehicle.js)
+- `startLevel` calls `enterTruck(p)` when the level has `vehicle: 'truck'`: `p.car = { a (heading), v (cells/s), steer,
+  look (view turned from the heading), idleLook, bump }`, `p.r = TRUCK.r` (0.42), and a melee weapon in hand becomes the
+  best gun. `updatePlayer` calls `driveTruck` instead of `walk`; the view is always `p.a = car.a + car.look`.
+- Controls: `INP.fwd` drives/brakes/reverses, `INP.side + INP.keyTurn` steers (A/D, the arrows, the left stick's X, the
+  touch stick), `INP.look` (mouse, touch drag) and `INP.padTurn` (right stick X) turn the view. `readInput` keeps the
+  keyboard's turn and the right stick's turn apart for this. The view drifts back ahead after 1.6 s without aiming at
+  speed, never while firing.
+- `ramZombies`: from 1.6 cells/s, zombies in front take speed x 30 (a splat `gib` above 6.5), little ones are thrown
+  and stunned; `heavy` zombies and bosses take speed x 22 / x 16, stagger (`z.stun` 0.9 / 0.7) and bounce the truck
+  back. `ramThings` breaks props and sets off barrels from 2.5 cells/s (blasts never hurt players). Walls bounce it.
+  Bites do half damage in the truck (`hurtPlayer`). Driving into a door opens it, and into the exit finishes the level.
+- In the truck `cycleWeapon`/`slotWeapon` skip melee (`canPick`); out of all ammo `bestWeapon` still falls back to
+  melee. The engine is `Sound.hold('engine' + id, 'engine', ..., rate)`; it fades by itself when nobody asks for it
+  (death, pause, shop). The dashboard is `drawCarView` (js/carart.js), drawn under the gun on the weapon layer.
+- Bots: `carControl(p, wantA, aimA)` in tools/test_helpers.js steers with the keys towards an angle and aims the view;
+  `guidePlay` and `autoPlay` drive when `p.car` is set.
+
 ## Rules the owner cares about (carried over from Parts 1 and 2)
 - Version 0.1 was started on 2026-12-12 when the owner asked for "a Part 3 that's more like a Doom style one, mainly
   indoors or kind of a mix... first person shooter... traveling around trying to survive the zombies... all the
@@ -224,6 +356,13 @@ baggage, general + skins pilot, firefighter)
   - `git push` signs in through the GitHub CLI (`gh`, account marknakasone85), set in this repo's `.git/config`. If
     GitHub says it isn't signed in: `gh auth login --hostname github.com --git-protocol https --web </dev/null` in a
     Terminal tab, and the owner enters the one-time code at github.com/login/device.
+- Version 0.8 (2026-12-12): Wi-Fi co-op like Parts 1 and 2 (the owner: "Home Wi-Fi, like 1 and 2"; they had been
+  asked: home Wi-Fi or over the internet). See "Wi-Fi co-op (v0.8)". Over the internet would need an outside service
+  (a relay or STUN server), which the no-outside-connections rule forbids: ask the owner before ever adding one.
+- Version 0.7 (2026-12-12): The Highway, a driving level (the owner: "a level where you're driving around... driving a
+  car while shooting stuff and running over stuff... a friend do like drive-by shootings"), health bars and damage
+  numbers over zombies (the owner: "health bars over the zombies and flags for hits... they all seem to be about the
+  same strength"). See "The v0.7 update".
 - Version 0.6 (2026-12-12): every weapon has a special (the owner: "if each of them had a special thing they did to bad
   guys... the minigun can make that chain gun dance... the shotguns knock them back... the 7.62 penetrates"), and two
   new handguns, the .44 Magnum and the Flare Gun ("there could be more handguns"). See "Weapon specials".
@@ -233,8 +372,9 @@ baggage, general + skins pilot, firefighter)
   lot to go down" with grenades and the 7.62), ammo maximums doubled (400 bullets, 100 shells, 40 rockets, 400 fuel,
   200 cells; the owner: enough in one gun for a level, building up between levels), armor drops (riot 50%, cops and
   soldiers 12%, big zombies 15%, bosses always), armor vest 50 coins, Health Boost 350, Mega Health 750.
-  The owner wants the whole game to take about an hour: the arrow bot plays all 12 levels in ~18 minutes (no deaths,
-  perfect aim, no searching or shopping); a person takes roughly 3-4 times as long. Don't add more levels without asking.
+  The owner wants the whole game to take about an hour: the arrow bot plays all 13 levels in ~19 minutes (v0.7; no
+  deaths, perfect aim, no searching or shopping); a person takes roughly 3-4 times as long. Don't add more levels
+  without asking.
 - Version 0.4 (2026-12-12): twelve levels (six new, six reworked), six new bosses, four new walker skins, light and
   shadow, a sharper 640x360 view on computers (see "The v0.4 update").
 - Version 0.3 (2026-12-12): aiming up and down and headshots (the owner noticed aiming was left-right only).
@@ -252,7 +392,8 @@ baggage, general + skins pilot, firefighter)
 - License: MIT (`LICENSE`, copyright Mark A. Nakasone), like Parts 1 and 2.
 - Never write the family's home Wi-Fi address, network name or location in any file.
 - The owner adds requirements as they go; new requests extend the game. Never remove levels.
-- Each game stays in its own folder with its own servers and settings (Part 3's test server is port 8801).
+- Each game stays in its own folder with its own servers and settings (Part 3's test server is port 8801, its Wi-Fi
+  share 8030; Part 1 shares on 8010 and Part 2 on 8020, so a family can run all three).
 
 ## How the game works
 - States (js/game.js): 'title' (menus over a slowly turning view of level 1, `G.attract`), 'map' (journey map +
