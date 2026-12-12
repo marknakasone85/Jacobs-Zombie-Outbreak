@@ -180,5 +180,10 @@ because two top-level functions with the same name in different files silently r
 - Tests change the save (localStorage `jacob-zombie-outbreak.v1`): back it up first and put it back afterwards.
 
 ## The Claude Artifact
+- Published (private to the owner until they share it): https://claude.ai/artifact/Wph8N1eEhR2NUCMQhLEhmY
+  ("Jacob's Zombie Outbreak", slug f181b51a-4903-49f4-9d4c-d34295d46baf). Saves there are per browser.
 - `python3 tools/make_artifact.py` writes `artifact.html` (CSS and fonts inside, no CSP line) and prints the files to
-  publish: artifact.html as index.html plus every js/ file. artifact.html is in .gitignore.
+  publish: artifact.html as index.html plus every js/ file (publish_files, with the slug and the live version to
+  republish). artifact.html is in .gitignore. A session started in another folder can't attach files from here:
+  copy artifact.html and js/ into its scratchpad first (that's how v0.1 was published).
+- Pointer lock (mouse look) is asked for only from clicks; if the frame refuses, moving the mouse over the game still turns.
