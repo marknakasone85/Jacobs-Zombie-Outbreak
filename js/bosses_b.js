@@ -14,11 +14,11 @@
 
   // ==== Stats =========================================================================================================
   Object.assign(ZTYPES, {
-    livewire: { hp: 3200, speed: 1.05, dmg: 24, r: 0.55, coins: 200, voice: 'boss', boss: true, name: 'THE LIVE WIRE',
+    livewire: { hp: 2100, speed: 1.05, dmg: 24, r: 0.55, coins: 200, voice: 'boss', boss: true, name: 'THE LIVE WIRE',
       hint: 'STEP SIDEWAYS FROM THE SLOW ORBS. ARMS UP = A SHOCK: GET OUT OF THE BLUE RING!' },
-    baggage: { hp: 3400, speed: 0.95, dmg: 28, r: 0.6, coins: 220, voice: 'roadhulk', boss: true, name: 'THE BAGGAGE BRUTE',
+    baggage: { hp: 2200, speed: 0.95, dmg: 28, r: 0.6, coins: 220, voice: 'roadhulk', boss: true, name: 'THE BAGGAGE BRUTE',
       hint: 'SIDESTEP THE SUITCASES. HEAD DOWN = HE CHARGES: DODGE, THEN SHOOT HIM WHILE HE IS DIZZY' },
-    general: { hp: 4200, speed: 0.85, dmg: 24, r: 0.55, coins: 260, voice: 'boss', boss: true, name: 'THE GENERAL',
+    general: { hp: 2700, speed: 0.85, dmg: 24, r: 0.55, coins: 260, voice: 'boss', boss: true, name: 'THE GENERAL',
       hint: 'WHEN HIS RED LASER STOPS ON YOU, MOVE SIDEWAYS: THE BURST GOES WHERE YOU WERE' },
   });
   // where the head is on each picture (measured on walk0: empty rows above the head, the neck, from the top)

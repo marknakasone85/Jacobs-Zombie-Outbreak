@@ -112,7 +112,7 @@ function drawHUD(c, p) {
   if (typeof drawGunIcon === 'function') drawGunIcon(c, p.nextWeapon || p.weapon, rx + 8, ry + 8, 86, 36);
   text(c, wp.name.toUpperCase(), rx + 166, ry + 14, { size: 10, color: '#b8c2d8', font: FONT });
   if (wp.ammo) {
-    const A = AMMO[wp.ammo], n = p.ammo[wp.ammo], low = n <= A.max * 0.12, blink = low && Math.sin(G.time * 9) > 0;
+    const A = AMMO[wp.ammo], n = p.ammo[wp.ammo], low = n <= A.max * 0.06, blink = low && Math.sin(G.time * 9) > 0;
     text(c, n, rx + 150, ry + 35, { size: 22, color: !n ? '#ff5a5a' : blink ? '#ff9a3a' : A.col });
     text(c, n ? (low ? 'LOW!' : A.name) : 'EMPTY', rx + 214, ry + 36, { size: 9, color: low || !n ? '#ff7a59' : '#8a94aa' });
   } else text(c, wp.melee ? 'MELEE' : '∞', rx + 166, ry + 35, { size: wp.melee ? 16 : 26, color: '#d8e0f0' });

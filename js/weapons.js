@@ -22,14 +22,15 @@ const WEAPONS = table({
 });
 const WEAPON_ORDER = ['knuckles', 'machete', 'bat', 'axe', 'saber', 'pistol', 'shotgun', 'autoshotgun', 'smg', 'rifle', 'minigun', 'flamer', 'rocket', 'laser'];
 const STARTER = ['knuckles', 'machete', 'pistol'];   // everyone has these; they can't be sold
-// Ammo matters (the owner asked for it): every gun uses some, even the pistol. max = the most you can carry,
+// Ammo matters (the owner asked for it): every gun uses some, even the pistol. max = the most you can carry (doubled
+// in v0.5: enough in one gun for a level, and it builds up between levels),
 // pick = an ammo box in the level, give = what a new gun comes with, drop = a little clip some zombies drop.
 const AMMO = table({
-  bullets: { name: 'BULLETS', max: 200, pick: 30, give: 60, drop: 10, col: '#ffd23f', spr: 'bullets' },
-  shells:  { name: 'SHELLS', max: 50, pick: 10, give: 16, drop: 4, col: '#ff7a59', spr: 'shells' },
-  rockets: { name: 'ROCKETS', max: 20, pick: 3, give: 6, drop: 1, col: '#ff5a5a', spr: 'rockets' },
-  fuel:    { name: 'FUEL', max: 200, pick: 40, give: 80, drop: 20, col: '#ff9a3a', spr: 'fuel' },
-  cells:   { name: 'CELLS', max: 100, pick: 15, give: 30, drop: 6, col: '#5ab0ff', spr: 'cells' },
+  bullets: { name: 'BULLETS', max: 400, pick: 30, give: 60, drop: 10, col: '#ffd23f', spr: 'bullets' },
+  shells:  { name: 'SHELLS', max: 100, pick: 10, give: 16, drop: 4, col: '#ff7a59', spr: 'shells' },
+  rockets: { name: 'ROCKETS', max: 40, pick: 3, give: 6, drop: 1, col: '#ff5a5a', spr: 'rockets' },
+  fuel:    { name: 'FUEL', max: 400, pick: 40, give: 80, drop: 20, col: '#ff9a3a', spr: 'fuel' },
+  cells:   { name: 'CELLS', max: 200, pick: 15, give: 30, drop: 6, col: '#5ab0ff', spr: 'cells' },
 });
 const PISTOL_MIN = 60;   // the pistol starts every level with at least this many bullets, so you're never stuck
 const GRENADE = { dmg: 160, blast: 2.7, fuse: 1.6, max: 9 };
@@ -61,7 +62,7 @@ function updateWeapon(p, dt, firing) {
   p.autoSwitched = false;
   p.cool = wp.cd;
   if (wp.melee) { p.swing = 0; p.swung = false; Sound.play(wp.sound, p); return; }
-  if (wp.ammo) { p.ammo[wp.ammo]--; if (p === G.me && p.ammo[wp.ammo] <= AMMO[wp.ammo].max * 0.12 && typeof tip === 'function') tip('lowammo'); }
+  if (wp.ammo) { p.ammo[wp.ammo]--; if (p === G.me && p.ammo[wp.ammo] <= AMMO[wp.ammo].max * 0.06 && typeof tip === 'function') tip('lowammo'); }
   p.kick = 1; p.flash = 1; G.light = Math.max(G.light, wp.flame ? 0.35 : 0.8);
   if (wp.sound && !wp.spin) Sound.play(wp.sound, p);
   else if (wp.spin && Math.random() < 0.5) Sound.play('mini', p);
@@ -422,7 +423,9 @@ function explode(x, y, dmg, radius, o = {}) {
     if (d > radius) continue;
     if (d > 0.4 && !canSee(x, y, z.x, z.y)) continue;
     const k = z === o.direct ? 1 : clamp(1 - d / radius, 0.25, 1);
-    hurtZombie(z, dmg * k * (o.by && o.by.dmgMul || 1), { x, y }, { blast: true, knock: 2.5 });
+    const boss = z.T.boss;   // grenades and rockets hit bosses harder and make them stagger for a moment
+    hurtZombie(z, dmg * k * (boss ? 1.3 : 1) * (o.by && o.by.dmgMul || 1), { x, y }, { blast: true, knock: 2.5 });
+    if (boss && k > 0.3 && z.state !== 'dead') { z.stun = Math.max(z.stun || 0, 0.35); z.hurtT = 0.3; }
   }
   for (const p of G.players) {
     if (p.dead) continue;

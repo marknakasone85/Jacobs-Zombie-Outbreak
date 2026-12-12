@@ -494,11 +494,11 @@
   // Stats, heads, shots
   // ============================================================================================================
   Object.assign(ZTYPES, {
-    captain: { hp: 1600, speed: 0.95, dmg: 18, r: 0.52, coins: 160, voice: 'boss', boss: true, shield: 600, name: 'THE RIOT CAPTAIN',
+    captain: { hp: 1200, speed: 0.95, dmg: 18, r: 0.52, coins: 160, voice: 'boss', boss: true, shield: 450, name: 'THE RIOT CAPTAIN',
       hint: 'HIS SHIELD STOPS BULLETS: AIM AT HIS HEAD OR THROW GRENADES. WHEN HE BANGS IT, STEP ASIDE: HE CHARGES' },
-    lunchlady: { hp: 2400, speed: 0.8, dmg: 16, r: 0.55, coins: 170, voice: 'boss', boss: true, name: 'THE LUNCH LADY',
+    lunchlady: { hp: 1600, speed: 0.8, dmg: 16, r: 0.55, coins: 170, voice: 'boss', boss: true, name: 'THE LUNCH LADY',
       hint: 'WHEN SHE RAISES HER LADLE, STEP SIDEWAYS: THE SLOP LANDS WHERE YOU WERE. KEEP OUT OF THE PUDDLES' },
-    linebacker: { hp: 3000, speed: 1.0, dmg: 22, r: 0.58, coins: 190, voice: 'roadhulk', boss: true, name: 'THE LINEBACKER',
+    linebacker: { hp: 2000, speed: 1.0, dmg: 22, r: 0.58, coins: 190, voice: 'roadhulk', boss: true, name: 'THE LINEBACKER',
       hint: 'WHEN HE CROUCHES DOWN HE CHARGES: STEP OUT OF THE WAY, THEN SHOOT HIM WHILE HE IS DIZZY' },
   });
   // [empty rows above the head, the neck] as parts of the picture's height, measured on each walk0 picture

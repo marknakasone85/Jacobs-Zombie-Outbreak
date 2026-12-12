@@ -200,7 +200,7 @@ function shadeHands(gl, p) {
 function resetWorld() {
   Object.assign(G, {
     zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [], fx: [], coins: [], clouds: [], decals: [], toasts: [], tracers: [], holes: [], look: null, broke: 0,
-    banner: null, goal: null, headshots: 0, headPop: 0, tip: null, tipQ: [], guideT: 0, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
+    banner: null, goal: null, headshots: 0, headPop: 0, saidStart: false, saidBoss: false, bossDownAt: undefined, tip: null, tipQ: [], guideT: 0, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
     shake: 0, light: 0, flashA: 0, zid: 0, allDead: false, drawList: [], zgrid: null, playT: 0, runCoins: 0,
   });
 }
@@ -391,7 +391,8 @@ function showWin(final) {
   G.winFinal = final;
   const i = G.lv, L = LEVELS[i];
   $('winHead').textContent = final ? 'THE END' : 'LEVEL CLEAR!';
-  $('winSub').textContent = final ? 'You found the cure and saved everyone. Thanks for playing!' : `You escaped ${L.name}!`;
+  const nextL = LEVELS[i + 1];
+  $('winSub').textContent = final ? 'You found the cure and saved everyone. Thanks for playing!' : `You escaped ${L.name}!` + (nextL ? ` Next stop: ${nextL.name}.` : ' Now get the cure out!');
   const mins = Math.floor(G.playT / 60), secs = Math.floor(G.playT % 60);
   $('winStats').innerHTML = final ? '<div class="credits">Game by <b>Jacob</b> (age 9), with his Dad<br>Made with Claude Code<br>Part 3 of Jacob\'s Zombie Survival<br><br>THE END... FOR NOW</div>' :
     `<div class="stat"><b>${G.kills} / ${G.killGoal}</b><span>zombies</span></div><div class="stat"><b>${G.secretsFound} / ${G.secretsTotal}</b><span>secrets</span></div><div class="stat"><b>${G.headshots}</b><span>headshots</span></div><div class="stat"><b>${G.runCoins}</b><span>coins found</span></div><div class="stat"><b>${mins}:${String(secs).padStart(2, '0')}</b><span>time</span></div>`;
@@ -412,9 +413,9 @@ const GEAR = [
   { id: 'rockets', name: 'Rockets x6', note: 'Rocket launcher', price: 60, icon: 'rockets', ammo: 'rockets', n: 6 },
   { id: 'cells', name: 'Cells x30', note: 'Laser cannon', price: 60, icon: 'cells', ammo: 'cells', n: 30 },
   { id: 'nades', name: 'Grenades x3', note: 'Press G to throw', price: 40, icon: 'grenades', nades: 3 },
-  { id: 'armor', name: 'Armor vest', note: 'Full armor (100). It wears out as it protects you', price: 75, icon: 'armor' },
-  { id: 'hp150', name: 'Health Boost', note: '150 health every level', price: 500, icon: 'medkit', hp: 150 },
-  { id: 'hp200', name: 'Mega Health', note: '200 health every level (after the Health Boost)', price: 1000, icon: 'medkit', hp: 200 },
+  { id: 'armor', name: 'Armor vest', note: 'Full armor (100). It wears out as it protects you', price: 50, icon: 'armor' },
+  { id: 'hp150', name: 'Health Boost', note: '150 health every level', price: 350, icon: 'medkit', hp: 150 },
+  { id: 'hp200', name: 'Mega Health', note: '200 health every level (after the Health Boost)', price: 750, icon: 'medkit', hp: 200 },
 ];
 // Can you buy it now? ('' = yes, else why not)
 function gearBlock(P, g) {

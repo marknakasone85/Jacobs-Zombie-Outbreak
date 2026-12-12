@@ -76,8 +76,12 @@ function dropLoot(z) {
   if (z.T.boss) {
     kinds.forEach((k, i) => dropAmmo(z.x + Math.cos(i * 2) * 0.35, z.y + Math.sin(i * 2) * 0.35, k, AMMO[k].pick * 2));
     addItem('j', z.x, z.y);
+    addItem('a', z.x + 0.4, z.y - 0.3);
     return;
   }
+  // armour: riot zombies' vests often, cops and soldiers now and then (v0.5: the owner wanted more armor)
+  const vest = z.type === 'riot' ? 0.5 : ARMED_SKINS.includes(z.skin) ? 0.12 : z.T.hp >= 150 ? 0.15 : 0;
+  if (Math.random() < vest) dropArmor(z.x + rand(-0.2, 0.2), z.y + rand(-0.2, 0.2), 25);
   const armed = ARMED_SKINS.includes(z.skin), low = kinds.some(k => p.ammo[k] < AMMO[k].max * 0.15);
   let chance = armed ? 0.5 : z.T.hp >= 150 ? 0.45 : z.T.small ? 0.04 : 0.2;
   if (low) chance *= 2;
@@ -88,6 +92,10 @@ function dropLoot(z) {
 }
 // The kinds of ammo your guns use.
 function ammoKinds(p) { const s = new Set(); for (const id of p.owned) { const a = own(WEAPONS, id) && WEAPONS[id].ammo; if (a) s.add(a); } return [...s]; }
+function dropArmor(x, y, n) {
+  const pic = sprPic('armor'), h = sprH('armor', 0.25) * 0.7;
+  G.items.push({ x, y, I: { spr: 'armor', armor: n }, pic, scale: h / pic.h, z: 0, bob: rand(6), drop: true });
+}
 function dropAmmo(x, y, kind, n) {
   const A = AMMO[kind], pic = sprPic(A.spr), h = sprH(A.spr, 0.2) * 0.8;
   G.items.push({ x, y, I: { spr: A.spr, ammo: kind }, n, pic, scale: h / pic.h, z: 0, bob: rand(6), drop: true });

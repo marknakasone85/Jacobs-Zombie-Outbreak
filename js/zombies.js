@@ -26,12 +26,12 @@ const ZTYPES = table({
   gator:     { hp: 160, speed: 1.2,  dmg: 14, r: 0.38, coins: 4, body: 'gator', charge: [1.5, 3.5, 5, 0.45, 3] },
   mannequin: { hp: 70,  speed: 3.2,  dmg: 10, r: 0.26, coins: 2, voice: 'walker', statue: true },
   // bosses
-  nurse:       { hp: 1200, speed: 0.9,  dmg: 14, r: 0.5, coins: 120, voice: 'boss', boss: true, name: 'THE HEAD NURSE', hint: 'KEEP MOVING ROUND HER. WHEN SHE RAISES HER ARM, STEP SIDEWAYS: THE SYRINGES FLY STRAIGHT' },
-  roadhulk:    { hp: 2700, speed: 1.0,  dmg: 28, r: 0.55, coins: 150, voice: 'roadhulk', boss: true, name: 'THE ROAD HULK', hint: 'WHEN HE ROARS HE CHARGES: STEP OUT OF THE WAY, THEN SHOOT HIM WHILE HE IS DIZZY', charge: [2.5, 9, 5.5, 1.4, 4] },
-  conductor:   { hp: 2600, speed: 1.05, dmg: 26, r: 0.55, coins: 160, voice: 'boss', boss: true, name: 'THE CONDUCTOR', hint: 'HE CHARGES AND WHISTLES FOR RUNNERS: STEP ASIDE AND KEEP SHOOTING', charge: [2.5, 10, 6, 1.3, 5] },
-  mascot:      { hp: 3000, speed: 0.9,  dmg: 22, r: 0.55, coins: 180, body: 'mascot', boss: true, name: 'THE MEGA MASCOT', hint: 'IT HOPS AT YOU: KEEP MOVING SO IT LANDS WHERE YOU WERE' },
-  ratking:     { hp: 2800, speed: 1.1,  dmg: 22, r: 0.55, coins: 180, body: 'rat', boss: true, name: 'THE RAT KING', hint: 'IT CALLS RATS: BACK OFF AND THROW A GRENADE INTO THE CROWD' },
-  patientzero: { hp: 5600, speed: 1.0,  dmg: 30, r: 0.6, coins: 300, voice: 'boss', boss: true, name: 'PATIENT ZERO', hint: 'STEP SIDEWAYS TO DODGE THE ACID, AND OUT OF THE WAY WHEN IT CHARGES', charge: [3, 9, 5.5, 1.2, 7] },
+  nurse:       { hp: 1000, speed: 0.9,  dmg: 14, r: 0.5, coins: 120, voice: 'boss', boss: true, name: 'THE HEAD NURSE', hint: 'KEEP MOVING ROUND HER. WHEN SHE RAISES HER ARM, STEP SIDEWAYS: THE SYRINGES FLY STRAIGHT' },
+  roadhulk:    { hp: 1700, speed: 1.0,  dmg: 28, r: 0.55, coins: 150, voice: 'roadhulk', boss: true, name: 'THE ROAD HULK', hint: 'WHEN HE ROARS HE CHARGES: STEP OUT OF THE WAY, THEN SHOOT HIM WHILE HE IS DIZZY', charge: [2.5, 9, 5.5, 1.4, 4] },
+  conductor:   { hp: 1700, speed: 1.05, dmg: 26, r: 0.55, coins: 160, voice: 'boss', boss: true, name: 'THE CONDUCTOR', hint: 'HE CHARGES AND WHISTLES FOR RUNNERS: STEP ASIDE AND KEEP SHOOTING', charge: [2.5, 10, 6, 1.3, 5] },
+  mascot:      { hp: 2000, speed: 0.9,  dmg: 22, r: 0.55, coins: 180, body: 'mascot', boss: true, name: 'THE MEGA MASCOT', hint: 'IT HOPS AT YOU: KEEP MOVING SO IT LANDS WHERE YOU WERE' },
+  ratking:     { hp: 1900, speed: 1.1,  dmg: 22, r: 0.55, coins: 180, body: 'rat', boss: true, name: 'THE RAT KING', hint: 'IT CALLS RATS: BACK OFF AND THROW A GRENADE INTO THE CROWD' },
+  patientzero: { hp: 3600, speed: 1.0,  dmg: 30, r: 0.6, coins: 300, voice: 'boss', boss: true, name: 'PATIENT ZERO', hint: 'STEP SIDEWAYS TO DODGE THE ACID, AND OUT OF THE WAY WHEN IT CHARGES', charge: [3, 9, 5.5, 1.2, 7] },
 });
 const ZLETTERS = table({ w: 'walker', r: 'runner', c: 'crawler', u: 'brute', f: 'bloater', s: 'spitter', x: 'bombie', q: 'riot', e: 'screamer', d: 'dog', t: 'rat', v: 'bat', i: 'spider', o: 'slime', g: 'gator', m: 'mannequin' });
 const DIFFS = table({
@@ -491,7 +491,8 @@ function bossDown(z) {
   if (G.boss === z) G.boss = null;
   shake(1); flashScreen('#ffffff', 0.6);
   banner(z.T.name + ' IS DOWN!', 'THE EXIT IS OPEN!');
-  G.guideT = 0; tip('exit');
+  G.guideT = 0; G.bossDownAt = G.playT;
+  if (levelStory()) save.tips.exit = 1; else tip('exit');
   Sound.play('levelup');
   for (let k = 0; k < 4; k++) setTimeout(() => { if (G.level) explode(z.x + rand(-0.6, 0.6), z.y + rand(-0.6, 0.6), 0, 1.2, { by: null, quiet: k > 0 }); }, k * 220);
 }

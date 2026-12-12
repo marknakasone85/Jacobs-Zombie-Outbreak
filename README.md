@@ -12,7 +12,8 @@ find where the outbreak started and bring back the cure. Fight your way across t
 hospital, the streets, a police station, the subway, a school, a shopping mall, a stadium, the sewers, a power plant,
 the airport and an army bunker, down into the secret lab under the old army base.
 
-**Version 0.4**: twelve levels with twelve bosses, light and shadow (lamps, glowing signs, flickering fires and red
+**Version 0.5**: COMMANDER talks you through every level on the radio, bosses go down faster, you carry twice the
+ammo, and there's more armor. **Version 0.4**: twelve levels with twelve bosses, light and shadow (lamps, glowing signs, flickering fires and red
 emergency lights), a sharper picture on computers, and better maps for the first six places.
 
 Game by Jacob (age 9) with his Dad. Made with Claude Code.
@@ -60,6 +61,8 @@ Your progress is saved in the web browser you play in.
   the spiders hanging from the ceiling. A hit on the **head** does double damage (HEADSHOT!) and goes over a riot
   zombie's shield. Your eyes are a little lower than a zombie's head, so raise your aim a bit for headshots. On
   phones and controllers the game helps your aim onto the body; AIM UP/DOWN: AUTO in the pause menu aims for you.
+- **COMMANDER is on the radio** during every level: what you're looking for, and where the exit leads once the boss
+  is down (to the next place on the way to the cure).
 - **The arrow at the top shows what to do next and which way to go**: find the keycards, beat the boss, get to the
   exit. The dots on the minimap and the big map show the way too. (HELP ARROW in the pause menu turns it off.)
 - **Tips** pop up the first time something new happens. The pause menu has the mission list, and TIPS: ON shows
@@ -69,7 +72,9 @@ Your progress is saved in the web browser you play in.
 - The exit opens once the boss of that place is beaten. Each boss comes with a tip on how to beat it.
 - **Ammo runs out**, even for the pistol (it starts every level with at least 60 bullets). Grab ammo boxes, break
   **crates and trash cans** (hit or shoot them), **search** desks, cars, lockers and machines (E), and some zombies
-  drop ammo (cops and soldiers most). Out of ammo? The **machete** and the **brass knuckles** never run out.
+  drop ammo (cops and soldiers most). You can carry plenty (400 bullets, 100 shells...) and it builds up between
+  levels. Out of ammo? The **machete** and the **brass knuckles** never run out. Riot zombies, cops, soldiers and every
+  boss drop **armor** too.
 - Zombies drop coins, and more are hidden everywhere (some behind **secret walls**: push walls that look a bit
   different). Spend them in the gun shop between levels: guns, ammo, armor. Changed your mind? **SELL** it back:
   guns and health upgrades give back everything they cost (swap freely), ammo and grenades give back half.
@@ -91,7 +96,8 @@ Your progress is saved in the web browser you play in.
 11. **Army Bunker** - barracks, the armory and the war room. Boss: THE GENERAL.
 12. **The Secret Lab** - the cure is down there. Boss: PATIENT ZERO.
 
-Every boss has a tip on how to beat it, and every attack can be dodged.
+Every boss has a tip on how to beat it, and every attack can be dodged. Grenades and rockets make bosses stagger.
+The whole trip takes about an hour.
 
 ## Zombies
 Walkers (patients, doctors, cops, shoppers, soldiers, scientists, janitors, athletes, pilots, firefighters...), runners, crawlers, brutes that charge,

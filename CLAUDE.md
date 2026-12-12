@@ -177,8 +177,8 @@ baggage, general + skins pilot, firefighter)
   hurtPlayer, makeNoise, toast, shake, Sound.play(name, at) with names that exist in js/audio.js.
 - Fair (the owner found The Head Nurse unfair once): every attack has a clear wind-up (a pose: z.spec, a sound), slow
   enough to see and dodge; projectiles fly straight at where you are (lead 0-0.3); boss bites already lunge slowly.
-- Health (normal): captain 1600 (shield in front like the riot zombie, `shield` stat: headshots and blasts go round),
-  lunchlady 2400, linebacker 3000, livewire 3200, baggage 3400, general 4200.
+- Health (normal, since v0.5): nurse 1000, roadhulk 1700, captain 1200 + shield 450, conductor 1700, lunchlady 1600,
+  mascot 2000, linebacker 2000, ratking 1900, livewire 2100, baggage 2200, general 2700, patientzero 3600 (easy x0.6).
 
 ### What came out of it (v0.4, 2026-12-12)
 - Six helpers made the art, bosses and maps in parallel; Claude wrote the engine side and tested everything: the
@@ -221,6 +221,14 @@ baggage, general + skins pilot, firefighter)
   - `git push` signs in through the GitHub CLI (`gh`, account marknakasone85), set in this repo's `.git/config`. If
     GitHub says it isn't signed in: `gh auth login --hostname github.com --git-protocol https --web </dev/null` in a
     Terminal tab, and the owner enters the one-time code at github.com/login/device.
+- Version 0.5 (2026-12-12): the story runs through the levels (LEVEL_STORY in js/story.js: COMMANDER on the radio a
+  few seconds in and after the boss, the exit objective names where it leads, the win screen says the next stop),
+  bosses have about a third less health and blasts do 1.3x to bosses and stagger them (the owner: the Road Hulk "needs a
+  lot to go down" with grenades and the 7.62), ammo maximums doubled (400 bullets, 100 shells, 40 rockets, 400 fuel,
+  200 cells; the owner: enough in one gun for a level, building up between levels), armor drops (riot 50%, cops and
+  soldiers 12%, big zombies 15%, bosses always), armor vest 50 coins, Health Boost 350, Mega Health 750.
+  The owner wants the whole game to take about an hour: the arrow bot plays all 12 levels in ~18 minutes (no deaths,
+  perfect aim, no searching or shopping); a person takes roughly 3-4 times as long. Don't add more levels without asking.
 - Version 0.4 (2026-12-12): twelve levels (six new, six reworked), six new bosses, four new walker skins, light and
   shadow, a sharper 640x360 view on computers (see "The v0.4 update").
 - Version 0.3 (2026-12-12): aiming up and down and headshots (the owner noticed aiming was left-right only).

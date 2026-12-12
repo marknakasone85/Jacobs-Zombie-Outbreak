@@ -61,7 +61,7 @@ function findGoal(p) {
   }
   if (!G.bossAlive) {
     const ex = G.doors.find(d => d.exit);
-    if (ex) return { cell: ex.i, x: ex.x + 0.5, y: ex.y + 0.5, kind: 'exit', text: 'GET TO THE EXIT', col: '#7CFC4A' };
+    if (ex) { const S = levelStory(); return { cell: ex.i, x: ex.x + 0.5, y: ex.y + 0.5, kind: 'exit', text: S ? S.exit : 'GET TO THE EXIT', col: '#7CFC4A' }; }
   }
   return { cell: -1, kind: 'explore', text: 'LOOK AROUND: FIND A WAY ON', col: '#d8e0f0' };
 }
@@ -244,9 +244,17 @@ function bossTip(msg) {
   G.tip = { id: 'bosshint', msg: 'BOSS: ' + msg, t: 0 };
   save.tips.boss = 1;   // this says more than the general boss tip
 }
+// COMMANDER on the radio during a level (js/story.js): shown in the tip box with RADIO, always (TIPS: OFF too).
+function radioSay(msg) {
+  if (!msg) return;
+  const t = { id: 'radio', radio: true, msg, t: 0 };
+  if (!G.tip || G.tip.t > 2) { if (G.tip && !URGENT.includes(G.tip.id)) G.tipQ.unshift(G.tip); G.tip = t; Sound.play('radio'); }
+  else G.tipQ.unshift(t);
+}
 const TIP_TIME = 7;
 function updateTips(dt) {
   if (G.tip) { G.tip.t += dt; if (G.tip.t > TIP_TIME) G.tip = null; }
+  updateStory();
   if (!G.tip && G.tipQ.length) { G.tip = G.tipQ.shift(); G.tip.t = 0; Sound.play('ping'); }
   // things to explain when they first happen
   const p = G.me, L = G.look, T = G.playT;
@@ -273,14 +281,15 @@ function drawTip(c) {
   const t = G.tip;
   if (!t) return;
   const a = clamp(Math.min(t.t * 5, (TIP_TIME - t.t) * 2), 0, 1), y = H - 108;
+  const col = t.radio ? '#ffd23f' : '#7CFC4A', label = t.radio ? 'RADIO' : 'TIP';
   c.globalAlpha = a;
   c.font = `13px ${FONT}`;
-  const lines = wrapTip(c, t.msg, 560), w = Math.max(...lines.map(l => c.measureText(l).width)) + 70, h = 18 + lines.length * 19;
-  fillRR(c, W / 2 - w / 2, y - h, w, h, 12, 'rgba(10,16,10,0.82)');
-  c.strokeStyle = 'rgba(124,252,74,0.7)'; c.lineWidth = 2; rr(c, W / 2 - w / 2, y - h, w, h, 12); c.stroke();
-  circle(c, W / 2 - w / 2 + 24, y - h / 2, 15, '#7CFC4A');
-  text(c, 'TIP', W / 2 - w / 2 + 24, y - h / 2 + 1, { size: 10, color: '#0b1a0b', font: FONT });
-  lines.forEach((l, i) => text(c, l, W / 2 + 18, y - h + 18 + i * 19, { size: 13, color: '#e8fbe0', font: FONT }));
+  const lines = wrapTip(c, t.msg, 560), w = Math.max(...lines.map(l => c.measureText(l).width)) + 76, h = 18 + lines.length * 19;
+  fillRR(c, W / 2 - w / 2, y - h, w, h, 12, t.radio ? 'rgba(20,16,6,0.86)' : 'rgba(10,16,10,0.82)');
+  c.strokeStyle = t.radio ? 'rgba(255,210,63,0.75)' : 'rgba(124,252,74,0.7)'; c.lineWidth = 2; rr(c, W / 2 - w / 2, y - h, w, h, 12); c.stroke();
+  circle(c, W / 2 - w / 2 + 26, y - h / 2, 17, col);
+  text(c, label, W / 2 - w / 2 + 26, y - h / 2 + 1, { size: t.radio ? 8 : 10, color: '#1a1404', font: FONT });
+  lines.forEach((l, i) => text(c, l, W / 2 + 20, y - h + 18 + i * 19, { size: 13, color: t.radio ? '#fff3c8' : '#e8fbe0', font: FONT }));
   c.globalAlpha = 1;
 }
 function wrapTip(c, msg, max) {

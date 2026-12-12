@@ -37,8 +37,57 @@ Object.assign(STOPS, {
   airport: { x: 752, y: 145, icon: 'airport' },
   bunker: { x: 850, y: 212, icon: 'bunker' },
 });
+// The story during each level (v0.5, the owner: "fighting their way through the map to get to somewhere... so there's
+// some purpose"). exit = the objective once the boss is down (where the exit leads), start = COMMANDER on the radio a
+// few seconds in, boss = what he says when the boss is down. A new level needs a line here.
+const LEVEL_STORY = table({
+  hospital: { exit: 'ESCAPE THROUGH THE AMBULANCE BAY',
+    start: "COMMANDER here. The way out is through the emergency room, and it's locked down. Find the keycards.",
+    boss: "The Head Nurse is down! Out through the ambulance bay, then head DOWNTOWN. Over." },
+  downtown: { exit: 'HEAD FOR THE POLICE STATION',
+    start: "Downtown's crawling with them. City Hall Square is your way out east: you'll need the keycards.",
+    boss: "Square's clear! The main road is jammed with wrecks: go round through the POLICE STATION." },
+  police: { exit: 'TAKE THE GARAGE EXIT TO THE SUBWAY',
+    start: "The station's locked down. Chief's office, cell block, armory: the keycards are in there somewhere.",
+    boss: "The Captain's done! The garage exit leads to the SUBWAY entrance. Move!" },
+  subway: { exit: 'FOLLOW THE TUNNEL UNDER THE RIVER',
+    start: "The train yard at the far end gets you under the river. Watch your step in the dark.",
+    boss: "The Conductor's off the line! Follow the tunnel: it comes up by MAPLE STREET SCHOOL." },
+  school: { exit: 'OUT THE BACK GATE TO THE MALL',
+    start: "The back gate leads toward the mall, but it's locked. The staff had the keycards.",
+    boss: "Lunch is over! The back gate's open. MEGA MALL is just past the playground." },
+  mall: { exit: 'HEAD OUT TOWARD THE STADIUM',
+    start: "Keep an eye on those mannequins. The far side of the mall leads toward the stadium.",
+    boss: "The Mascot's down! Head out: THE STADIUM is next, and the sewer tunnel is under it." },
+  stadium: { exit: "TAKE THE VISITORS' TUNNEL DOWN TO THE SEWERS",
+    start: "Biggest crowd in town! The players' tunnel gets you onto the field. The visitors' tunnel takes you down.",
+    boss: "What a tackle! The visitors' tunnel is open: down into THE SEWERS." },
+  sewers: { exit: 'CLIMB UP INTO THE POWER PLANT',
+    start: "Follow the main channel east. The pump room keycards open the way through.",
+    boss: "The Rat King is history! That ladder comes up under the POWER PLANT." },
+  power: { exit: 'OUT THE NORTH GATE TO THE AIRPORT',
+    start: "It's dark in there. Find the keycards and get to the switchyard. Use the emergency lights.",
+    boss: "Lights back on! Out the north gate: THE AIRPORT is between you and the army base." },
+  airport: { exit: 'OUT THE HANGAR TO THE ARMY BASE',
+    start: "Through security, past the gates, out to the hangar. Don't stop for souvenirs.",
+    boss: "Baggage handled! The hangar opens onto the runway. The ARMY BASE is right across it." },
+  bunker: { exit: 'THROUGH THE DOOR DOWN TO THE LAB',
+    start: "Barracks, armory, then the war room. The way down to the lab is behind THE GENERAL.",
+    boss: "The General is relieved of duty! The lab door is open. Go get that cure!" },
+  lab: { exit: 'TAKE THE CURE TO THE HELICOPTER',
+    start: "This is it. Patient Zero is at the bottom of the lab, and the cure is with him.",
+    boss: "PATIENT ZERO IS DOWN! You've got the cure! Get to the helicopter!" },
+});
+const levelStory = () => (G.level && own(LEVEL_STORY, G.level.id) ? LEVEL_STORY[G.level.id] : null);
+// COMMANDER on the radio, during a level: once a few seconds in, and again when the boss is down.
+function updateStory() {
+  const S = levelStory();
+  if (!S || !G.me || G.me.dead) return;
+  if (!G.saidStart && G.playT > 2.5) { G.saidStart = true; radioSay(S.start); }
+  if (!G.saidBoss && G.bossDownAt !== undefined && G.playT > G.bossDownAt + 2.2) { G.saidBoss = true; radioSay(S.boss); }
+}
 const ENDING_TALK = [
-  "YOU GOT THE CURE! Helicopter is on its way. Grab the ladder!",
+  "YOU GOT THE CURE! From the hospital to the lab, right across the city. Helicopter's here: grab the ladder!",
   "With this, we can turn the zombies back into people. You saved everyone!",
   "Hot cocoa for EVERYONE at THE SUPER FORTRESS. COMMANDER, over and out.",
 ];
