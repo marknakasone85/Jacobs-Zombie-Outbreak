@@ -1,0 +1,182 @@
+'use strict';
+// Things lying around: pickups, coins, keycards, weapons, barrels and decorations, set up from a level's map,
+// and the list of everything the 3D view draws each frame.
+
+const ITEMS = table({
+  h: { spr: 'health', heal: 20 },
+  j: { spr: 'medkit', heal: 50 },
+  a: { spr: 'armor', armor: 50 },
+  b: { spr: 'bullets', ammo: 'bullets' },
+  l: { spr: 'shells', ammo: 'shells' },
+  p: { spr: 'rockets', ammo: 'rockets' },
+  y: { spr: 'fuel', ammo: 'fuel' },
+  z: { spr: 'cells', ammo: 'cells' },
+  n: { spr: 'grenades', nades: 3 },
+  '*': { spr: 'coin0', coins: 5, spin: true },
+  $: { spr: 'coinpile', coins: 25 },
+  R: { spr: 'key_red', key: 'red' },
+  B: { spr: 'key_blue', key: 'blue' },
+  Y: { spr: 'key_yellow', key: 'yellow' },
+});
+const MAX_HP = 100, MAX_ARMOR = 100;
+
+// A picture by name, or a plain placeholder if the art for it is missing.
+function sprPic(name) {
+  if (typeof SPR !== 'undefined' && own(SPR, name)) return SPR[name];
+  sprPic.cache = sprPic.cache || {};
+  return sprPic.cache[name] || (sprPic.cache[name] = makePic(16, 16, c => { c.fillStyle = '#c0a'; c.fillRect(2, 2, 12, 12); }));
+}
+function sprH(name, fallback = 0.3) { return (typeof SPR_INFO !== 'undefined' && own(SPR_INFO, name) && SPR_INFO[name].h) || fallback; }
+function sprInfo(name) { return (typeof SPR_INFO !== 'undefined' && own(SPR_INFO, name) && SPR_INFO[name]) || {}; }
+// The picture of a weapon lying on the floor (made once from its shop icon).
+function weaponPic(id) {
+  weaponPic.cache = weaponPic.cache || {};
+  if (weaponPic.cache[id]) return weaponPic.cache[id];
+  return (weaponPic.cache[id] = makePic(72, 36, c => {
+    if (typeof drawGunIcon === 'function') drawGunIcon(c, id, 2, 2, 68, 32);
+    else { c.fillStyle = '#888'; c.fillRect(4, 12, 64, 10); }
+  }));
+}
+
+// Turns the map's things into zombies, items, barrels and decorations.
+function placeThings(L, things) {
+  let wpn = 0;
+  for (const t of things) {
+    const { ch, x, y } = t;
+    if (own(ZLETTERS, ch)) { spawnZombie(ZLETTERS[ch], x, y); continue; }
+    if (ch === '&') { if (L.boss) { const b = spawnZombie(L.boss, x, y); if (b) G.bossAlive = true; } continue; }
+    if (own(ITEMS, ch)) { addItem(ch, x, y); continue; }
+    if (ch === '^') { const id = (L.weapons || [])[wpn++]; if (id && own(WEAPONS, id)) G.items.push({ x, y, wpn: id, pic: weaponPic(id), scale: 0.3 / 36, z: 0.05, bob: rand(6) }); continue; }
+    if (ch === '0' || ch === '9') {
+      const name = ch === '0' ? 'barrel' : 'barrel_toxic', info = sprInfo(name), pic = sprPic(name);
+      const b = { x, y, kind: ch === '0' ? 'boom' : 'toxic', hp: 30, r: info.r || 0.3, pic, scale: (info.h || 0.55) / pic.h };
+      G.barrels.push(b); addSolid(b);
+      continue;
+    }
+    const name = L.decor && own(L.decor, ch) ? L.decor[ch] : null;
+    if (!name) continue;
+    const info = sprInfo(name), pic = sprPic(name), h = info.h || 0.5;
+    const d = { x, y, pic, scale: h / pic.h, z: info.hang ? 1 - h : 0, r: info.r || 0, name };
+    G.decor.push(d);
+    if (d.r) addSolid(d);
+  }
+}
+function addItem(ch, x, y) {
+  const I = ITEMS[ch], pic = sprPic(I.spr), h = sprH(I.spr, 0.2);
+  G.items.push({ x, y, ch, I, pic, scale: h / pic.h, z: 0, bob: rand(6) });
+}
+
+// Coins that fly out of a zombie. value = coins; fractions are a chance (a rat drops a coin now and then).
+function dropCoins(x, y, value) {
+  let n = Math.floor(value) + (Math.random() < value % 1 ? 1 : 0);
+  if (n <= 0) return;
+  const each = n >= 20 ? 5 : 1;
+  n = Math.ceil(n / each);
+  for (let k = 0; k < n; k++) {
+    const a = rand(Math.PI * 2), sp = rand(0.6, 2.2);
+    G.coins.push({ x, y, z: 0.4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: rand(1.2, 2.6), value: each, t: 0, spin: rand(4) });
+  }
+}
+function updateCoins(dt) {
+  for (const c of G.coins) {
+    c.t += dt; c.spin += dt * 8;
+    const p = nearestPlayer(c.x, c.y);
+    if (p && c.t > 0.35) {
+      const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
+      if (d < 2.6) {   // pulled in like a black hole, faster and faster
+        const pull = (2.8 - d) * 9 + c.t * 2;
+        c.vx += dx / d * pull * dt; c.vy += dy / d * pull * dt;
+      }
+      if (d < p.r + 0.15) { c.taken = true; gainCoins(p, c.value); continue; }
+    }
+    c.vz -= 9 * dt; c.z += c.vz * dt;
+    if (c.z < 0.08) { c.z = 0.08; c.vz *= -0.35; c.vx *= 0.7; c.vy *= 0.7; }
+    const ox = c.x, oy = c.y;
+    c.x += c.vx * dt; if (!cellFree(cellAt(c.x, c.y))) { c.x = ox; c.vx *= -0.4; }
+    c.y += c.vy * dt; if (!cellFree(cellAt(c.x, c.y))) { c.y = oy; c.vy *= -0.4; }
+    c.vx *= Math.pow(0.4, dt); c.vy *= Math.pow(0.4, dt);
+  }
+  G.coins = G.coins.filter(c => !c.taken);
+}
+function gainCoins(p, n) {
+  p.coins += n; p.coinFlash = 1;
+  if (p === G.me) { G.runCoins += n; Sound.play('coin'); }
+}
+
+// Walking over things picks them up (not when you don't need them: full health leaves a health pack).
+function pickUps(p) {
+  for (const it of G.items) {
+    if (it.taken || Math.abs(it.x - p.x) > 0.55 || Math.abs(it.y - p.y) > 0.55) continue;
+    if (it.wpn) {
+      const wp = WEAPONS[it.wpn], first = !p.owned.includes(it.wpn);
+      if (first) { p.owned.push(it.wpn); switchWeapon(p, it.wpn); banner(wp.name.toUpperCase() + '!', 'YOU FOUND A NEW WEAPON'); Sound.play('levelup'); }
+      if (wp.ammo) p.ammo[wp.ammo] = Math.min(AMMO[wp.ammo].max, p.ammo[wp.ammo] + AMMO[wp.ammo].give);
+      if (!first) toast(wp.name.toUpperCase() + ' AMMO', AMMO[wp.ammo] ? AMMO[wp.ammo].col : '#fff');
+      it.taken = true; Sound.play('pickup'); flashScreen('#ffd23f', 0.25);
+      continue;
+    }
+    const I = it.I;
+    if (I.heal) { if (p.hp >= p.maxHp) continue; p.hp = Math.min(p.maxHp, p.hp + I.heal); toast(`+${I.heal} HEALTH`, '#7CFC4A'); Sound.play('heal'); flashScreen('#7CFC4A', 0.25); }
+    else if (I.armor) { if (p.armor >= MAX_ARMOR) continue; p.armor = Math.min(MAX_ARMOR, p.armor + I.armor); toast(`+${I.armor} ARMOR`, '#5ab0ff'); Sound.play('armor'); flashScreen('#5ab0ff', 0.25); }
+    else if (I.ammo) { const A = AMMO[I.ammo]; if (p.ammo[I.ammo] >= A.max) continue; p.ammo[I.ammo] = Math.min(A.max, p.ammo[I.ammo] + A.pick); toast(`+${A.pick} ${A.name}`, A.col); Sound.play('pickup'); }
+    else if (I.nades) { if (p.grenades >= GRENADE.max) continue; p.grenades = Math.min(GRENADE.max, p.grenades + I.nades); toast(`+${I.nades} GRENADES`, '#7CFC4A'); Sound.play('pickup'); }
+    else if (I.coins) { gainCoins(p, I.coins); if (I.coins > 5) toast(`+${I.coins} COINS`, '#ffd23f'); }
+    else if (I.key) {
+      for (const q of G.players) q.keys[I.key] = true;
+      banner(I.key.toUpperCase() + ' KEYCARD!', 'IT OPENS THE ' + I.key.toUpperCase() + ' DOORS');
+      Sound.play('keycard'); flashScreen(KEY_COLS[I.key], 0.35);
+      makeNoise(it.x, it.y, 12);   // something heard you...
+    }
+    it.taken = true;
+  }
+  G.items = G.items.filter(it => !it.taken);
+}
+
+// ---- What the 3D view draws ----
+function buildDrawList() {
+  const list = G.drawList; list.length = 0;
+  for (const d of G.decor) list.push(d);
+  for (const b of G.barrels) if (!b.gone) { b.flash = Math.max(0, (b.flash || 0) - 0.15); list.push(b); }
+  for (const g of G.decals) { const pic = sprPic('goo'); list.push({ x: g.x, y: g.y, pic, scale: g.size / pic.w, z: 0 }); }
+  const t = G.time;
+  for (const it of G.items) {
+    it.z = 0.02 + (it.I && it.I.key ? 0.06 + Math.sin(t * 3 + it.bob) * 0.04 : 0);
+    if (it.I && it.I.spin) it.pic = sprPic('coin' + (Math.floor(t * 8 + it.bob) & 3));
+    it.bright = !!(it.I && it.I.key) || !!it.wpn;
+    list.push(it);
+  }
+  for (const c of G.coins) { const pic = sprPic('coin' + (Math.floor(c.spin) & 3)); list.push({ x: c.x, y: c.y, z: c.z - 0.06, pic, scale: 0.13 / pic.h, bright: true }); }
+  for (const z of G.zombies) { const s = zombieSprite(z); if (s) list.push(s); }
+  for (const s of G.shots) {
+    const name = s.kind === 'flame' ? 'flame' + (Math.floor(s.t * 12) & 1) : s.kind;
+    const pic = sprPic(name), size = s.kind === 'flame' ? 0.1 + s.t * 0.55 : s.kind === 'grenade' ? 0.12 : s.kind === 'syringe' ? 0.35 : s.kind === 'rocket' ? 0.22 : 0.22;
+    list.push({ x: s.x, y: s.y, z: s.z - size / 2, pic, scale: size / pic.h, bright: s.kind !== 'grenade' && s.kind !== 'syringe', near: s.kind === 'flame' ? 0.7 : 0.25 });
+  }
+  for (const f of G.fx) {
+    const name = f.anim ? f.pic + Math.min(f.anim - 1, Math.floor(f.t / f.life * f.anim)) : f.pic, pic = sprPic(name);
+    const grow = f.pic === 'puff' ? 1 + f.t * 1.2 : 1;
+    list.push({ x: f.x, y: f.y, z: f.z + (f.pic === 'puff' ? f.t * 0.25 : 0), pic, scale: f.size * grow / pic.h, bright: f.bright });
+  }
+  for (const q of G.parts) list.push(q);
+  // other players (Wi-Fi games later)
+  for (const p of G.players) if (p !== G.me && !p.dead && p.pic) list.push({ x: p.x, y: p.y, z: 0, pic: p.pic, scale: 0.72 / p.pic.h });
+  return list;
+}
+function zombieSprite(z) {
+  const A = z.art; if (!A) return { x: z.x, y: z.y, z: z.z, pic: sprPic('?'), scale: 0.7 / 16, flash: z.flash };
+  const F = A.frames, ns = z.T.shield && z.shield <= 0 ? '_ns' : '';
+  const fr = n => (ns && F[n + ns]) || F[n] || F.walk0;
+  let pic, squash = 1;
+  if (z.state === 'dead') {
+    if (z.deadT < 0.22 && !z.T.fly) { pic = fr('hurt'); squash = 1 - z.deadT / 0.3; }
+    else pic = F.dead || F.walk0;
+  } else if (z.state === 'hang' || z.state === 'drop') pic = F.hang || F.walk0;
+  else if (z.spec > 0 && F.special) pic = F.special;
+  else if (z.atkT > 0 || z.fuse > 0) pic = fr('attack');
+  else if (z.hurtT > 0) pic = fr('hurt');
+  else pic = fr((Math.floor(z.step) & 1) ? 'walk1' : 'walk0');
+  const scale = A.hw / F.walk0.h;
+  let zz = z.state === 'dead' ? 0 : z.z;
+  if (z.state === 'hang' || z.state === 'drop') zz = 0.68 * (z.state === 'hang' ? 1 : Math.min(1, z.z));   // just under the ceiling, the thread going up
+  return { x: z.x, y: z.y, z: zz, pic, scale, squash, flash: z.flash * 0.8, flip: !z.T.boss && (z.id & 1) === 1 && z.state !== 'dead' };
+}

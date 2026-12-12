@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "outbreak",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["tools/dev_server.py", "8801"],
+      "port": 8801,
+      "url": "http://127.0.0.1:8801"
+    }
+  ]
+}

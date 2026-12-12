@@ -1,0 +1,242 @@
+'use strict';
+// The story between levels: a map of the infected city with your route on it, and COMMANDER (from Part 2,
+// at THE SUPER FORTRESS) on the radio. Then the ending: a helicopter, the cure, THE END.
+//
+// State 'map': G.mapT (seconds), G.mapTo (the level you're heading to), G.mapNext (what happens after).
+// Any key, click, tap or controller button goes on (after MAP_SKIP seconds).
+
+const MAP_SKIP = 1.0;
+// Where each level is on the map (by its id in LEVELS), and what COMMANDER says before it.
+const STOPS = table({
+  hospital: { x: 150, y: 330, icon: 'hospital', talk: [
+    "*KSSHT* ...this is COMMANDER, at THE SUPER FORTRESS. The fortress held! But the zombies keep coming out of the city.",
+    "We need to know where this started. First stop: ST. MERCY HOSPITAL. The first sick patients came from there.",
+    "Find the keycards, search the place, and get out. Good luck. Over." ] },
+  downtown: { x: 300, y: 250, icon: 'city', talk: [
+    "The hospital records point across town, to an old army base. You'll have to cross DOWNTOWN to get there.",
+    "Watch out for zombies with BOMBS strapped on. Shoot them when they're in a crowd!" ] },
+  subway: { x: 455, y: 310, icon: 'subway', talk: [
+    "The bridges are down. Take THE SUBWAY under the river.",
+    "It's dark down there. Rats. Bats. And something big that still thinks it's driving the trains." ] },
+  mall: { x: 600, y: 215, icon: 'mall', talk: [
+    "The subway comes up under MEGA MALL. Careful in the clothes shops...",
+    "Some of those mannequins aren't mannequins. They only move when you're NOT looking!" ] },
+  sewers: { x: 720, y: 330, icon: 'sewer', talk: [
+    "The lab is under the army base, and the gates are full of zombies. The only way in: THE SEWERS.",
+    "Hold your nose. And look up now and then... spiders." ] },
+  lab: { x: 845, y: 235, icon: 'lab', talk: [
+    "This is it: THE SECRET LAB. They called the first patient PATIENT ZERO. He's still down there.",
+    "The cure is in that lab. Grab it and we'll send a helicopter. You can do this!" ] },
+});
+const ENDING_TALK = [
+  "YOU GOT THE CURE! Helicopter is on its way. Grab the ladder!",
+  "With this, we can turn the zombies back into people. You saved everyone!",
+  "Hot cocoa for EVERYONE at THE SUPER FORTRESS. COMMANDER, over and out.",
+];
+
+function startMap(to, next) {
+  G.state = 'map'; G.mapT = 0; G.mapTo = to; G.mapNext = next; G.mapLine = 0; G.mapChar = 0; G.mapDone = false;
+  hideAll();
+  Sound.play('radio');
+}
+function mapStop(i) { const L = LEVELS[i]; return L && own(STOPS, L.id) ? STOPS[L.id] : { x: 120 + i * 140, y: 280, icon: 'city', talk: [L ? L.sub || '' : ''] }; }
+function updateMap(dt) {
+  G.mapT += dt;
+  const talk = G.mapTo >= 0 ? mapStop(G.mapTo).talk : ENDING_TALK;
+  const line = talk[G.mapLine] || '';
+  if (G.mapT > 1.6) {
+    G.mapChar += dt * 46;
+    if (G.mapChar >= line.length + 50) {   // a moment to read it, then the next line
+      if (G.mapLine < talk.length - 1) { G.mapLine++; G.mapChar = 0; Sound.play('radio'); }
+      else G.mapDone = true;
+    }
+  }
+  while (actionQ.length) { const a = actionQ.shift(); if (a === 'pause' || a === 'any' || a === 'use' || a === 'nade' || a === 'map') mapAdvance(); }
+  if (G.mapPress) { G.mapPress = false; mapAdvance(); }
+}
+// A press: finish typing the line, then the next line, then go on.
+function mapAdvance() {
+  if (G.mapT < MAP_SKIP) return;
+  const talk = G.mapTo >= 0 ? mapStop(G.mapTo).talk : ENDING_TALK;
+  const line = talk[G.mapLine] || '';
+  if (G.mapChar < line.length) { G.mapChar = line.length; return; }
+  if (G.mapLine < talk.length - 1) { G.mapLine++; G.mapChar = 0; Sound.play('radio'); return; }
+  Sound.play('click');
+  const next = G.mapNext; G.mapNext = null;
+  if (next) next();
+}
+
+// ---- Drawing the map ----
+function drawMap(c) {
+  c.drawImage(mapBase(), 0, 0, W, H);
+  const n = LEVELS.length;
+  // the route: done parts solid, the next part drawn as you travel
+  const to = G.mapTo < 0 ? n : G.mapTo, k = clamp((G.mapT - 0.3) / 1.3, 0, 1);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  for (let i = 1; i < n; i++) {
+    const a = mapStop(i - 1), b = mapStop(i);
+    const f = i < to ? 1 : i === to ? k : 0;
+    c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = 7; c.setLineDash([]);
+    c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = 3; c.setLineDash([6, 8]);
+    c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    if (f > 0) {
+      c.setLineDash([]); c.strokeStyle = '#ff5a3a'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(lerp(a.x, b.x, f), lerp(a.y, b.y, f)); c.stroke();
+    }
+  }
+  c.setLineDash([]);
+  for (let i = 0; i < n; i++) {
+    const s = mapStop(i), L = LEVELS[i], done = save.beaten.includes(i), here = i === to;
+    const r = here ? 17 + Math.sin(G.mapT * 5) * 2 : 14;
+    circle(c, s.x, s.y, r + 4, 'rgba(0,0,0,0.55)');
+    circle(c, s.x, s.y, r, done ? '#2e8b3a' : here ? '#d8432a' : '#3a4250');
+    drawStopIcon(c, s.icon, s.x, s.y);
+    text(c, L.name.toUpperCase(), s.x, s.y + (i % 2 ? -32 : 32), { size: 11, color: done ? '#9ff08a' : here ? '#ffd23f' : '#c8d0dc', stroke: 'rgba(0,0,0,0.85)', lw: 4 });
+    if (done) text(c, '✓', s.x + 15, s.y - 14, { size: 14, color: '#7CFC4A', stroke: '#000', lw: 3 });
+  }
+  // the fortress you came from, and you on the road
+  text(c, '◀ THE SUPER FORTRESS', 14, 150, { size: 10, color: '#9fb4c8', align: 'left', stroke: 'rgba(0,0,0,0.8)', lw: 3 });
+  if (to > 0 && to <= n) {
+    const a = mapStop(to - 1), b = mapStop(Math.min(to, n - 1));
+    const kk = to === n ? 1 : k, x = lerp(a.x, b.x, kk), y = lerp(a.y, b.y, kk) - 4 + Math.sin(G.mapT * 10) * 1.5;
+    circle(c, x, y, 7, '#ffd23f'); circle(c, x, y, 3, '#7a4a00');
+  }
+  text(c, G.mapTo >= 0 ? 'THE ROAD TO THE CURE' : 'MISSION COMPLETE!', W / 2, 40, { size: 26, font: SPOOKY, color: '#7CFC4A', stroke: '#000', lw: 6 });
+  if (G.mapTo >= 0) text(c, `NEXT: ${LEVELS[G.mapTo].name.toUpperCase()}`, W / 2, 70, { size: 13, color: '#ffd23f', stroke: '#000', lw: 4 });
+  drawRadio(c);
+}
+function drawRadio(c) {
+  const talk = G.mapTo >= 0 ? mapStop(G.mapTo).talk : ENDING_TALK;
+  const line = talk[G.mapLine] || '', shown = line.slice(0, Math.max(0, Math.floor(G.mapChar)));
+  if (G.mapT < 1.4) return;
+  const x = 90, y = 404, w = W - 180, h = 104;
+  fillRR(c, x, y, w, h, 16, 'rgba(10,22,14,0.92)');
+  c.strokeStyle = '#7CFC4A'; c.lineWidth = 2; rr(c, x, y, w, h, 16); c.stroke();
+  // the radio
+  fillRR(c, x + 16, y + 18, 60, 70, 10, '#1f3a26');
+  c.fillStyle = '#7CFC4A';
+  for (let k = 0; k < 4; k++) c.fillRect(x + 26, y + 30 + k * 8, 40, 3);
+  circle(c, x + 46, y + 74, 6, G.mapChar < line.length && Math.sin(G.time * 30) > 0 ? '#aaff88' : '#3e7a3a');
+  text(c, 'COMMANDER', x + 96, y + 22, { size: 13, align: 'left', color: '#7CFC4A' });
+  text(c, 'THE SUPER FORTRESS, ON THE RADIO', x + 220, y + 23, { size: 9, align: 'left', color: '#6a9a70', font: FONT });
+  c.font = `16px ${BODY}`; c.fillStyle = '#e8f8e8'; c.textAlign = 'left'; c.textBaseline = 'top';
+  wrapText(c, shown, x + 96, y + 40, w - 120, 21);
+  if (G.mapT > MAP_SKIP && Math.sin(G.time * 5) > -0.3) text(c, touch.on ? 'TAP TO GO ON ▶' : 'PRESS ANY KEY ▶', x + w - 20, y + h - 14, { size: 10, align: 'right', color: '#9fd89a' });
+}
+function wrapText(c, str, x, y, maxW, lh) {
+  const words = str.split(' '); let line = '', yy = y;
+  for (const wd of words) {
+    const t = line ? line + ' ' + wd : wd;
+    if (c.measureText(t).width > maxW && line) { c.fillText(line, x, yy); line = wd; yy += lh; } else line = t;
+  }
+  if (line) c.fillText(line, x, yy);
+}
+// The city from above, drawn once: blocks, the river, a park, the army base.
+function mapBase() {
+  if (mapBase.cv) return mapBase.cv;
+  const cv = document.createElement('canvas'); cv.width = W * RES; cv.height = H * RES;
+  const c = cv.getContext('2d'); c.scale(RES, RES);
+  const rnd = seeded(77);
+  c.fillStyle = '#141c26'; c.fillRect(0, 0, W, H);
+  // city blocks
+  for (let y = 0; y < H; y += 34) for (let x = 0; x < W; x += 40) {
+    if (rnd() < 0.12) continue;
+    const g = 22 + rnd() * 20 | 0;
+    c.fillStyle = `rgb(${g + 10},${g + 16},${g + 26})`;
+    c.fillRect(x + 4, y + 4, 32, 26);
+    if (rnd() < 0.25) { c.fillStyle = 'rgba(255,190,90,0.35)'; c.fillRect(x + 6 + rnd() * 24, y + 6 + rnd() * 18, 3, 3); }
+  }
+  // the park
+  c.fillStyle = '#1e3a22'; c.fillRect(200, 360, 150, 90);
+  for (let k = 0; k < 26; k++) circle(c, 210 + rnd() * 130, 370 + rnd() * 70, 5 + rnd() * 5, '#2a5a30');
+  // the river
+  c.strokeStyle = '#1d3f66'; c.lineWidth = 46; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(380, -20); c.bezierCurveTo(330, 160, 560, 250, 500, 560); c.stroke();
+  c.strokeStyle = 'rgba(120,170,230,0.15)'; c.lineWidth = 2;
+  for (let k = 0; k < 18; k++) { const t = k / 18; c.beginPath(); c.moveTo(380 + Math.sin(t * 9) * 10 + t * 120, t * 560); c.lineTo(390 + Math.sin(t * 9) * 10 + t * 120, t * 560 + 10); c.stroke(); }
+  // broken bridges
+  c.fillStyle = '#4a4a4a';
+  c.fillRect(360, 120, 60, 8); c.fillRect(470, 380, 60, 8);
+  c.fillStyle = '#141c26'; c.fillRect(388, 118, 8, 12); c.fillRect(495, 378, 8, 12);
+  // the army base (fenced, at the right)
+  c.fillStyle = '#2c3220'; c.fillRect(780, 150, 160, 220);
+  c.strokeStyle = '#8a8f6a'; c.lineWidth = 2; c.setLineDash([4, 3]); c.strokeRect(780, 150, 160, 220); c.setLineDash([]);
+  c.fillStyle = '#4a5236'; c.fillRect(800, 170, 50, 30); c.fillRect(870, 280, 50, 40);
+  // the way back to the fortress
+  c.strokeStyle = 'rgba(200,200,200,0.25)'; c.lineWidth = 3; c.setLineDash([3, 6]);
+  c.beginPath(); c.moveTo(0, 160); c.quadraticCurveTo(110, 200, 150, 330); c.stroke(); c.setLineDash([]);
+  // a vignette
+  const g = c.createRadialGradient(W / 2, H / 2, 200, W / 2, H / 2, 620);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.7)');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  return (mapBase.cv = cv);
+}
+function drawStopIcon(c, icon, x, y) {
+  c.save(); c.translate(x, y); c.fillStyle = '#fff'; c.strokeStyle = '#fff'; c.lineWidth = 2;
+  switch (icon) {
+    case 'hospital': c.fillRect(-2, -7, 4, 14); c.fillRect(-7, -2, 14, 4); break;   // a plain cross (white)
+    case 'city': c.fillRect(-7, -2, 4, 9); c.fillRect(-2, -7, 4, 14); c.fillRect(3, -4, 4, 11); break;
+    case 'subway': circle(c, 0, 0, 7, '#fff'); text(c, 'M', 0, 1, { size: 9, color: '#3a4250' }); break;
+    case 'mall': c.fillRect(-7, -3, 14, 10); c.beginPath(); c.moveTo(-8, -3); c.lineTo(0, -8); c.lineTo(8, -3); c.closePath(); c.fill(); break;
+    case 'sewer': c.beginPath(); c.arc(0, 0, 7, 0, Math.PI * 2); c.stroke(); c.fillRect(-6, -1, 12, 2); c.fillRect(-1, -6, 2, 12); break;
+    case 'lab': c.beginPath(); c.moveTo(-3, -7); c.lineTo(3, -7); c.lineTo(3, -2); c.lineTo(7, 6); c.lineTo(-7, 6); c.lineTo(-3, -2); c.closePath(); c.fill(); break;
+  }
+  c.restore();
+}
+
+// ---- The ending: the helicopter with the cure ----
+function startEnding() {
+  G.state = 'ending'; G.endT = 0; hideAll();
+  Sound.play('levelup');
+}
+function updateEnding(dt) {
+  G.endT += dt;
+  while (actionQ.length) { const a = actionQ.shift(); if (G.endT > 3 && (a === 'pause' || a === 'any' || a === 'use')) endingDone(); }
+  if (G.mapPress) { G.mapPress = false; if (G.endT > 3) endingDone(); }
+  if (G.endT > 16) endingDone();
+}
+function endingDone() { if (G.state !== 'ending') return; G.state = 'title'; showWin(true); }
+function drawEnding(c) {
+  const t = G.endT;
+  const sky = c.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#2a3a6a'); sky.addColorStop(0.6, '#d86a4a'); sky.addColorStop(1, '#ffc46a');
+  c.fillStyle = sky; c.fillRect(0, 0, W, H);
+  circle(c, 720, 420 - Math.min(t, 8) * 12, 60, 'rgba(255,230,150,0.9)');   // the sun coming up
+  const rnd = seeded(9);
+  c.fillStyle = '#1a1626';
+  for (let x = 0; x < W; x += 30) { const h = 60 + rnd() * 140; c.fillRect(x, H - h, 28, h); }
+  // the helicopter
+  const hx = lerp(-200, 470, clamp(t / 4, 0, 1)) + Math.sin(t * 1.3) * 6, hy = 170 + Math.sin(t * 2) * 5;
+  c.save(); c.translate(hx, hy);
+  c.fillStyle = '#20262e';
+  c.beginPath(); c.ellipse(0, 0, 70, 26, 0, 0, Math.PI * 2); c.fill();
+  c.fillRect(50, -8, 90, 12); c.fillRect(132, -26, 10, 30);
+  c.fillStyle = '#8fc8ff'; c.beginPath(); c.ellipse(-36, -6, 22, 13, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#20262e'; c.fillRect(-4, -38, 8, 14);
+  const blade = Math.sin(t * 40) * 110; c.fillRect(-Math.abs(blade), -40, Math.abs(blade) * 2, 4);
+  c.fillRect(-50, 26, 100, 4); c.fillRect(-40, 22, 4, 8); c.fillRect(36, 22, 4, 8);
+  // the rope ladder, and you on it holding the cure
+  if (t > 4) {
+    const len = Math.min(180, (t - 4) * 120);
+    c.strokeStyle = '#c8a060'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(-10, 28); c.lineTo(-10, 28 + len); c.moveTo(10, 28); c.lineTo(10, 28 + len); c.stroke();
+    for (let y = 40; y < 28 + len; y += 14) { c.beginPath(); c.moveTo(-10, y); c.lineTo(10, y); c.stroke(); }
+    if (t > 6) {
+      const py = 28 + len - 30 - Math.max(0, t - 7) * 30;
+      c.fillStyle = '#2a3a5a'; c.fillRect(-7, py, 14, 22);
+      circle(c, 0, py - 6, 7, '#e8b888');
+      c.fillStyle = '#7CFC4A'; c.fillRect(8, py + 4, 8, 12);   // the cure: a glowing green vial
+      c.fillStyle = 'rgba(124,252,74,0.35)'; circle(c, 12, py + 10, 12);
+    }
+  }
+  c.restore();
+  if (t > 1.5) text(c, 'YOU GOT THE CURE!', W / 2, 80, { size: 50, font: SPOOKY, color: '#7CFC4A', stroke: '#000', lw: 8 });
+  if (t > 3) {
+    const k = Math.min(ENDING_TALK.length - 1, Math.floor((t - 3) / 3.6));
+    fillRR(c, 140, 440, W - 280, 70, 14, 'rgba(10,22,14,0.9)');
+    text(c, 'COMMANDER', 170, 460, { size: 12, align: 'left', color: '#7CFC4A' });
+    c.font = `16px ${BODY}`; c.fillStyle = '#e8f8e8'; c.textAlign = 'left'; c.textBaseline = 'top';
+    wrapText(c, ENDING_TALK[k], 170, 474, W - 330, 20);
+  }
+}

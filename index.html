@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<!-- Security: the browser may only use this game's own files. Nothing can load from or talk to another website. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob:; font-src 'self' file:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Jacob's Zombie Outbreak</title>
+<meta name="claude:search" content="A first-person retro zombie shooter in the old-school style: run through a hospital, city streets, a subway, a mall, sewers and a secret lab, find keycards, blast many kinds of zombies and a boss on every level, and buy guns with coins between levels. Chunky pixel graphics drawn in code, with keyboard, mouse, touch and controller controls. Part 3 of a kids' zombie game series.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="rotate"><div><div class="rotphone"></div>Turn your phone sideways to play!</div></div>
+
+<div class="overlay" id="title">
+  <div class="panel">
+    <div class="part">PART 3</div>
+    <h1>Jacob's Zombie Outbreak</h1>
+    <p class="ver" id="verLine"></p>
+    <p class="lead">The Super Fortress held, but the zombies keep coming. Go into the infected city, find where the outbreak started, and bring back the cure. Find keycards, blast every kind of zombie, beat the boss of each place, and spend your coins on bigger guns.</p>
+    <div class="row"><button class="btn big" id="playBtn">START THE MISSION</button></div>
+    <div class="row">
+      <button class="btn alt" id="levelsBtn">LEVELS</button>
+      <button class="btn gold" id="shopBtn">GUN SHOP <span class="coin"></span><span id="titleCoins">0</span></button>
+      <button class="btn alt" id="howBtn">HOW TO PLAY</button>
+    </div>
+    <div class="mode" id="diffRow"><button data-d="easy">EASY</button><button data-d="normal">NORMAL</button><button data-d="hard">HARD</button><button data-d="insane">INSANE</button></div>
+    <div class="links"><button class="link" id="soundBtn">SOUND: ON</button><button class="link" id="resetBtn">Reset progress</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="levels">
+  <div class="panel wide">
+    <h2>THE ROAD TO THE CURE</h2>
+    <p class="sub">Beat a level to open the next one. You can play any open level again.</p>
+    <div class="levels" id="levelList"></div>
+    <div class="row"><button class="btn alt" id="levelsBack">BACK</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="shop">
+  <div class="panel wide">
+    <h2>GUN SHOP</h2>
+    <p class="sub">Zombies drop coins, and there are more hidden everywhere. <span class="wallet"><span class="coin"></span><b id="shopCoins">0</b> coins</span></p>
+    <div class="tabs"><button data-t="guns">WEAPONS</button><button data-t="gear">AMMO AND GEAR</button></div>
+    <div class="grid" id="shopGrid"></div>
+    <div class="row"><button class="btn big" id="shopGo">GO!</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="pause">
+  <div class="panel small">
+    <h2>PAUSED</h2>
+    <p class="sub" id="pauseInfo"></p>
+    <div class="keys" id="pauseKeys"></div>
+    <label class="slider">Look speed <input type="range" id="sens" min="0.3" max="3" step="0.1"></label>
+    <div class="row"><button class="btn" id="resumeBtn">KEEP GOING</button></div>
+    <div class="row"><button class="btn alt" id="restartBtn">START THE LEVEL AGAIN</button><button class="btn alt" id="quitBtn">QUIT</button></div>
+    <div class="links"><button class="link" id="pauseSound">SOUND: ON</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="over">
+  <div class="panel small">
+    <h1 class="red">The zombies got you!</h1>
+    <p class="lead" id="overStats"></p>
+    <div class="row"><button class="btn big" id="tryBtn">TRY AGAIN</button></div>
+    <div class="row"><button class="btn alt" id="overQuit">QUIT</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="win">
+  <div class="panel">
+    <h1 id="winHead">LEVEL CLEAR!</h1>
+    <p class="lead" id="winSub"></p>
+    <div class="stats" id="winStats"></div>
+    <div class="row"><button class="btn big" id="winGo">ON TO THE NEXT PLACE</button></div>
+    <div class="row"><button class="btn alt" id="winTitle">TITLE SCREEN</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="howto">
+  <div class="panel">
+    <h2>HOW TO PLAY</h2>
+    <div class="how">
+      <div><h3>Computer</h3>
+        <p><b>Click the game</b> so the mouse can look around.</p>
+        <p><b>W A S D</b> or arrows: move · <b>Mouse</b>: look · <b>Click</b>, Space or Ctrl: shoot</p>
+        <p><b>G</b> or right-click: grenade · <b>Q</b> or mouse wheel: next weapon · <b>1-7</b>: pick a weapon</p>
+        <p><b>Shift</b>: sprint · <b>M</b>: map · <b>Esc</b> or <b>P</b>: pause</p></div>
+      <div><h3>Phone or tablet</h3>
+        <p>Left thumb: move. Right thumb: drag to look. Hold <b>FIRE</b> (you can drag it to aim too). Buttons for grenade, gun and map.</p>
+        <h3>Controller</h3>
+        <p>Left stick: move · Right stick: look · RT: shoot · LT: grenade · LB / RB: weapon · Y: map · Start: pause</p></div>
+      <div><h3>Tips</h3>
+        <p>Walk into doors to open them. Coloured doors need that <b>keycard</b>.</p>
+        <p>The <b>exit</b> opens when the level's boss is beaten.</p>
+        <p>Shoot the red <b>barrels</b> when zombies are near them. Look for <b>secret walls</b>: push the walls that look a little different.</p>
+        <p>Mannequins only move when you <b>don't</b> look at them. Riot zombies have a shield: blast or burn round it.</p></div>
+    </div>
+    <div class="row"><button class="btn alt" id="howBack">BACK</button></div>
+  </div>
+</div>
+
+<script src="js/util.js"></script>
+<script src="js/texart.js"></script>
+<script src="js/zombieart.js"></script>
+<script src="js/gunart.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/world.js"></script>
+<script src="js/render.js"></script>
+<script src="js/zombies.js"></script>
+<script src="js/weapons.js"></script>
+<script src="js/items.js"></script>
+<script src="js/player.js"></script>
+<script src="js/input.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/story.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

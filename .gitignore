@@ -1,0 +1,19 @@
+.DS_Store
+._*
+Thumbs.db
+__pycache__/
+*.zip
+*.log
+dist/
+# Notes and settings that stay on this computer
+CLAUDE.local.md
+.claude/*
+!.claude/launch.json
+.env
+.env.*
+*.pem
+*.key
+.vscode/
+.idea/
+# Made by tools/make_artifact.py
+artifact.html

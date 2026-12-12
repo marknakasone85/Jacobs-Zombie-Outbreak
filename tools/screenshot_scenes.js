@@ -1,0 +1,61 @@
+'use strict';
+// Scenes for the README pictures (tools/take_screenshots.py loads this after the game, with #scene in the address).
+// Each one starts a level, finds a spot with a long view, puts zombies in front of you and fires a gun.
+(function () {
+  const scene = location.hash.slice(1);
+  if (!scene) return;
+  const byId = id => LEVELS.findIndex(L => L.id === id);
+  // the spot (and direction) with the longest clear view, preferring outdoors when asked
+  function bestSpot(outdoors) {
+    const M = G.map, rnd = seeded(5);
+    let best = null, bs = -1;
+    for (let k = 0; k < 600; k++) {
+      const x = 1 + Math.floor(rnd() * (M.w - 2)), y = 1 + Math.floor(rnd() * (M.h - 2)), i = y * M.w + x;
+      if (M.kind[i] !== K_OPEN || (outdoors && !M.out[i])) continue;
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+        const d = rayDist(x + 0.5, y + 0.5, Math.cos(a), Math.sin(a), 20);
+        const side = Math.min(rayDist(x + 0.5, y + 0.5, Math.cos(a + 0.5), Math.sin(a + 0.5), 20), rayDist(x + 0.5, y + 0.5, Math.cos(a - 0.5), Math.sin(a - 0.5), 20));
+        const s = Math.min(d, 14) + side * 0.6;
+        if (s > bs) { bs = s; best = { x: x + 0.5, y: y + 0.5, a }; }
+      }
+    }
+    return best;
+  }
+  function setup(lv, gun, types, o = {}) {
+    startLevel(lv); hideAll(); G.state = 'play'; G.godMode = true; G.banner = null;
+    const p = G.me, s = bestSpot(o.outdoors);
+    if (s) { p.x = s.x; p.y = s.y; p.a = s.a; }
+    if (!p.owned.includes(gun)) p.owned.push(gun);
+    p.weapon = gun; for (const k in p.ammo) p.ammo[k] = 99;
+    for (const z of G.zombies) if (!z.T.boss) { z.x = -50; }
+    types.forEach((t, k) => {
+      const d = 2.6 + (k % 5) * 1.3 + rand(0.4), side = ((k * 7) % 5 - 2) * 0.75 + rand(-0.2, 0.2);
+      const x = p.x + Math.cos(p.a) * d - Math.sin(p.a) * side, y = p.y + Math.sin(p.a) * d + Math.cos(p.a) * side;
+      if (!cellFree(cellAt(x, y))) return;
+      const z = spawnZombie(t, x, y, { awake: true }); if (z) { z.a = p.a + Math.PI; z.cd = 9; }
+    });
+    for (let i = 0; i < 20; i++) step(1 / 60);
+    mouseDown = true;
+    for (let i = 0; i < (o.fire || 14); i++) step(1 / 60);
+    mouseDown = false;
+    window.step = () => {};   // freeze the moment
+  }
+  const scenes = {
+    hospital: () => setup(byId('hospital'), 'shotgun', ['walker', 'walker', 'crawler', 'bloater', 'walker', 'runner', 'walker']),
+    downtown: () => setup(byId('downtown'), 'smg', ['walker', 'riot', 'dog', 'bombie', 'walker', 'spitter', 'walker', 'runner'], { outdoors: true, fire: 10 }),
+    subway: () => setup(byId('subway'), 'autoshotgun', ['rat', 'rat', 'rat', 'screamer', 'walker', 'bat', 'runner', 'rat']),
+    mall: () => setup(byId('mall'), 'rifle', ['mannequin', 'mannequin', 'brute', 'walker', 'mannequin', 'walker'], { outdoors: true }),
+    sewers: () => setup(byId('sewers'), 'flamer', ['slime', 'gator', 'rat', 'spider', 'walker', 'blob', 'rat'], { fire: 24 }),
+    lab: () => setup(byId('lab'), 'rocket', ['walker', 'brute', 'walker', 'spitter', 'bombie', 'walker', 'runner', 'walker'], { outdoors: true, fire: 18 }),
+    boss: () => {
+      const lv = byId('hospital');
+      setup(lv, 'minigun', ['walker', 'walker'], { fire: 2 });
+      const p = G.me, b = G.zombies.find(z => z.T.boss);
+      if (b) { b.x = p.x + Math.cos(p.a) * 3.2; b.y = p.y + Math.sin(p.a) * 3.2; b.state = 'chase'; G.boss = b; b.hp = b.maxHp * 0.62; b.spec = 0.5; }
+      window.step = () => {};
+    },
+    map: () => { save.beaten = [0, 1]; startMap(2, null); G.mapT = 6; G.mapChar = 70; window.step = () => {}; },
+    shop: () => { save.player.coins = 820; G.state = 'title'; showShop(null); },
+  };
+  addEventListener('load', () => setTimeout(() => { try { (scenes[scene] || (() => {}))(); } catch (e) { document.title = 'ERROR ' + e; } }, 50));
+})();

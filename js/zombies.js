@@ -1,0 +1,464 @@
+'use strict';
+// Zombies: what each kind can do, how they wake up, find you, bite, and die.
+//
+// A zombie = { type, T, art, x, y, a (facing), hp, maxHp, state ('idle' | 'chase' | 'hang' | 'dead'),
+//   cd (attack cool-down), atkT (attack animation), hurtT, flash, step (walk animation), kx, ky (knock-back),
+//   rage (s), burn (s), z (height off the floor: bats, spiders, the hopping mascot), shield (riot), ... }
+// Speeds are in cells per second; damage is out of the player's 100 health.
+// Bosses have boss: true and their own trick (bossAI).
+
+const ZTYPES = table({
+  walker:    { hp: 60,  speed: 0.85, dmg: 8,  r: 0.28, coins: 1, voice: 'walker' },
+  runner:    { hp: 45,  speed: 2.1,  dmg: 6,  r: 0.26, coins: 1, voice: 'runner' },
+  crawler:   { hp: 45,  speed: 0.6,  dmg: 7,  r: 0.3,  coins: 1, voice: 'walker', small: true },
+  brute:     { hp: 450, speed: 0.85, dmg: 22, r: 0.4,  coins: 6, voice: 'brute', heavy: true, charge: [3, 6, 4.2, 1.1, 5] },
+  bloater:   { hp: 110, speed: 0.6,  dmg: 10, r: 0.4,  coins: 3, voice: 'bloater', pop: [45, 2.2] },
+  spitter:   { hp: 70,  speed: 0.8,  dmg: 6,  r: 0.28, coins: 2, voice: 'walker', spit: [2.6, 9, 10] },
+  bombie:    { hp: 50,  speed: 1.5,  dmg: 0,  r: 0.28, coins: 2, voice: 'runner', bomb: [130, 2.7] },
+  riot:      { hp: 110, speed: 0.8,  dmg: 10, r: 0.32, coins: 3, voice: 'walker', shield: 260 },
+  screamer:  { hp: 60,  speed: 0.9,  dmg: 6,  r: 0.27, coins: 2, voice: 'runner', scream: [8, 8] },
+  dog:       { hp: 35,  speed: 3.0,  dmg: 6,  r: 0.25, coins: 1, body: 'dog', small: true },
+  rat:       { hp: 8,   speed: 2.4,  dmg: 2,  r: 0.12, coins: 0.3, body: 'rat', small: true, atkCd: 0.5 },
+  bat:       { hp: 14,  speed: 2.6,  dmg: 3,  r: 0.15, coins: 0.3, body: 'bat', fly: 0.45, small: true },
+  spider:    { hp: 45,  speed: 1.7,  dmg: 6,  r: 0.22, coins: 1, body: 'spider', drops: true, small: true },
+  slime:     { hp: 90,  speed: 0.7,  dmg: 8,  r: 0.3,  coins: 2, body: 'slime', split: ['blob', 2] },
+  blob:      { hp: 25,  speed: 1.2,  dmg: 4,  r: 0.18, coins: 0.5, body: 'slime', small: true },
+  gator:     { hp: 160, speed: 1.2,  dmg: 14, r: 0.38, coins: 4, body: 'gator', charge: [1.5, 3.5, 5, 0.45, 3] },
+  mannequin: { hp: 90,  speed: 3.2,  dmg: 10, r: 0.26, coins: 2, voice: 'walker', statue: true },
+  // bosses
+  nurse:       { hp: 1800, speed: 0.95, dmg: 18, r: 0.5, coins: 120, voice: 'boss', boss: true, name: 'THE HEAD NURSE' },
+  roadhulk:    { hp: 3800, speed: 1.0,  dmg: 28, r: 0.55, coins: 150, voice: 'roadhulk', boss: true, name: 'THE ROAD HULK', charge: [2.5, 9, 5.5, 1.4, 4] },
+  conductor:   { hp: 3600, speed: 1.05, dmg: 26, r: 0.55, coins: 160, voice: 'boss', boss: true, name: 'THE CONDUCTOR', charge: [2.5, 10, 6, 1.3, 5] },
+  mascot:      { hp: 4200, speed: 0.9,  dmg: 22, r: 0.55, coins: 180, body: 'mascot', boss: true, name: 'THE MEGA MASCOT' },
+  ratking:     { hp: 4000, speed: 1.1,  dmg: 22, r: 0.55, coins: 180, body: 'rat', boss: true, name: 'THE RAT KING' },
+  patientzero: { hp: 8000, speed: 1.0,  dmg: 30, r: 0.6, coins: 300, voice: 'boss', boss: true, name: 'PATIENT ZERO', charge: [3, 9, 5.5, 1.2, 7] },
+});
+const ZLETTERS = table({ w: 'walker', r: 'runner', c: 'crawler', u: 'brute', f: 'bloater', s: 'spitter', x: 'bombie', q: 'riot', e: 'screamer', d: 'dog', t: 'rat', v: 'bat', i: 'spider', o: 'slime', g: 'gator', m: 'mannequin' });
+const DIFFS = table({
+  easy:   { name: 'EASY',   hp: 0.6, dmg: 0.5, speed: 0.9 },
+  normal: { name: 'NORMAL', hp: 1,   dmg: 1,   speed: 1 },
+  hard:   { name: 'HARD',   hp: 1.4, dmg: 1.4, speed: 1.08 },
+  insane: { name: 'INSANE', hp: 2,   dmg: 2,   speed: 1.15 },
+});
+const diff = () => DIFFS[save.diff] || DIFFS.normal;
+const WAKE_SEE = 15;      // how far a zombie can spot you
+const REACH = 0.42;       // how close (beyond both bodies) a bite reaches
+
+// How many zombies one of this kind turns into (slimes split into blobs), for the kill counter.
+const brood = type => { const T = ZTYPES[type]; return 1 + (T && T.split ? T.split[1] * brood(T.split[0]) : 0); };
+
+function zombieArt(type, skin) {
+  if (typeof ZART === 'undefined') return null;
+  if (type === 'walker' && skin && own(ZART, 'walker_' + skin)) return ZART['walker_' + skin];
+  return own(ZART, type) ? ZART[type] : (own(ZART, 'walker') ? ZART.walker : null);
+}
+
+function spawnZombie(type, x, y, o = {}) {
+  const T = ZTYPES[type]; if (!T) return null;
+  const D = diff();
+  const hp = Math.round(T.hp * D.hp * (T.boss ? bossTeam() : 1));
+  const z = {
+    type, T, x, y, a: rand(Math.PI * 2), hp, maxHp: hp, state: 'idle', cd: rand(0.5, 1.5), atkT: 0, hurtT: 0, flash: 0,
+    step: rand(10), kx: 0, ky: 0, rage: 0, burn: 0, z: 0, voice: rand(0.88, 1.12), groan: rand(2, 9), think: rand(0.3),
+    art: zombieArt(type, o.skin || pick((G.level && G.level.skins) || ['civilian'])), sees: false, timer: rand(1, 3),
+    shield: T.shield ? Math.round(T.shield * D.hp) : 0, wander: rand(Math.PI * 2), deadT: 0, id: ++G.zid,
+  };
+  if (T.fly) z.z = T.fly;
+  if (T.drops && !o.awake) { z.state = 'hang'; z.z = 1; }
+  if (o.awake) { z.state = 'chase'; }
+  G.zombies.push(z);
+  return z;
+}
+// Bosses get tougher with more players (for Wi-Fi games later).
+const bossTeam = () => 1 + 0.6 * Math.max(0, G.players.length - 1);
+
+function nearestPlayer(x, y) {
+  let best = null, bd = 1e9;
+  for (const p of G.players) { if (p.dead) continue; const d = dist2(x, y, p.x, p.y); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+function wakeZombie(z) {
+  if (z.state !== 'idle') return;
+  z.state = 'chase';
+  if (Math.random() < 0.5) Sound.zombie(z, 'screech');
+  if (z.T.boss) bossWakes(z);
+}
+// A loud noise (a gunshot) wakes the zombies that could hear it (by walking distance on the path map).
+function makeNoise(x, y, range) {
+  const i = cellAt(x, y);
+  for (const z of G.zombies) {
+    if (z.state !== 'idle') continue;
+    const d2 = dist2(x, y, z.x, z.y);
+    if (d2 > range * range) continue;
+    if (d2 < 36 || (G.flow && G.flow[cellAt(z.x, z.y)] < range * 1.2) || canSee(x, y, z.x, z.y)) wakeZombie(z);
+  }
+  return i;
+}
+
+// Is any player looking at this spot? (mannequins only move when nobody is)
+function anyoneLooks(z) {
+  for (const p of G.players) {
+    if (p.dead) continue;
+    const d = Math.hypot(z.x - p.x, z.y - p.y);
+    if (d > 22) continue;
+    const off = Math.abs(angDiff(p.a, Math.atan2(z.y - p.y, z.x - p.x)));
+    if (off < FOV / 2 + 0.12 + Math.atan2(z.T.r, d) && canSee(p.x, p.y, z.x, z.y)) return true;
+  }
+  return false;
+}
+
+function updateZombies(dt) {
+  const D = diff();
+  // a grid of who's where, to keep zombies from stacking up
+  const M = G.map, grid = G.zgrid = G.zgrid && G.zgrid.length === M.w * M.h ? G.zgrid : new Array(M.w * M.h);
+  for (let i = 0; i < grid.length; i++) if (grid[i]) grid[i].length = 0;
+  for (const z of G.zombies) {
+    if (z.state === 'dead') continue;
+    const i = cellAt(z.x, z.y); if (i < 0) continue;
+    (grid[i] || (grid[i] = [])).push(z);
+  }
+  G.flowT -= dt;
+  if (G.flowT <= 0) { G.flowT = 0.25; buildFlow(); }
+
+  for (const z of G.zombies) {
+    const T = z.T;
+    z.flash = Math.max(0, z.flash - dt * 5);
+    if (z.state === 'dead') { z.deadT += dt; continue; }
+    z.hurtT = Math.max(0, z.hurtT - dt);
+    z.atkT = Math.max(0, z.atkT - dt);
+    z.cd -= dt; z.rage = Math.max(0, z.rage - dt);
+    if (z.burn > 0) {
+      z.burn -= dt;
+      if (Math.random() < dt * 12) addPart(z.x + rand(-0.15, 0.15), z.y + rand(-0.15, 0.15), z.z + rand(0.1, 0.5), 0, 0, rand(0.4, 0.8), rand(0.3, 0.6), pick([0xff2a8cff, 0xff1ac8ff, 0xff40f0ff]), 0.05, true);
+      hurtZombie(z, 12 * dt, null, { fire: true, quiet: true });
+      if (z.state === 'dead') continue;
+    }
+    if (z.stun > 0) { z.stun -= dt; continue; }
+    // knock-back slides
+    if (z.kx || z.ky) {
+      moveBody(z, z.kx * dt, z.ky * dt, T.r);
+      const f = Math.pow(0.02, dt); z.kx *= f; z.ky *= f;
+      if (Math.abs(z.kx) + Math.abs(z.ky) < 0.05) z.kx = z.ky = 0;
+    }
+    const p = nearestPlayer(z.x, z.y);
+    if (!p) { z.step += dt * 2; continue; }
+    const dx = p.x - z.x, dy = p.y - z.y, d = Math.hypot(dx, dy);
+    // look around now and then (staggered, so it isn't every zombie every frame)
+    z.think -= dt;
+    if (z.think <= 0) {
+      z.think = 0.2 + Math.random() * 0.15;
+      z.sees = d < WAKE_SEE && canSee(z.x, z.y, p.x, p.y);
+      if (z.state === 'idle' && z.sees && (d < 6 || Math.abs(angDiff(z.a, Math.atan2(dy, dx))) < 1.6 || T.boss)) wakeZombie(z);
+    }
+    if (z.state === 'hang') {   // a spider waiting on the ceiling
+      if (d < 2.6) { z.state = 'drop'; Sound.zombie(z, 'screech'); }
+      continue;
+    }
+    if (z.state === 'drop') {
+      z.z = Math.max(0, z.z - dt * 2.2);
+      if (z.z <= 0) z.state = 'chase';
+      continue;
+    }
+    // groans
+    z.groan -= dt;
+    if (z.groan <= 0) { z.groan = rand(4, 11); if (d < 14) Sound.zombie(z, 'groan'); }
+    if (z.state === 'idle') {
+      // shuffle about a little
+      z.step += dt * 0.6;
+      z.wander += rand(-1, 1) * dt;
+      if (!T.statue && Math.random() < 0.6) moveBody(z, Math.cos(z.wander) * 0.12 * dt, Math.sin(z.wander) * 0.12 * dt, T.r);
+      continue;
+    }
+    // ---- chasing ----
+    if (T.statue && anyoneLooks(z)) { z.frozen = true; continue; }   // a mannequin you're looking at can't move
+    z.frozen = false;
+    if (T.boss && bossAI(z, p, d, dt)) { separate(z, grid); continue; }
+    if (specialAI(z, p, d, dt)) { separate(z, grid); continue; }
+    // bite
+    if (d < T.r + p.r + REACH) {
+      z.a = Math.atan2(dy, dx);
+      if (z.cd <= 0) {
+        z.cd = T.atkCd || (T.boss ? 1.5 : 1.0); z.atkT = 0.35; z.bitPending = 0.16;
+        Sound.zombie(z, 'attack');
+      }
+    }
+    if (z.bitPending > 0) {
+      z.bitPending -= dt;
+      if (z.bitPending <= 0) {
+        z.bitPending = 0;
+        if (Math.hypot(p.x - z.x, p.y - z.y) < T.r + p.r + REACH + 0.15) {
+          hurtPlayer(p, T.dmg * D.dmg, z);
+          if (T.boss || T.heavy) { const a = Math.atan2(p.y - z.y, p.x - z.x); p.kx += Math.cos(a) * 5; p.ky += Math.sin(a) * 5; }   // knocked back out of reach
+        }
+      }
+    }
+    if (z.atkT > 0.12) continue;   // stands still while biting
+    // walk: straight at you if it can see you, else along the path map
+    let tx = p.x, ty = p.y;
+    if (!(z.sees && d < 9)) {
+      const s = flowStep(z.x, z.y);
+      if (s) {
+        tx = s.x; ty = s.y;
+        const di = cellAt(tx, ty);
+        if (di >= 0 && G.map.kind[di] === K_DOOR && G.map.door[di].open < 0.9) tryDoor(di, z, true);
+      }
+    }
+    let sp = T.speed * D.speed * (z.rage > 0 ? 1.6 : 1) * (G.map.water[cellAt(z.x, z.y)] && T.body !== 'gator' ? 0.75 : 1) * (z.burn > 0 ? 1.15 : 1);
+    if (T.body === 'gator' && G.map.water[cellAt(z.x, z.y)]) sp *= 1.5;
+    const ang = Math.atan2(ty - z.y, tx - z.x);
+    z.a = angLerp(z.a, ang, Math.min(1, dt * 8));
+    let mvx = Math.cos(z.a), mvy = Math.sin(z.a);
+    if (T.fly) {   // bats flutter about
+      z.wander += dt * rand(3, 6);
+      mvx += Math.cos(z.wander) * 0.7; mvy += Math.sin(z.wander) * 0.7;
+      z.z = T.fly + Math.sin(G.time * 5 + z.id) * 0.12;
+    }
+    if (d > T.r + p.r + 0.1) moveBody(z, mvx * sp * dt, mvy * sp * dt, T.r);
+    z.step += dt * sp * 2.2;
+    separate(z, grid);
+  }
+  // corpses: keep at most 160
+  if (G.zombies.length > 260) {
+    let dead = 0;
+    for (const z of G.zombies) if (z.state === 'dead') dead++;
+    if (dead > 160) {
+      let drop = dead - 160;
+      G.zombies = G.zombies.filter(z => !(z.state === 'dead' && drop-- > 0));
+    }
+  }
+}
+function angLerp(a, b, t) { return a + angDiff(a, b) * t; }
+
+// Keep zombies from walking through each other (and through players).
+function separate(z, grid) {
+  const cx = z.x | 0, cy = z.y | 0, M = G.map;
+  for (let yy = cy - 1; yy <= cy + 1; yy++) for (let xx = cx - 1; xx <= cx + 1; xx++) {
+    if (xx < 0 || yy < 0 || xx >= M.w || yy >= M.h) continue;
+    const l = grid[yy * M.w + xx]; if (!l) continue;
+    for (const o of l) {
+      if (o === z || o.state === 'dead' || (o.z > 0.3) !== (z.z > 0.3)) continue;
+      const ex = z.x - o.x, ey = z.y - o.y, d = Math.hypot(ex, ey), min = (z.T.r + o.T.r) * 0.85;
+      if (d >= min || d < 1e-4) continue;
+      const push = (min - d) * 0.5, wz = o.T.boss ? 1 : z.T.boss ? 0 : 0.5;
+      moveBody(z, ex / d * push * (1 - wz) * 2, ey / d * push * (1 - wz) * 2, z.T.r);
+    }
+  }
+  for (const p of G.players) {
+    if (p.dead) continue;
+    const ex = z.x - p.x, ey = z.y - p.y, d = Math.hypot(ex, ey), min = z.T.r + p.r;
+    if (d < min && d > 1e-4) moveBody(z, ex / d * (min - d), ey / d * (min - d), z.T.r);
+  }
+}
+
+// ---- Zombies with tricks (returns true when it did its own moving this frame) ----
+function specialAI(z, p, d, dt) {
+  const T = z.T;
+  if (T.charge) return chargeAI(z, p, d, dt, T.charge);
+  if (T.spit && z.sees && d > 2.2 && d < T.spit[1] && z.cd <= 0) {
+    z.cd = T.spit[0] * rand(0.8, 1.2); z.atkT = 0.4; z.a = Math.atan2(p.y - z.y, p.x - z.x);
+    enemyShot(z, p, 'acid', T.spit[2] * diff().dmg, 6.5);
+    Sound.play('acid', z);
+    return true;
+  }
+  if (T.scream && z.sees && d < 10 && z.timer <= 0) {
+    z.timer = T.scream[0]; z.atkT = 0.9;
+    Sound.play('scream', z);
+    for (const o of G.zombies) if (o !== z && o.state !== 'dead' && dist2(o.x, o.y, z.x, z.y) < T.scream[1] * T.scream[1]) { o.rage = 8; wakeZombie(o); }
+    toast('A SCREAMER! THE ZOMBIES GO WILD!', '#ff5a5a');
+    return true;
+  }
+  if (T.scream) z.timer -= dt;
+  if (T.bomb) {
+    if (z.fuse > 0) {
+      z.fuse -= dt; z.atkT = 0.3;
+      if (z.fuse <= 0) bombieBlast(z);
+      return true;
+    }
+    if (d < T.r + p.r + 0.6) { z.fuse = 0.55; Sound.play('fuse', z); return true; }
+  }
+  return false;
+}
+// Charge (brutes, gators, some bosses): [min distance, max distance, speed, time, cool-down]
+function chargeAI(z, p, d, dt, C) {
+  if (z.charging > 0) {
+    z.charging -= dt;
+    const sp = C[2] * diff().speed, ox = z.x, oy = z.y;
+    moveBody(z, Math.cos(z.chargeA) * sp * dt, Math.sin(z.chargeA) * sp * dt, z.T.r);
+    z.step += dt * 9;
+    const moved = Math.hypot(z.x - ox, z.y - oy);
+    for (const q of G.players) {
+      if (q.dead || z.chargeHit === q) continue;
+      if (Math.hypot(q.x - z.x, q.y - z.y) < z.T.r + q.r + 0.15) {
+        z.chargeHit = q;
+        hurtPlayer(q, z.T.dmg * 1.3 * diff().dmg, z);
+        q.kx += Math.cos(z.chargeA) * 7; q.ky += Math.sin(z.chargeA) * 7;
+        z.charging = Math.min(z.charging, 0.1);
+      }
+    }
+    if (moved < sp * dt * 0.3) {   // hit a wall: dizzy for a moment
+      z.charging = 0; z.stun = z.T.boss ? 1.2 : 0.8; shake(z.T.boss ? 0.5 : 0.25);
+      Sound.play('thud', z);
+    }
+    return true;
+  }
+  z.timer -= dt;
+  if (z.sees && z.timer <= 0 && d > C[0] && d < C[1]) {
+    z.timer = C[4] * rand(0.8, 1.2);
+    z.charging = C[3]; z.chargeHit = null; z.chargeA = Math.atan2(p.y - z.y, p.x - z.x); z.a = z.chargeA;
+    z.spec = 0.4;
+    Sound.zombie(z, 'screech');
+    return true;
+  }
+  return false;
+}
+
+// ---- Bosses ----
+function bossWakes(z) {
+  G.boss = z;
+  Sound.zombie(z, 'roar');
+  banner(z.T.name, 'BOSS FIGHT!');
+  shake(0.6);
+}
+function bossAI(z, p, d, dt) {
+  const T = z.T, D = diff();
+  z.spec = Math.max(0, (z.spec || 0) - dt);
+  z.timer -= dt; z.timer2 = (z.timer2 ?? 6) - dt;
+  const mad = z.hp < z.maxHp * 0.5;   // angrier below half health
+  switch (z.type) {
+    case 'nurse':
+      if (z.sees && z.timer <= 0 && d > 1.8) {
+        z.timer = (mad ? 2.2 : 3.2) * rand(0.85, 1.15); z.spec = 0.5; z.atkT = 0.3;
+        const n = mad ? 5 : 3;
+        for (let k = 0; k < n; k++) enemyShot(z, p, 'syringe', 14 * D.dmg, 7, (k - (n - 1) / 2) * 0.16);
+        Sound.play('toss', z);
+      }
+      return false;
+    case 'roadhulk': case 'conductor':
+      if (z.type === 'conductor' && z.timer2 <= 0 && z.sees) {
+        z.timer2 = mad ? 8 : 11; z.spec = 0.8;
+        Sound.play('whistle', z); Sound.play('wave');
+        summon(z, 'runner', mad ? 5 : 3);
+        toast('THE CONDUCTOR CALLS MORE ZOMBIES!', '#ff5a5a');
+      }
+      return chargeAI(z, p, d, dt, T.charge);
+    case 'mascot': {
+      if (z.hop > 0) {
+        z.hop -= dt;
+        const k = 1 - z.hop / z.hopT;
+        z.x = lerp(z.hx0, z.hx1, k); z.y = lerp(z.hy0, z.hy1, k);
+        pushOut(z, T.r);
+        z.z = Math.sin(k * Math.PI) * 0.3; z.spec = 0.2;   // its jump picture is already in the air
+        if (z.hop <= 0) {
+          z.z = 0; shake(0.7); Sound.play('stomp', z);
+          for (const q of G.players) if (!q.dead && Math.hypot(q.x - z.x, q.y - z.y) < 2.4) { hurtPlayer(q, 22 * D.dmg, z); const a = Math.atan2(q.y - z.y, q.x - z.x); q.kx += Math.cos(a) * 6; q.ky += Math.sin(a) * 6; }
+          ring(z.x, z.y, 2.4, 0xff9fd6ff);
+        }
+        return true;
+      }
+      if (z.sees && z.timer <= 0 && d > 1.5 && d < 10) {
+        z.timer = mad ? 2 : 3; z.hop = z.hopT = 0.9;
+        const k = Math.min(1, (d - 0.6) / d);
+        z.hx0 = z.x; z.hy0 = z.y; z.hx1 = z.x + (p.x - z.x) * k; z.hy1 = z.y + (p.y - z.y) * k;
+        Sound.play('jump', z);
+        return true;
+      }
+      return false;
+    }
+    case 'ratking':
+      if (z.timer <= 0 && z.sees) {
+        z.timer = mad ? 5 : 7; z.spec = 0.8;
+        Sound.zombie(z, 'screech');
+        summon(z, 'rat', mad ? 8 : 5);
+      }
+      return false;
+    case 'patientzero':
+      if (z.sees && z.timer <= 0 && d > 2) {
+        z.timer = (mad ? 2.2 : 3.2); z.spec = 0.5; z.atkT = 0.3;
+        const n = mad ? 7 : 5;
+        for (let k = 0; k < n; k++) enemyShot(z, p, 'acid', 12 * D.dmg, 6.5, (k - (n - 1) / 2) * 0.13);
+        Sound.play('acid', z);
+      }
+      if (z.timer2 <= 0) {
+        z.timer2 = mad ? 9 : 13; z.spec = 0.8;
+        Sound.zombie(z, 'roar');
+        summon(z, pick(['runner', 'brute', 'spitter', 'walker', 'bombie']), mad ? 4 : 3);
+      }
+      return chargeAI(z, p, d, dt, T.charge);
+  }
+  return false;
+}
+// A boss calls helpers: they come out of the walls near it.
+function summon(z, type, n) {
+  for (let k = 0; k < n; k++) {
+    for (let tries = 0; tries < 12; tries++) {
+      const a = rand(Math.PI * 2), r = rand(1.5, 4), x = z.x + Math.cos(a) * r, y = z.y + Math.sin(a) * r;
+      const i = cellAt(x, y);
+      if (i < 0 || G.map.kind[i] !== K_OPEN || !canSee(z.x, z.y, x, y)) continue;
+      const m = spawnZombie(type, x, y, { awake: true });
+      if (m) { G.killGoal += brood(type); poof(x, y); }
+      break;
+    }
+  }
+}
+
+// ---- Getting hurt ----
+// from = { x, y } (where the hit came from) or null. o.blast / o.fire / o.laser go round shields.
+// Returns 'shield' if a riot shield stopped it.
+function hurtZombie(z, dmg, from, o = {}) {
+  if (z.state === 'dead' || dmg <= 0) return false;
+  if (z.state === 'hang' || z.state === 'drop') { z.state = 'drop'; }
+  if (z.shield > 0 && from && !o.blast && !o.fire && !o.cuts) {
+    const toHit = Math.atan2(from.y - z.y, from.x - z.x);
+    if (Math.abs(angDiff(z.a, toHit)) < 1.15) {
+      z.shield -= dmg;
+      if (!o.quiet) Sound.play('clang', z);
+      if (z.shield <= 0) { z.shield = 0; toast('SHIELD SMASHED!', '#9fd8ff'); Sound.play('crack', z); }
+      wakeZombie(z);
+      return 'shield';
+    }
+  }
+  z.hp -= dmg;
+  if (!o.quiet) { z.flash = 1; z.hurtT = 0.15; if (Math.random() < 0.5) Sound.zombie(z, 'hit'); }
+  if (from && !z.T.boss && !o.quiet) {
+    const a = Math.atan2(z.y - from.y, z.x - from.x), k = (o.knock || 1) * Math.min(4, dmg / 25) / (z.T.heavy ? 3 : 1);
+    z.kx += Math.cos(a) * k; z.ky += Math.sin(a) * k;
+  }
+  if (z.state === 'idle') wakeZombie(z);
+  if (z.hp <= 0) killZombie(z, o);
+  return true;
+}
+function killZombie(z, o = {}) {
+  if (z.state === 'dead') return;
+  z.state = 'dead'; z.deadT = 0; z.burn = 0; z.z = z.T.fly ? 0 : 0; z.kx *= 0.5; z.ky *= 0.5;
+  G.kills++;
+  Sound.zombie(z, 'die');
+  gooBurst(z.x, z.y, z.T.boss ? 40 : z.T.small ? 6 : 14, z.T.r);
+  dropCoins(z.x, z.y, z.T.coins);
+  const T = z.T;
+  if (T.pop) { Sound.play('splat', z); explode(z.x, z.y, T.pop[0] * diff().dmg, T.pop[1], { gas: true, by: null }); }
+  if (T.bomb) setTimeout(() => { if (G.zombies.includes(z)) bombieBlast(z); }, 120);
+  if (T.split) for (let k = 0; k < T.split[1]; k++) { const b = spawnZombie(T.split[0], z.x + rand(-0.3, 0.3), z.y + rand(-0.3, 0.3), { awake: true }); if (b) pushOut(b, b.T.r); }
+  if (T.boss) bossDown(z);
+}
+function bombieBlast(z) {
+  if (z.blown) return;
+  z.blown = true;
+  if (z.state !== 'dead') { z.state = 'dead'; G.kills++; dropCoins(z.x, z.y, z.T.coins); }
+  explode(z.x, z.y, z.T.bomb[0], z.T.bomb[1], { by: null, playerMul: 0.3 * diff().dmg });   // flattens the crowd, hurts you less
+}
+function bossDown(z) {
+  G.bossAlive = G.zombies.some(o => o !== z && o.T.boss && o.state !== 'dead');
+  if (G.boss === z) G.boss = null;
+  shake(1); flashScreen('#ffffff', 0.6);
+  banner(z.T.name + ' IS DOWN!', 'THE EXIT IS OPEN!');
+  Sound.play('levelup');
+  for (let k = 0; k < 4; k++) setTimeout(() => { if (G.level) explode(z.x + rand(-0.6, 0.6), z.y + rand(-0.6, 0.6), 0, 1.2, { by: null, quiet: k > 0 }); }, k * 220);
+}
+
+// A zombie throws or spits something at player p. spread = angle offset for a fan of shots.
+function enemyShot(z, p, kind, dmg, speed, spread = 0) {
+  const d = Math.hypot(p.x - z.x, p.y - z.y), lead = d / speed;
+  const tx = p.x + (p.vx || 0) * lead * 0.6, ty = p.y + (p.vy || 0) * lead * 0.6;
+  const a = Math.atan2(ty - z.y, tx - z.x) + spread;
+  G.shots.push({ kind, x: z.x + Math.cos(a) * (z.T.r + 0.1), y: z.y + Math.sin(a) * (z.T.r + 0.1), z: z.T.boss ? 0.55 : 0.45, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz: 0, dmg, enemy: true, life: 4, r: 0.15 });
+}

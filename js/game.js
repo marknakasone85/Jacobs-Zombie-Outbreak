@@ -1,0 +1,411 @@
+'use strict';
+// The game: states, the main loop, saving, starting and finishing levels, the menus and the shop.
+//
+// States: 'title' (menus over a slowly turning view of the hospital), 'map' (the journey map + radio),
+// 'play', 'pause', 'over' (the zombies got you), 'win' (level clear), 'shop', 'ending'.
+
+const SAVE_KEY = 'jacob-zombie-outbreak.v1';
+const G = {
+  state: 'boot', time: 0, players: [], me: null, zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [],
+  fx: [], coins: [], clouds: [], decals: [], toasts: [], drawList: [], solid: [], doors: [], showMap: 1,
+  shake: 0, light: 0, flashA: 0, zid: 0, kills: 0, killGoal: 0, lv: 0, level: null, map: null,
+};
+
+// ---- Saving ----
+const newPlayerSave = () => ({ owned: ['bat', 'pistol'], ammo: { bullets: 0, shells: 0, rockets: 0, fuel: 0, cells: 0 }, grenades: 3, coins: 0, armor: 0, maxHp: 100, weapon: 'pistol' });
+const int = (v, d) => (Number.isFinite(+v) ? Math.floor(+v) : d);
+function cleanSave(s) {
+  const o = { v: 1, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, player: newPlayerSave(), best: {} };
+  if (!s || typeof s !== 'object') return o;
+  o.unlocked = clamp(int(s.unlocked, 1), 1, LEVELS.length);
+  o.beaten = Array.isArray(s.beaten) ? [...new Set(s.beaten.filter(i => Number.isInteger(i) && i >= 0 && i < LEVELS.length))] : [];
+  o.diff = typeof s.diff === 'string' && own(DIFFS, s.diff) ? s.diff : 'normal';
+  o.muted = !!s.muted; o.sens = clamp(+s.sens || 1, 0.3, 3); o.showMap = s.showMap === 0 ? 0 : 1;
+  const P = s.player && typeof s.player === 'object' ? s.player : {};
+  if (Array.isArray(P.owned)) o.player.owned = [...new Set(['bat', 'pistol', ...P.owned.filter(id => typeof id === 'string' && own(WEAPONS, id))])];
+  for (const k in AMMO) o.player.ammo[k] = clamp(int(P.ammo && P.ammo[k], 0), 0, AMMO[k].max);
+  o.player.grenades = clamp(int(P.grenades, 3), 0, GRENADE.max);
+  o.player.coins = clamp(int(P.coins, 0), 0, 1e7);
+  o.player.armor = clamp(int(P.armor, 0), 0, MAX_ARMOR);
+  o.player.maxHp = [100, 150, 200].includes(P.maxHp) ? P.maxHp : 100;
+  o.player.weapon = typeof P.weapon === 'string' && o.player.owned.includes(P.weapon) ? P.weapon : 'pistol';
+  if (s.best && typeof s.best === 'object') for (let i = 0; i < LEVELS.length; i++) { const b = s.best[i]; if (b && typeof b === 'object') o.best[i] = { kills: clamp(int(b.kills, 0), 0, 1e5), time: clamp(+b.time || 0, 0, 1e6), secrets: clamp(int(b.secrets, 0), 0, 99) }; }
+  return o;
+}
+function loadSave() { try { return cleanSave(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { return cleanSave(null); } }
+function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* private browsing: no saving */ } }
+let save = cleanSave(null);
+
+// ---- Start-up ----
+function boot() {
+  save = loadSave();
+  G.canvas = document.getElementById('game');
+  G.canvas.width = W * RES; G.canvas.height = H * RES;
+  G.ctx = G.canvas.getContext('2d');
+  const t0 = performance.now();
+  try { if (typeof makeTextures === 'function') makeTextures(); } catch (e) { console.error('textures', e); }
+  try { if (typeof makeZombieArt === 'function') makeZombieArt(); } catch (e) { console.error('zombie art', e); }
+  G.bootMs = Math.round(performance.now() - t0);
+  View.init();
+  setupInput(G.canvas);
+  G.canvas.addEventListener('click', () => { if (G.state === 'map' || G.state === 'ending') G.mapPress = true; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play' && !G.testing) pauseGame(); });   // G.testing: for tests in a hidden window
+  G.showMap = save.showMap;
+  setupMenus();
+  showTitle();
+  requestAnimationFrame(loop);
+}
+function onAnyKey(e) {
+  if (['ShiftLeft', 'ShiftRight', 'MetaLeft', 'MetaRight', 'AltLeft', 'AltRight', 'ControlLeft', 'ControlRight', 'Tab'].includes(e.code)) return;
+  if (G.state === 'map' || G.state === 'ending') G.mapPress = true;
+  Sound.init();
+}
+
+// ---- The loop ----
+let lastT = 0;
+function loop(t) {
+  requestAnimationFrame(loop);   // first, so a hiccup below never stops the game
+  const dt = Math.min(0.05, Math.max(0, (t - lastT) / 1000) || 0); lastT = t;
+  try { step(dt); render(); } catch (e) { console.error(e); }
+  Sound.endFrame();
+}
+function step(dt) {
+  G.time += dt;
+  if (G.state === 'play') return updatePlay(dt);
+  readInput(dt);
+  if (G.state === 'map') return updateMap(dt);
+  if (G.state === 'ending') return updateEnding(dt);
+  while (actionQ.length) {
+    const a = actionQ.shift();
+    if (a === 'pause' && G.state === 'pause') resumeGame();
+  }
+  if (G.state === 'title' && G.attract) G.attract.a += dt * 0.12;
+}
+function updatePlay(dt) {
+  readInput(dt);
+  const p = G.me;
+  while (actionQ.length) {
+    const a = actionQ.shift();
+    if (a === 'pause') { pauseGame(); return; }
+    if (p.dead) continue;
+    if (a === 'nade') startThrow(p);
+    else if (a === 'next') cycleWeapon(p, 1);
+    else if (a === 'prev') cycleWeapon(p, -1);
+    else if (a === 'map') { G.showMap = (G.showMap + 1) % 3; if (G.showMap < 2) { save.showMap = G.showMap; writeSave(); } }
+    else if (a === 'use') p.wantUse = true;
+    else if (a.startsWith('slot')) slotWeapon(p, +a.slice(4));
+  }
+  updatePlayer(p, dt);
+  if (G.state !== 'play') return;
+  updateDoors(dt);
+  updateZombies(dt);
+  updateShots(dt);
+  updateCoins(dt);
+  updateClouds(dt);
+  updateParts(dt);
+  G.waterFrame = G.waterIds[Math.floor(G.time * 5) & 3];
+  for (const m of G.toasts) m.t += dt;
+  G.toasts = G.toasts.filter(m => m.t < 3);
+  if (G.banner) { G.banner.t += dt; if (G.banner.t > 3.2) G.banner = null; }
+  G.shake = Math.max(0, G.shake - dt * 2.5);
+  G.light = Math.max(0, G.light - dt * 7);
+  G.flashA = Math.max(0, G.flashA - dt * 1.5);
+  G.hitMark = Math.max(0, (G.hitMark || 0) - dt);
+  G.playT += dt;
+  G.aimT = (G.aimT || 0) - dt;
+  if (G.aimT <= 0) { G.aimT = 0.08; G.aimOn = onTarget(p); }
+}
+// Is a zombie right under the crosshair?
+function onTarget(p) {
+  const dx = Math.cos(p.a), dy = Math.sin(p.a), wall = rayDist(p.x, p.y, dx, dy, 30);
+  for (const z of G.zombies) {
+    if (z.state === 'dead' || z.state === 'hang') continue;
+    const rx = z.x - p.x, ry = z.y - p.y, t = rx * dx + ry * dy;
+    if (t > 0 && t < wall && Math.abs(rx * dy - ry * dx) < z.T.r) return true;
+  }
+  return false;
+}
+
+// ---- Drawing ----
+function render() {
+  const c = G.ctx;
+  c.setTransform(RES, 0, 0, RES, 0, 0);
+  c.imageSmoothingEnabled = false;
+  if (G.state === 'map') return drawMap(c);
+  if (G.state === 'ending') return drawEnding(c);
+  const live = G.me && G.map && ['play', 'pause', 'over', 'win'].includes(G.state);
+  if (!live && !G.attract) { c.fillStyle = '#05070a'; c.fillRect(0, 0, W, H); return; }
+  const p = G.me, title = !live;
+  const sh = G.shake;
+  const cam = title
+    ? { x: G.attract.x, y: G.attract.y, a: G.attract.a, hz: RH / 2, flash: 0 }
+    : { x: p.x, y: p.y, a: p.a + (sh ? rand(-1, 1) * sh * 0.015 : 0), hz: RH / 2 + Math.sin(p.bob * 2) * 1.6 * p.bobAmt + (sh ? rand(-1, 1) * sh * 5 : 0) - (p.dead ? Math.min(1, p.deadT * 1.5) * 50 : 0), flash: G.light };
+  buildDrawList();
+  const vc = View.draw(cam);
+  if (!title) drawHands(vc, p);
+  c.drawImage(View.canvas(), 0, 0, W, H);
+  if (title) { c.fillStyle = 'rgba(4,6,10,0.45)'; c.fillRect(0, 0, W, H); return; }
+  drawHUD(c, p);
+}
+
+// ---- Levels ----
+function resetWorld() {
+  Object.assign(G, {
+    zombies: [], items: [], decor: [], barrels: [], shots: [], parts: [], fx: [], coins: [], clouds: [], decals: [], toasts: [],
+    banner: null, kills: 0, killGoal: 0, boss: null, bossAlive: false, secretsFound: 0, secretsTotal: 0, flow: null, flowT: 0,
+    shake: 0, light: 0, flashA: 0, zid: 0, allDead: false, drawList: [], zgrid: null, playT: 0, runCoins: 0,
+  });
+}
+function buildWorld(i) {
+  resetWorld();
+  const L = LEVELS[i];
+  G.lv = i; G.level = L;
+  const { map, things, start } = loadMap(L);
+  G.map = map;
+  G.doors = map.door.filter(Boolean);
+  G.solid = new Array(map.w * map.h);
+  G.waterIds = [0, 1, 2, 3].map(k => texId('water' + k));
+  G.waterFrame = G.waterIds[0];
+  G.secretsTotal = G.doors.filter(d => d.secret).length;
+  // walls that are taller outdoors (building fronts): L.tall = { wall char: height }
+  //   or { wall char: [height, texture of the upper floors] }
+  G.tallH = new Float32Array(4096).fill(1); G.tallUp = []; G.maxTall = 1;
+  if (L.tall) for (const ch in L.tall) {
+    if (!L.walls || !own(L.walls, ch)) continue;
+    const v = L.tall[ch], hgt = clamp(+(Array.isArray(v) ? v[0] : v) || 1, 1, 4), id = texId(L.walls[ch]);
+    if (id >= 4096) continue;
+    G.tallH[id] = hgt; G.maxTall = Math.max(G.maxTall, hgt);
+    if (Array.isArray(v) && typeof v[1] === 'string') G.tallUp[id] = texId(v[1]);
+  }
+  return { L, things, start };
+}
+function startLevel(i) {
+  hideAll();
+  const { L, things, start } = buildWorld(i);
+  G.attract = null;
+  const p = makePlayer(0);
+  p.x = start.x; p.y = start.y; p.a = start.a;
+  G.players = [p]; G.me = p;
+  G.levelSnap = JSON.parse(JSON.stringify(save.player));
+  placeThings(L, things);
+  G.killGoal = G.zombies.reduce((n, z) => n + brood(z.type), 0);
+  buildFlow();
+  G.state = 'play';
+  banner(L.name.toUpperCase(), L.sub || '');
+  Sound.init(); Sound.play('wave');
+  if (!touch.on) lockPointer(G.canvas);
+}
+// The title screen shows the first level slowly turning round, zombies standing about.
+function startAttract() {
+  try {
+    const { L, things, start } = buildWorld(0);
+    G.players = []; G.me = null;
+    placeThings(L, things);
+    G.attract = { x: start.x, y: start.y, a: start.a };
+  } catch (e) { G.map = null; }
+}
+function levelDone() {
+  if (G.state !== 'play') return;
+  const p = G.me, i = G.lv;
+  G.state = 'win';
+  Sound.play('levelup');
+  save.player = { owned: p.owned.slice(), ammo: Object.assign({}, p.ammo), grenades: p.grenades, coins: p.coins, armor: p.armor, maxHp: p.maxHp, weapon: p.weapon };
+  if (!save.beaten.includes(i)) save.beaten.push(i);
+  save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, i + 2));
+  const b = save.best[i] || { kills: 0, time: 0, secrets: 0 };
+  save.best[i] = { kills: Math.max(b.kills, G.kills), time: b.time ? Math.min(b.time, G.playT) : G.playT, secrets: Math.max(b.secrets, G.secretsFound) };
+  writeSave();
+  unlockPointer();
+  showWin(false);
+}
+// Died or quit: you keep the coins you picked up, everything else goes back to how it was at the start.
+function keepCoins() {
+  if (!G.levelSnap) return;
+  save.player = JSON.parse(JSON.stringify(G.levelSnap));
+  save.player.coins = G.levelSnap.coins + (G.runCoins || 0);
+  writeSave();
+}
+function pauseGame() {
+  if (G.state !== 'play') return;
+  G.state = 'pause';
+  unlockPointer();
+  for (const k in keys) keys[k] = false; mouseDown = false;
+  show('pause');
+  renderPause();
+}
+function resumeGame() {
+  if (G.state !== 'pause') return;
+  hideAll();
+  G.state = 'play';
+  if (!touch.on) lockPointer(G.canvas);
+}
+function showOver() {
+  if (G.state !== 'play') return;
+  G.state = 'over';
+  keepCoins();
+  unlockPointer();
+  $('overStats').textContent = `${G.kills} zombies beaten. You keep the ${G.runCoins} coins you picked up.`;
+  show('over');
+}
+// The next level to play: the first one you haven't beaten.
+function nextLevel() { for (let i = 0; i < save.unlocked; i++) if (!save.beaten.includes(i)) return i; return save.unlocked - 1; }
+// Go to level i: the journey map (with the radio), then the shop (not before the first level), then play.
+function goTo(i) {
+  startMap(i, () => (i > 0 || save.player.coins > 0 ? showShop(() => startLevel(i)) : startLevel(i)));
+}
+
+// ---- Menus (HTML on top of the canvas) ----
+const $ = id => document.getElementById(id);
+const OVERLAYS = ['title', 'levels', 'shop', 'pause', 'over', 'win', 'howto'];
+function hideAll() { for (const id of OVERLAYS) $(id).classList.remove('show'); }
+function show(id) { hideAll(); $(id).classList.add('show'); }
+function esc(s) { return String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]); }
+
+function setupMenus() {
+  $('verLine').textContent = `PART 3 OF JACOB'S ZOMBIE SURVIVAL  ·  VERSION ${VERSION}`;
+  $('playBtn').onclick = () => { Sound.init(); Sound.play('click'); goTo(nextLevel()); };
+  $('levelsBtn').onclick = () => { Sound.play('click'); renderLevels(); show('levels'); };
+  $('shopBtn').onclick = () => { Sound.play('click'); showShop(() => showTitle()); };
+  $('howBtn').onclick = () => { Sound.play('click'); show('howto'); };
+  $('howBack').onclick = () => showTitle();
+  $('levelsBack').onclick = () => showTitle();
+  $('soundBtn').onclick = () => { Sound.init(); Sound.setMuted(!save.muted); renderTitle(); };
+  $('resetBtn').onclick = () => {
+    const b = $('resetBtn');
+    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Press again to wipe ALL progress'; setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Reset progress'; }, 3500); return; }
+    save = cleanSave({ diff: save.diff, muted: save.muted, sens: save.sens }); writeSave();
+    b.classList.remove('armed'); b.textContent = 'Reset progress';
+    renderTitle();
+  };
+  document.querySelectorAll('#diffRow button').forEach(btn => btn.onclick = () => { save.diff = btn.dataset.d; writeSave(); renderTitle(); Sound.play('click'); });
+  $('resumeBtn').onclick = () => resumeGame();
+  $('restartBtn').onclick = () => { keepCoins(); startLevel(G.lv); };
+  $('quitBtn').onclick = () => { keepCoins(); showTitle(); };
+  $('sens').oninput = e => { save.sens = clamp(+e.target.value, 0.3, 3); writeSave(); };
+  $('pauseSound').onclick = () => { Sound.init(); Sound.setMuted(!save.muted); renderPause(); };
+  $('tryBtn').onclick = () => startLevel(G.lv);
+  $('overQuit').onclick = () => showTitle();
+  $('winGo').onclick = () => {
+    Sound.play('click');
+    if (G.winFinal) return showTitle();
+    if (G.lv >= LEVELS.length - 1) startEnding(); else goTo(G.lv + 1);
+  };
+  $('winTitle').onclick = () => showTitle();
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { G.shopTab = b.dataset.t; renderShop(); Sound.play('click'); });
+  $('shopGo').onclick = () => { Sound.play('click'); const f = G.shopNext; G.shopNext = null; if (f) f(); else showTitle(); };
+}
+function showTitle() {
+  G.state = 'title';
+  unlockPointer();
+  startAttract();
+  renderTitle();
+  show('title');
+}
+function renderTitle() {
+  const n = nextLevel(), started = save.beaten.length > 0 || save.player.coins > 0;
+  $('playBtn').textContent = started ? `PLAY: ${LEVELS[n].name.toUpperCase()}` : 'START THE MISSION';
+  document.querySelectorAll('#diffRow button').forEach(b => b.classList.toggle('active', b.dataset.d === save.diff));
+  $('soundBtn').textContent = save.muted ? 'SOUND: OFF' : 'SOUND: ON';
+  $('titleCoins').textContent = save.player.coins;
+}
+function renderLevels() {
+  $('levelList').innerHTML = LEVELS.map((L, i) => {
+    const open = i < save.unlocked, done = save.beaten.includes(i), b = save.best[i];
+    const zt = ZTYPES[L.boss];
+    return `<button class="lvl${open ? '' : ' locked'}${done ? ' done' : ''}" data-i="${i}" ${open ? '' : 'disabled'}>
+      <span class="ln">${i + 1}</span><span class="lt">${esc(L.name)}</span><span class="ls">${open ? esc(L.sub || '') : 'Locked: beat the level before it'}</span>
+      ${open && zt ? `<span class="lb">BOSS: ${esc(zt.name)}</span>` : ''}${done ? `<span class="lk">✓ ${b ? b.kills : 0} zombies · ${b ? b.secrets : 0} secrets</span>` : ''}</button>`;
+  }).join('') + (save.beaten.includes(LEVELS.length - 1) ? '<div class="theend">THE END: You got the cure!</div>' : '');
+  document.querySelectorAll('#levelList .lvl').forEach(b => b.onclick = () => { const i = +b.dataset.i; if (i < save.unlocked) { Sound.play('click'); goTo(i); } });
+}
+function renderPause() {
+  $('sens').value = save.sens;
+  $('pauseSound').textContent = save.muted ? 'SOUND: OFF' : 'SOUND: ON';
+  const p = G.me;
+  $('pauseInfo').textContent = G.level ? `${G.level.name}  ·  ${G.kills} / ${G.killGoal} zombies  ·  secrets ${G.secretsFound} / ${G.secretsTotal}` : '';
+  if (p) $('pauseKeys').innerHTML = ['red', 'blue', 'yellow'].filter(k => p.keys[k]).map(k => `<span class="key" style="background:${KEY_COLS[k]}"></span>`).join('') || '<span class="sub">No keycards yet</span>';
+}
+function showWin(final) {
+  G.winFinal = final;
+  const i = G.lv, L = LEVELS[i];
+  $('winHead').textContent = final ? 'THE END' : 'LEVEL CLEAR!';
+  $('winSub').textContent = final ? 'You found the cure and saved everyone. Thanks for playing!' : `You escaped ${L.name}!`;
+  const mins = Math.floor(G.playT / 60), secs = Math.floor(G.playT % 60);
+  $('winStats').innerHTML = final ? '<div class="credits">Game by <b>Jacob</b> (age 9), with his Dad<br>Made with Claude Code<br>Part 3 of Jacob\'s Zombie Survival<br><br>THE END... FOR NOW</div>' :
+    `<div class="stat"><b>${G.kills} / ${G.killGoal}</b><span>zombies</span></div><div class="stat"><b>${G.secretsFound} / ${G.secretsTotal}</b><span>secrets</span></div><div class="stat"><b>${G.runCoins}</b><span>coins found</span></div><div class="stat"><b>${mins}:${String(secs).padStart(2, '0')}</b><span>time</span></div>`;
+  $('winGo').textContent = final ? 'BACK TO THE TITLE' : i >= LEVELS.length - 1 ? 'GET TO THE HELICOPTER!' : 'ON TO THE NEXT PLACE ▶';
+  $('winTitle').style.display = final ? 'none' : '';
+  show('win');
+}
+
+// ---- The shop ----
+const GEAR = [
+  { id: 'bullets', name: 'Bullets x80', note: 'SMG, rifle, minigun', price: 25, icon: 'bullets', give: p => addAmmo(p, 'bullets', 80) },
+  { id: 'shells', name: 'Shells x20', note: 'Shotguns', price: 25, icon: 'shells', give: p => addAmmo(p, 'shells', 20) },
+  { id: 'fuel', name: 'Fuel x120', note: 'Flamethrower', price: 40, icon: 'fuel', give: p => addAmmo(p, 'fuel', 120) },
+  { id: 'rockets', name: 'Rockets x8', note: 'Rocket launcher', price: 60, icon: 'rockets', give: p => addAmmo(p, 'rockets', 8) },
+  { id: 'cells', name: 'Cells x40', note: 'Laser cannon', price: 60, icon: 'cells', give: p => addAmmo(p, 'cells', 40) },
+  { id: 'nades', name: 'Grenades x3', note: 'Press G to throw', price: 40, icon: 'grenades', give: p => { if (p.grenades >= GRENADE.max) return false; p.grenades = Math.min(GRENADE.max, p.grenades + 3); } },
+  { id: 'armor', name: 'Armor vest', note: 'Full armor (100)', price: 75, icon: 'armor', give: p => { if (p.armor >= MAX_ARMOR) return false; p.armor = MAX_ARMOR; } },
+  { id: 'hp150', name: 'Health Boost', note: '150 health every level', price: 500, icon: 'medkit', give: p => { if (p.maxHp >= 150) return false; p.maxHp = 150; } },
+  { id: 'hp200', name: 'Mega Health', note: '200 health every level', price: 1000, icon: 'medkit', give: p => { if (p.maxHp >= 200) return false; p.maxHp = 200; } },
+];
+function addAmmo(p, k, n) { if (p.ammo[k] >= AMMO[k].max) return false; p.ammo[k] = Math.min(AMMO[k].max, p.ammo[k] + n); }
+function showShop(next) {
+  G.state = 'shop'; G.shopNext = next; G.shopTab = G.shopTab || 'guns';
+  unlockPointer();
+  renderShop();
+  show('shop');
+}
+function renderShop() {
+  const P = save.player;
+  $('shopCoins').textContent = P.coins;
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.t === G.shopTab));
+  const grid = $('shopGrid');
+  if (G.shopTab === 'guns') {
+    const maxD = 170;
+    grid.innerHTML = WEAPON_ORDER.map(id => {
+      const wp = WEAPONS[id], owned = P.owned.includes(id), dps = (wp.dmg * (wp.pellets || 1)) / wp.cd;
+      const ammo = wp.ammo ? AMMO[wp.ammo].name.toLowerCase() : wp.melee ? 'melee' : 'never runs out';
+      return `<div class="card${owned ? ' owned' : ''}"><canvas class="gi" data-id="${id}" width="320" height="140"></canvas>
+        <div class="cn">${esc(wp.name)}</div><div class="cs">${ammo}</div>
+        <div class="bars"><i>Damage</i><b><u style="width:${Math.min(100, Math.sqrt(wp.dmg * (wp.pellets || 1) / maxD) * 100)}%"></u></b><i>Speed</i><b><u style="width:${Math.min(100, Math.sqrt(dps / 400) * 100)}%"></u></b></div>
+        <button class="btn small ${owned ? 'alt' : 'gold'}" data-buy="${id}" ${owned || P.coins < wp.price ? 'disabled' : ''}>${owned ? 'OWNED' : `BUY ${wp.price}`}</button></div>`;
+    }).join('');
+  } else {
+    grid.innerHTML = GEAR.map(g => {
+      const have = g.id === 'hp150' ? P.maxHp >= 150 : g.id === 'hp200' ? P.maxHp >= 200 : false;
+      let n = '';
+      if (own(AMMO, g.id)) n = `You have ${P.ammo[g.id]} / ${AMMO[g.id].max}`;
+      if (g.id === 'nades') n = `You have ${P.grenades} / ${GRENADE.max}`;
+      if (g.id === 'armor') n = `You have ${P.armor} / ${MAX_ARMOR}`;
+      return `<div class="card${have ? ' owned' : ''}"><canvas class="si" data-spr="${g.icon}" width="160" height="110"></canvas>
+        <div class="cn">${esc(g.name)}</div><div class="cs">${esc(g.note)}</div><div class="cs have">${esc(n)}</div>
+        <button class="btn small ${have ? 'alt' : 'gold'}" data-gear="${g.id}" ${have || P.coins < g.price ? 'disabled' : ''}>${have ? 'OWNED' : `BUY ${g.price}`}</button></div>`;
+    }).join('');
+  }
+  grid.querySelectorAll('canvas.gi').forEach(cv => { const c = cv.getContext('2d'); if (typeof drawGunIcon === 'function') drawGunIcon(c, cv.dataset.id, 10, 10, 300, 120); });
+  grid.querySelectorAll('canvas.si').forEach(cv => {
+    const c = cv.getContext('2d'), pic = sprPic(cv.dataset.spr), pc = picCanvas(pic);
+    const k = Math.min(140 / pic.w, 90 / pic.h); c.imageSmoothingEnabled = false;
+    c.drawImage(pc, (160 - pic.w * k) / 2, (110 - pic.h * k) / 2, pic.w * k, pic.h * k);
+  });
+  grid.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => buyWeapon(b.dataset.buy));
+  grid.querySelectorAll('[data-gear]').forEach(b => b.onclick = () => buyGear(b.dataset.gear));
+}
+function buyWeapon(id) {
+  const P = save.player, wp = WEAPONS[id];
+  if (!wp || P.owned.includes(id) || P.coins < wp.price) return Sound.play('nope');
+  P.coins -= wp.price; P.owned.push(id); P.weapon = id;
+  if (wp.ammo) P.ammo[wp.ammo] = Math.min(AMMO[wp.ammo].max, P.ammo[wp.ammo] + AMMO[wp.ammo].give);
+  writeSave(); Sound.play('buy'); renderShop();
+}
+function buyGear(gid) {
+  const P = save.player, g = GEAR.find(x => x.id === gid);
+  if (!g || P.coins < g.price) return Sound.play('nope');
+  if (g.give(P) === false) return Sound.play('nope');
+  P.coins -= g.price;
+  writeSave(); Sound.play('buy'); renderShop();
+}
+
+window.addEventListener('load', boot);

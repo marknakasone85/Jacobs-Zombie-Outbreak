@@ -1,0 +1,253 @@
+'use strict';
+// The 3D view: a software raycaster that fills a 480x270 pixel buffer (RW x RH).
+//   1. floors and ceilings (row by row; open-sky cells show the level's sky instead of a ceiling)
+//   2. walls and doors (one ray per screen column, stepping cell by cell through the grid)
+//   3. sprites: zombies, items, decorations, effects (far ones first, hidden behind nearer walls)
+// Things far away fade into the level's fog colour. Very bright pixels (glowing eyes, lit signs, fire) stay
+// bright in the dark. A gunshot lights up the room for a moment (cam.flash).
+
+const EYE = 0.6;                          // eye height (walls are 1 tall)
+const FOV = 74 * Math.PI / 180;           // how wide you can see
+const PLANE = Math.tan(FOV / 2);
+const FOCAL = (RW / 2) / PLANE;           // pixels per world unit at distance 1
+const TEXS = 64;                          // wall/floor textures are 64x64
+
+const View = (() => {
+  let cv = null, vc = null, img = null, buf = null;
+  const zbuf = new Float32Array(RW);
+  const camX = new Float32Array(RW);
+  for (let x = 0; x < RW; x++) camX[x] = (2 * x + 1) / RW - 1;
+  const LUT = new Uint16Array(1025);      // light (0..256) by distance * 16
+  let fogR = 0, fogG = 0, fogB = 0, lutKey = '';
+
+  function init() {
+    cv = document.createElement('canvas'); cv.width = RW; cv.height = RH;
+    vc = cv.getContext('2d');
+    img = vc.createImageData(RW, RH);
+    buf = new Uint32Array(img.data.buffer);
+  }
+  function setFog(L, flash) {
+    const fog = (L && L.fog) || '#06070a', far = (L && L.fogDist) || 12;
+    const key = fog + far + '|' + flash.toFixed(2);
+    if (key === lutKey) return;
+    lutKey = key;
+    const n = parseInt(fog.slice(1), 16);
+    fogR = (n >> 16) & 255; fogG = (n >> 8) & 255; fogB = n & 255;
+    for (let i = 0; i <= 1024; i++) {
+      const d = i / 16;
+      let l = Math.max(0, 1 - d / far); l = Math.pow(l, 0.85);
+      l = Math.max(l, 0.04) + flash * Math.max(0, 1 - d / 7) * 0.6;
+      LUT[i] = Math.round(clamp(l, 0, 1) * 256);
+    }
+  }
+  const light = d => LUT[d >= 64 ? 1024 : (d * 16) | 0];
+  // Mix a texture pixel with the fog by l (0..256). Bright pixels glow.
+  function lit(c, l) {
+    const r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
+    if (r > 249 || g > 249 || b > 249) l = 256;
+    const m = 256 - l;
+    return (0xff000000 | (((b * l + fogB * m) >> 8) << 16) | (((g * l + fogG * m) >> 8) << 8) | ((r * l + fogR * m) >> 8)) >>> 0;
+  }
+
+
+  // One wall strip in column x at distance t: from height `from` up to height `hh` (walls are 1 tall indoors),
+  // only between rows clipTop and clip (what nearer walls haven't covered).
+  function span(x, t, side, u, texP, hh, from, clipTop, clip, texUp) {
+    const hz = span.hz, k = FOCAL / t;
+    const top = hz - (hh - EYE) * k, bot = hz + (EYE - from) * k;
+    const y0 = Math.max(0, Math.ceil(clipTop - 0.5), Math.ceil(top - 0.5)), y1 = Math.min(RH - 1, clip - 1, Math.floor(bot - 0.5));
+    if (y0 > y1) return;
+    let l = light(t); if (side === 1) l = (l * 205) >> 8;
+    const tx = (u * TEXS) | 0, step = TEXS / k;   // 64 texels per world unit of height: tall walls repeat the texture
+    let ty = (y0 + 0.5 - (hz - (1 - EYE) * k)) * step + 512;   // (+512 keeps it positive above height 1; 512 = 8 x 64)
+    if (!texUp || texUp === texP) { for (let y = y0; y <= y1; y++, ty += step) buf[y * RW + x] = lit(texP[((ty | 0) & 63) * TEXS + tx], l); return; }
+    for (let y = y0; y <= y1; y++, ty += step) buf[y * RW + x] = lit((ty < 512 ? texUp : texP)[((ty | 0) & 63) * TEXS + tx], l);   // upper floors
+  }
+  const NO_TALL = new Float32Array(4096).fill(1);
+  // cam = { x, y, a, hz (horizon row), flash (0..1) }
+  function draw(cam) {
+    const M = G.map, L = G.level, w = M.w, h = M.h;
+    setFog(L, cam.flash || 0);
+    const dirX = Math.cos(cam.a), dirY = Math.sin(cam.a), plX = -dirY * PLANE, plY = dirX * PLANE;
+    const px = cam.x, py = cam.y, hz = cam.hz;
+    span.hz = hz;
+    const floorT = M.floor, ceilT = M.ceil, kind = M.kind;
+    const waterId = G.waterFrame ?? 0;
+    const sky = (typeof SKY !== 'undefined' && L && SKY[L.sky || 'night']) || null;
+
+    // ---- 1. floors and ceilings ----
+    const r0x = dirX - plX, r0y = dirY - plY, r1x = dirX + plX, r1y = dirY + plY;
+    // the sky: which column of the panorama each screen column shows
+    const skyCol = draw.skyCol || (draw.skyCol = new Int32Array(RW));
+    if (sky) {
+      for (let x = 0; x < RW; x++) {
+        let a = cam.a + Math.atan(camX[x] * PLANE);
+        a = a / (Math.PI * 2); a -= Math.floor(a);
+        skyCol[x] = (a * sky.w) | 0;
+      }
+    }
+    for (let y = 0; y < RH; y++) {
+      const isFloor = y >= hz;
+      const dy = isFloor ? y - hz + 0.5 : hz - y - 0.5;
+      if (dy <= 0.01) continue;
+      const rowD = (isFloor ? EYE : 1 - EYE) * FOCAL / dy;
+      const l = light(rowD);
+      const stX = rowD * (r1x - r0x) / RW, stY = rowD * (r1y - r0y) / RW;
+      let fx = px + rowD * r0x, fy = py + rowD * r0y;
+      const row = y * RW;
+      const skyRow = sky ? clamp(sky.h - 1 - Math.floor((hz - y) * 1.05), 0, sky.h - 1) * sky.w : 0;
+      let lastT = -2, tp = null;
+      for (let x = 0; x < RW; x++, fx += stX, fy += stY) {
+        const cx = fx | 0, cy = fy | 0;
+        let t;
+        if (cx < 0 || cy < 0 || cx >= w || cy >= h) t = -3;
+        else {
+          const i = cy * w + cx;
+          t = isFloor ? floorT[i] : ceilT[i];
+          if (kind[i] === K_WALL) t = -3;
+        }
+        if (t === -1) {
+          if (!isFloor) { buf[row + x] = sky ? sky.px[skyRow + skyCol[x]] : 0xff000000; continue; }
+          t = waterId;
+        } else if (t === -3) { buf[row + x] = isFloor ? 0xff101010 : sky ? sky.px[skyRow + skyCol[x]] : 0xff080808; continue; }
+        if (t !== lastT) { lastT = t; tp = TEXLIST[t].px; }
+        const tx = ((fx - cx) * TEXS) & 63, ty = ((fy - cy) * TEXS) & 63;
+        buf[row + x] = lit(tp[ty * TEXS + tx], l);
+      }
+    }
+
+    // ---- 2. walls and doors ----
+    // Walls are 1 tall, except outdoors, where a level can make some taller (L.tall: building fronts). Then a ray
+    // keeps going past a low wall to draw the taller walls behind it. Indoors (under a ceiling) every wall is 1 tall.
+    // Walking from the street into a doorway, the building front above the door (the "lintel") is drawn too.
+    const doorArr = M.door, outA = M.out, tallH = G.tallH || NO_TALL, anyTall = G.maxTall > 1;
+    const camI = cellAt(px, py), camOut = camI >= 0 ? outA[camI] : 0;
+    for (let x = 0; x < RW; x++) {
+      const rdx = dirX + plX * camX[x], rdy = dirY + plY * camX[x];
+      let mx = px | 0, my = py | 0;
+      const ddx = Math.abs(1 / (rdx || 1e-9)), ddy = Math.abs(1 / (rdy || 1e-9));
+      const sx = rdx < 0 ? -1 : 1, sy = rdy < 0 ? -1 : 1;
+      let sdx = (rdx < 0 ? px - mx : mx + 1 - px) * ddx, sdy = (rdy < 0 ? py - my : my + 1 - py) * ddy;
+      let side = 0, prevDoor = false, first = true, prevOut = camOut;
+      let clip = RH, clipTop = 0;   // rows >= clip are drawn already (nearer walls); rows < clipTop are hidden (above a doorway)
+      zbuf[x] = 64;
+      for (let n = 0; n < 160; n++) {
+        let t;
+        if (sdx < sdy) { t = sdx; sdx += ddx; mx += sx; side = 0; } else { t = sdy; sdy += ddy; my += sy; side = 1; }
+        if (mx < 0 || my < 0 || mx >= w || my >= h || t > 48) break;
+        const i = my * w + mx, k = kind[i];
+        if (k === K_OPEN) {
+          const isOut = outA[i];
+          if (anyTall && prevOut && !isOut) {   // from the street into a building: the wall above the doorway
+            const nb = side === 0 ? [i - w, i + w] : [i - 1, i + 1];
+            let lh = 1, lt = 0;
+            for (const j of nb) if (j >= 0 && j < kind.length && kind[j] === K_WALL && tallH[M.tex[j]] > lh) { lh = tallH[M.tex[j]]; lt = M.tex[j]; }
+            if (lh > 1) {
+              let wx = side === 0 ? py + t * rdy : px + t * rdx; wx -= Math.floor(wx);
+              if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) wx = 1 - wx;
+              const top1 = hz - (1 - EYE) * FOCAL / t;
+              span(x, t, side, wx, TEXLIST[lt].px, lh, 1, clipTop, clip, TEXLIST[G.tallUp[lt] ?? lt].px);
+              clipTop = Math.max(clipTop, top1);
+            }
+          } else if (!prevOut && isOut) clipTop = Math.max(clipTop, hz - (1 - EYE) * FOCAL / t);   // looking out of a doorway
+          prevOut = isOut; prevDoor = false;
+          continue;
+        }
+        if (k === K_WALL) {
+          let wx = side === 0 ? py + t * rdy : px + t * rdx; wx -= Math.floor(wx);
+          if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) wx = 1 - wx;
+          const ti = prevDoor ? prevDoor.jamb : M.tex[i];
+          const hh = prevOut && anyTall && !prevDoor ? tallH[M.tex[i]] : 1;
+          span(x, t, side, wx, TEXLIST[ti].px, hh, 0, clipTop, clip, hh > 1 ? TEXLIST[G.tallUp[ti] ?? ti].px : null);
+          if (first) { zbuf[x] = t; first = false; }
+          const top = hz - (hh - EYE) * FOCAL / t;
+          if (top < clip) clip = Math.max(0, Math.ceil(top - 0.5));
+          if (!anyTall || !prevOut || hh >= G.maxTall || clip <= clipTop) break;
+          prevDoor = false;   // keep going: a taller wall behind may show above this one
+          continue;
+        }
+        // a door: a panel across the middle of the cell, slid open by d.open
+        const d = doorArr[i];
+        const across = d.axis === 'x' ? 0 : 1;
+        if (anyTall && prevOut && !outA[i]) {   // a doorway in a tall building front: draw the wall above it
+          const nb = across === 0 ? [i - w, i + w] : [i - 1, i + 1];
+          let lh = 1, lt = 0;
+          for (const j of nb) if (j >= 0 && j < kind.length && kind[j] === K_WALL && tallH[M.tex[j]] > lh) { lh = tallH[M.tex[j]]; lt = M.tex[j]; }
+          if (lh > 1) {
+            let wx = side === 0 ? py + t * rdy : px + t * rdx; wx -= Math.floor(wx);
+            if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) wx = 1 - wx;
+            span(x, t, side, wx, TEXLIST[lt].px, lh, 1, clipTop, clip, TEXLIST[G.tallUp[lt] ?? lt].px);
+            clipTop = Math.max(clipTop, hz - (1 - EYE) * FOCAL / t);
+          }
+          prevOut = 0;
+        }
+        if (side !== across) { prevDoor = d; continue; }   // came in from the side: can't happen in a proper doorway
+        const tm = t + 0.5 * (across === 0 ? ddx : ddy);
+        if (tm > (across === 0 ? sdy : sdx)) { prevDoor = d; continue; }   // leaves the cell before reaching the panel
+        let wx = across === 0 ? py + tm * rdy : px + tm * rdx; wx -= Math.floor(wx);
+        if (wx < d.open) { prevDoor = d; prevOut = outA[i]; continue; }   // through the gap
+        let u = wx - d.open;   // where on the sliding panel the ray hit
+        if ((across === 0 && rdx > 0) || (across === 1 && rdy < 0)) u = 1 - u;
+        u = clamp(u, 0, 0.999);
+        span(x, tm, side, u, TEXLIST[d.exit && !G.bossAlive && d.texOpen !== undefined ? d.texOpen : d.tex].px, 1, 0, clipTop, clip);
+        if (first) { zbuf[x] = tm; first = false; }
+        break;
+      }
+    }
+
+    // ---- 3. sprites ----
+    const list = G.drawList;
+    const invDet = 1 / (plX * dirY - dirX * plY);
+    let n = 0;
+    for (const s of list) {
+      const rx = s.x - px, ry = s.y - py;
+      const depth = invDet * (-plY * rx + plX * ry);
+      if (depth < (s.dot ? 0.45 : s.near || 0.2) || depth > 40) { s._d = -1; continue; }   // nothing right inside the camera
+      s._d = depth; s._tx = invDet * (dirY * rx - dirX * ry);
+      list[n++] = s;
+    }
+    list.length = n;
+    list.sort((a, b) => b._d - a._d);
+    for (const s of list) {
+      const depth = s._d, scr = (RW / 2) * (1 + s._tx / depth), k = FOCAL / depth;
+      if (s.dot) {   // a particle: a little square of colour
+        const sz = Math.min(14, Math.max(1, s.size * k)), bx = scr - sz / 2, by = hz + (EYE - s.z) * k - sz / 2;
+        const x0 = Math.max(0, bx | 0), x1 = Math.min(RW - 1, (bx + sz) | 0), yA = Math.max(0, by | 0), yB = Math.min(RH - 1, (by + sz) | 0);
+        const c = s.glow ? s.col : lit(s.col, light(depth));
+        for (let xx = x0; xx <= x1; xx++) { if (zbuf[xx] < depth) continue; for (let yy = yA; yy <= yB; yy++) buf[yy * RW + xx] = c; }
+        continue;
+      }
+      const p = s.pic; if (!p) continue;
+      const sw = p.w * s.scale * k, sh = p.h * s.scale * k * (s.squash || 1);
+      if (sw < 0.5 || sh < 0.5) continue;
+      const left = scr - sw / 2 + (s.ox || 0) * k, bottom = hz + (EYE - (s.z || 0)) * k, topY = bottom - sh;
+      const x0 = Math.max(0, Math.ceil(left - 0.5)), x1 = Math.min(RW - 1, Math.floor(left + sw - 0.5));
+      const y0 = Math.max(0, Math.ceil(topY - 0.5)), y1 = Math.min(RH - 1, Math.floor(bottom - 0.5));
+      if (x0 > x1 || y0 > y1) continue;
+      const l = s.bright ? 256 : light(depth), flash = s.flash || 0;
+      const du = p.w / sw, dv = p.h / sh, px2 = p.px, pw = p.w;
+      const flip = s.flip;
+      for (let xx = x0; xx <= x1; xx++) {
+        if (zbuf[xx] < depth) continue;
+        let tu = ((xx + 0.5 - left) * du) | 0; if (tu >= pw) tu = pw - 1; if (flip) tu = pw - 1 - tu;
+        let tv = (y0 + 0.5 - topY) * dv;
+        for (let yy = y0; yy <= y1; yy++, tv += dv) {
+          const c = px2[(tv | 0) * pw + tu];
+          if (!c) continue;
+          let o = lit(c, l);
+          if (flash) o = whiten(o, flash);
+          buf[yy * RW + xx] = o;
+        }
+      }
+    }
+    vc.putImageData(img, 0, 0);
+    return vc;
+  }
+  function whiten(c, f) {
+    const k = (f * 200) | 0, r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
+    return (0xff000000 | (Math.min(255, b + k) << 16) | (Math.min(255, g + k) << 8) | Math.min(255, r + k)) >>> 0;
+  }
+  const canvas = () => cv;
+  const ctx = () => vc;
+  return { init, draw, canvas, ctx, zbuf };
+})();

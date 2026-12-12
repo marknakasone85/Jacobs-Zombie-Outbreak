@@ -1,0 +1,101 @@
+'use strict';
+// The player: moving, turning, bumping into doors, getting hurt.
+
+const WALK = 3.3, SPRINT = 4.8;           // cells per second
+const TURN = 2.7;                         // radians per second with the arrow keys / a stick at full tilt
+const P_RADIUS = 0.24;
+
+function makePlayer(id, from) {
+  const s = from || save.player;
+  return {
+    id, x: 0, y: 0, a: 0, r: P_RADIUS, vx: 0, vy: 0, kx: 0, ky: 0,
+    hp: 100, maxHp: s.maxHp || 100, armor: s.armor || 0, keys: {},
+    owned: s.owned.slice(), ammo: Object.assign({ bullets: 0, shells: 0, rockets: 0, fuel: 0, cells: 0 }, s.ammo),
+    grenades: s.grenades, coins: s.coins, weapon: s.weapon && s.owned.includes(s.weapon) ? s.weapon : 'pistol',
+    cool: 0, kick: 0, flash: 0, swing: -1, throwT: -1, switchT: 0, nextWeapon: null, spin: 0, spinV: 0,
+    bob: 0, bobAmt: 0, hurtT: 0, hitFrom: 0, hitT: 0, dead: false, deadT: 0, coinFlash: 0, coarseAim: false, stepT: 0,
+  };
+}
+
+function updatePlayer(p, dt) {
+  p.hurtT = Math.max(0, p.hurtT - dt); p.hitT = Math.max(0, p.hitT - dt); p.coinFlash = Math.max(0, p.coinFlash - dt * 2);
+  if (p.dead) { p.deadT += dt; return; }
+  p.coarseAim = lastInput === 'touch' || lastInput === 'pad';
+  // turning
+  p.a += INP.look; INP.look = 0;
+  p.a += INP.turn * TURN * dt * (INP.run ? 1.15 : 1);
+  p.a = (p.a + Math.PI * 4) % (Math.PI * 2);
+  // moving
+  const water = G.map.water[cellAt(p.x, p.y)] ? 0.7 : 1;
+  const sp = (INP.run ? SPRINT : WALK) * water;
+  const ca = Math.cos(p.a), sa = Math.sin(p.a);
+  let mx = ca * INP.fwd - sa * INP.side, my = sa * INP.fwd + ca * INP.side;
+  const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
+  // a little speed-up and slow-down, so it doesn't feel like ice or like a robot
+  const k = Math.min(1, dt * 14);
+  p.vx += (mx * sp - p.vx) * k; p.vy += (my * sp - p.vy) * k;
+  const ox = p.x, oy = p.y;
+  moveBody(p, (p.vx + p.kx) * dt, (p.vy + p.ky) * dt, p.r);
+  const f = Math.pow(0.01, dt); p.kx *= f; p.ky *= f;
+  const moved = Math.hypot(p.x - ox, p.y - oy) / Math.max(dt, 1e-3);
+  p.bobAmt = approach(p.bobAmt, Math.min(1, moved / WALK), dt * 6);
+  p.bob += dt * moved * 2.4;
+  p.stepT -= dt * moved;
+  if (p.stepT <= 0) { p.stepT = 1.6; if (moved > 0.5) Sound.play(water < 1 ? 'splash' : 'step', p); }
+  // walking into a door opens it (and E opens the one in front of you)
+  if (ml > 0.1 || p.wantUse) {
+    const ang = ml > 0.1 ? Math.atan2(my, mx) : p.a;
+    const di = doorAhead(p.x, p.y, ang, p.r + 0.45);
+    if (di >= 0) bumpDoor(p, di);
+    p.wantUse = false;
+  }
+  const ci = cellAt(p.x, p.y); if (ci >= 0) G.map.seen[ci] = 1;
+  markSeen(p);
+  pickUps(p);
+  updateWeapon(p, dt, INP.fire && G.state === 'play');
+}
+function bumpDoor(p, di) {
+  const why = tryDoor(di, p, false);
+  if (!why) return;
+  if (why === 'exit') return levelDone();
+  if (p.lockT && G.time - p.lockT < 1.2) return;
+  p.lockT = G.time;
+  if (why === 'boss') { toast(`DEFEAT ${G.level.bossName || 'THE BOSS'} TO OPEN THE EXIT!`, '#ff5a5a'); Sound.play('locked'); }
+  else if (own(KEY_COLS, why)) { toast(`YOU NEED THE ${why.toUpperCase()} KEYCARD`, KEY_COLS[why]); Sound.play('locked'); }
+}
+// The map shows cells you've seen: a quick fan of rays every few frames.
+function markSeen(p) {
+  G.seenT = (G.seenT || 0) + 1;
+  if (G.seenT % 4) return;
+  const M = G.map;
+  for (let k = -8; k <= 8; k++) {
+    const a = p.a + k * (FOV / 16), dx = Math.cos(a), dy = Math.sin(a), d = Math.min(12, rayDist(p.x, p.y, dx, dy, 12) + 0.6);
+    for (let t = 0; t < d; t += 0.45) { const i = cellAt(p.x + dx * t, p.y + dy * t); if (i >= 0) M.seen[i] = 1; }
+  }
+}
+
+// from = { x, y } of whatever hurt you (shows a red mark on that side).
+function hurtPlayer(p, dmg, from) {
+  if (p.dead || dmg <= 0 || G.state !== 'play') return;
+  if (G.godMode) return;
+  dmg = Math.round(dmg);
+  if (p.armor > 0) { const soak = Math.min(p.armor, Math.ceil(dmg * 0.6)); p.armor -= soak; dmg -= soak; }
+  p.hp -= dmg; p.hurtT = 0.35;
+  if (from) { p.hitFrom = Math.atan2(from.y - p.y, from.x - p.x); p.hitT = 1; }
+  shake(Math.min(0.5, 0.12 + dmg / 60));
+  if (p === G.me) { Sound.play('hurt', undefined); if (typeof padRumble === 'function') padRumble(0.5, 0.3, 120); }
+  if (p.hp <= 0) {
+    p.hp = 0; p.dead = true; p.deadT = 0;
+    Sound.play('die', undefined);
+    Sound.hold('mini' + p.id, 'mini', false); Sound.hold('flame' + p.id, 'flame', false);
+    if (p === G.me) setTimeout(() => { if (G.state === 'play' && G.me.dead) showOver(); }, 2200);
+  }
+}
+function padRumble(strong, weak, ms) {
+  try {
+    for (const gp of navigator.getGamepads ? navigator.getGamepads() : []) {
+      const v = gp && gp.vibrationActuator;
+      if (v && v.playEffect) v.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
+    }
+  } catch (e) { /* no buzz */ }
+}
