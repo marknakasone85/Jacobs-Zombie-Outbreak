@@ -24,7 +24,7 @@ const WEAPONS = table({
   autoshotgun: { name: 'Auto Shotgun', dmg: 13, pellets: 8, cd: 0.27, spread: 0.1, ammo: 'shells', auto: true, price: 450, sound: 'autoshotgun', slot: 3, knock: 1.2, blastBack: 0.7, special: 'BLAST BACK: a wall of pellets that pushes the crowd back' },
   flamer:      { name: 'Flamethrower', dmg: 10, cd: 0.05, ammo: 'fuel', auto: true, flame: true, price: 550, slot: 5, special: 'SPREADING FIRE: burning zombies set others alight' },
   rocket:      { name: 'Rocket Launcher', dmg: 150, blast: 2.5, cd: 0.9, ammo: 'rockets', price: 750, sound: 'rocket', slot: 6, rocket: true, special: 'SHOCKWAVE: throws zombies back and blasts them apart' },
-  minigun:     { name: '7.62 Minigun', dmg: 24, cd: 0.045, spread: 0.05, pierce: 1, ammo: 'bullets', auto: true, spin: 0.45, price: 1000, sound: 'mini', slot: 4, dance: true, special: "CHAIN GUN DANCE: zombies under fire shake and can't move" },
+  minigun:     { name: '7.62 Minigun', dmg: 24, cd: 0.045, spread: 0.05, pierce: 1, ammo: 'bullets', auto: true, spin: 0.45, price: 1000, sound: 'mini', slot: 4, dance: true, knock: 0.3, special: 'CHAIN GUN DANCE: zombies under fire freeze and get shot full of holes' },
   laser:       { name: 'Laser Cannon', dmg: 170, cd: 0.5, pierce: 12, ammo: 'cells', price: 1400, sound: 'laser', slot: 7, beam: true, special: 'DISINTEGRATE: burns through everything; kills turn to glowing dust' },
 });
 const WEAPON_ORDER = ['knuckles', 'machete', 'bat', 'axe', 'saber', 'pistol', 'flaregun', 'magnum', 'shotgun', 'autoshotgun', 'smg', 'rifle', 'minigun', 'flamer', 'rocket', 'laser'];
@@ -248,6 +248,7 @@ function shotEnd(x, y, dx, dy, s, z0 = EYE) {
 }
 // A bullet: a straight line (up/down slope s), hits the nearest zombies (and barrels and crates) before the wall,
 // the floor or the ceiling. On the head it does HEADSHOT times the damage. Leaves a tracer.
+const HOLE_SIDE = 1;   // which way 'right of its middle' is, from the shot's side offset
 function hitscan(p, a, wp, s = 0) {
   const dx = Math.cos(a), dy = Math.sin(a), EYE = eyeOf(p);
   const E = shotEnd(p.x, p.y, dx, dy, s, EYE);
@@ -260,7 +261,7 @@ function hitscan(p, a, wp, s = 0) {
     if (e >= rr) continue;
     const h = EYE + s * t, b = zBody(z);
     if (h < b.lo - 0.02 || h > b.hi + 0.02) continue;   // over its head or under it
-    hits.push({ t, z, h, head: b.head !== null && h >= b.head });
+    hits.push({ t, z, h, head: b.head !== null && h >= b.head, side: rx * dy - ry * dx });
   }
   for (const b of G.barrels) {
     if (b.gone) continue;
@@ -283,6 +284,7 @@ function hitscan(p, a, wp, s = 0) {
     const hx = p.x + dx * endT, hy = p.y + dy * endT;
     if (res === 'shield') { sparks(hx, hy, h.h, 4); left = 0; break; }
     goo(hx, hy, h.h, 3);
+    zombieHole(h.z, HOLE_SIDE * h.side, h.h);   // it keeps the hole (js/items.js holedZombiePic)
     if (h.head) headHit(p, h.z, hx, hy, h.h);
     hitMark(p, h.z, h.head);
     if (--left <= 0) break;

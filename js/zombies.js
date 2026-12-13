@@ -142,7 +142,11 @@ function updateZombies(dt) {
     const T = z.T;
     z.flash = Math.max(0, z.flash - dt * 5);
     if (M.anyRaised) { if (T.fly) z.gz = groundAt(z.x, z.y, T.r); else fallStep(z, T.r, dt); }   // pushed off a ledge (bats just follow the floor)
-    if (z.state === 'dead') { z.deadT += dt; continue; }
+    if (z.state === 'dead') {
+      const was = z.deadT, end = ZFALL.hold + ZFALL.time; z.deadT += dt;
+      if (was < end && z.deadT >= end && topples(z)) { Sound.play('thud', z); goo(z.x, z.y, (z.gz || 0) + 0.05, 5); }   // it hits the floor (js/items.js)
+      continue;
+    }
     z.hurtT = Math.max(0, z.hurtT - dt);
     z.atkT = Math.max(0, z.atkT - dt);
     z.cd -= dt; z.rage = Math.max(0, z.rage - dt);
@@ -491,8 +495,27 @@ function hurtZombie(z, dmg, from, o = {}) {
     z.kx += Math.cos(a) * k; z.ky += Math.sin(a) * k;
   }
   if (z.state === 'idle') wakeZombie(z);
-  if (z.hp <= 0) { o.killer = who; killZombie(z, o); }
+  if (z.hp <= 0) { o.killer = who; if (from) z.fallA = Math.atan2(z.y - from.y, z.x - from.x); killZombie(z, o); }   // it falls away from the shot
   return true;
+}
+// A bullet hole where a shot hit it (hitscan): side = how far right of its middle the bullet went (in cells, as the
+// shooter saw it), h = the height it hit. Kept in walk0 pixels for holedZombiePic (js/items.js); at most ZHOLES.
+const ZHOLES = 28;
+function zombieHole(z, side, h) {
+  const A = z.art; if (!A || !A.frames.walk0) return;
+  const H = z.holes || (z.holes = []); if (H.length >= ZHOLES) return;
+  const W = A.frames.walk0, px = W.h / A.hw;   // pixels per cell
+  H.push({ x: clamp(side * px + rand(-1.5, 1.5), -W.w * 0.42, W.w * 0.42), y: clamp((h - (z.gz || 0) - (z.z || 0)) * px + rand(-1.5, 1.5), 2, W.h - 2), drip: Math.random() < 0.5 });
+}
+// A Wi-Fi guest only hears how many holes there are: it puts them over the body the same way every time.
+function seedHoles(z, n) {
+  const A = z.art; if (!A || !A.frames.walk0) return;
+  const H = z.holes || (z.holes = []), W = A.frames.walk0;
+  while (H.length < n) {
+    const k = H.length, r = i => { const v = Math.sin((z.id * 13.37 + k * 7.13 + i * 3.1) * 12.9898) * 43758.5453; return v - Math.floor(v); };
+    H.push({ x: (r(1) - 0.5) * W.w * 0.5, y: W.h * (0.35 + r(2) * 0.5), drip: r(3) < 0.5 });
+  }
+  if (H.length > n) H.length = n;
 }
 function hitShown(who, z, dmg, head, kill) {
   if (who === G.me) zombieHit(z, dmg, head, kill);

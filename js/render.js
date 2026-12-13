@@ -333,9 +333,44 @@ const View = (() => {
         }
       }
     }
+    // A picture turned by s.rot (radians, + = its top goes right) round the middle of its bottom edge: a zombie
+    // twitching under the minigun, or toppling over when it dies (js/items.js zombieSprite). Nothing goes below its feet.
+    function turned(s, p, scr, depth, k) {
+      const sw = p.w * s.scale * k, sh = p.h * s.scale * k * (s.squash || 1);
+      if (sw < 0.5 || sh < 0.5) return;
+      const fx = scr + (s.ox || 0) * k, fy = hz + (eye - (s.z || 0)) * k, c = Math.cos(s.rot), sn = Math.sin(s.rot);
+      let minX = 1e9, maxX = -1e9, minY = 1e9;
+      for (let i = 0; i < 4; i++) {
+        const ax = (i & 1 ? 0.5 : -0.5) * sw, ay = i & 2 ? 0 : -sh, X = ax * c - ay * sn, Y = ax * sn + ay * c;
+        if (X < minX) minX = X; if (X > maxX) maxX = X; if (Y < minY) minY = Y;
+      }
+      const x0 = Math.max(0, Math.ceil(fx + minX - 0.5)), x1 = Math.min(RW - 1, Math.floor(fx + maxX - 0.5));
+      const y0 = Math.max(0, Math.ceil(fy + minY - 0.5)), y1 = Math.min(RH - 1, Math.floor(fy - 0.5));
+      if (x0 > x1 || y0 > y1) return;
+      const l = s.bright ? 256 : light(depth), flash = s.flash || 0;
+      const li = s.bright ? -1 : lightIdx(s.x, s.y), fa = s.bright ? 0 : flashAt(depth);
+      const px2 = p.px, pw = p.w, ph = p.h, us = pw / sw, vs = ph / sh;
+      for (let xx = x0; xx <= x1; xx++) {
+        if (zbuf[xx] < depth) continue;
+        const dx = xx + 0.5 - fx, yE = Math.min(y1, occBottom(xx, depth) - 1);
+        for (let yy = y0; yy <= yE; yy++) {
+          const dy = yy + 0.5 - fy;
+          let tu = ((dx * c + dy * sn) * us + pw / 2) | 0;
+          const tv = (ph + (dy * c - dx * sn) * vs) | 0;
+          if (tu < 0 || tu >= pw || tv < 0 || tv >= ph) continue;
+          if (s.flip) tu = pw - 1 - tu;
+          const col = px2[tv * pw + tu];
+          if (!col) continue;
+          let o = lit(col, l, li, fa);
+          if (flash) o = whiten(o, flash);
+          buf[yy * RW + xx] = o;
+        }
+      }
+    }
     for (const s of list) {
       const depth = s._d, scr = (RW / 2) * (1 + s._tx / depth), k = focal / depth;
       if (s.line) { line(s); continue; }
+      if (s.rot && s.pic) { turned(s, s.pic, scr, depth, k); continue; }
       if (s.dot) {   // a particle: a little square of colour
         const sz = Math.min(14 * VS, Math.max(1, s.size * k)), bx = scr - sz / 2, by = hz + (eye - s.z) * k - sz / 2;
         const x0 = Math.max(0, bx | 0), x1 = Math.min(RW - 1, (bx + sz) | 0), yA = Math.max(0, by | 0), yB = Math.min(RH - 1, (by + sz) | 0);

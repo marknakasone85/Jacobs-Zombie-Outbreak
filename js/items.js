@@ -243,16 +243,80 @@ function buildDrawList() {
   }
   return list;
 }
+// ---- Bullet holes and falling down (1.0.1: the owner found minigun kills "turning them into some like ghost") ----
+// Zombies keep their bullet holes (z.holes, js/zombies.js zombieHole) and topple over when they die: a jolt (hold), a
+// fall that gets faster (time, to angle), then the lying picture with a little bump (bounce) and a thud.
+const ZFALL = { hold: 0.08, time: 0.42, angle: 1.42, bounce: 0.2 };
+const topples = z => !z.T.boss && !z.T.fly && !z.T.small && !z.T.body && !!z.art && !!z.art.frames.hurt && !!z.art.frames.dead;   // people-shaped ones (not slimes or gators)
+// Which way it falls on this screen: away from the shot that killed it (z.fallA), or its own way when that was
+// straight away from you. Fixed the first time, so it doesn't change sides while you walk round it.
+function zFallSide(z) {
+  if (z.fallSide) return z.fallSide;
+  const me = G.me || G.players[0], own = z.id & 1 ? 1 : -1;
+  if (!me || !(z.fallA > -9)) return (z.fallSide = own);
+  const vx = z.x - me.x, vy = z.y - me.y, d = Math.hypot(vx, vy) || 1, c = (vx * Math.sin(z.fallA) - vy * Math.cos(z.fallA)) / d;
+  return (z.fallSide = Math.abs(c) < 0.3 ? own : c > 0 ? 1 : -1);
+}
+// The picture with its holes stamped on (a copy, made again only when the picture or the number of holes changes).
+// Holes are in walk0 pixels: x from the middle (as you saw it), y up from the feet. On the lying picture they go
+// along the body (head on the left, so higher holes are further left), in the top half of it (the puddle is below).
+const HOLE_COLS = [rgba32(22, 10, 8), rgba32(48, 18, 12), rgba32(52, 96, 30), rgba32(70, 140, 40)];   // hole, its edge, goo, a drip
+function holedZombiePic(z, pic, lying, flip) {
+  const H = z.holes; if (!H || !H.length || !pic) return pic;
+  const c = z.holedPic;
+  if (c && c.src === pic && c.n === H.length && c.flip === flip) return c.pic;
+  const w = pic.w, h = pic.h, px = pic.px.slice(), W = z.art.frames.walk0;
+  const put = (x, y, col) => { if (x >= 0 && y >= 0 && x < w && y < h && px[y * w + x]) px[y * w + x] = col; };
+  let top = null;
+  if (lying) {   // the top of the body in each column
+    top = new Int16Array(w).fill(-1);
+    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (px[y * w + x]) { top[x] = y; break; }
+  }
+  for (const o of H) {
+    let x, y;
+    if (lying) {
+      x = Math.round(w * 0.06 + (1 - clamp(o.y / W.h, 0, 1)) * w * 0.86);
+      if (x < 0 || x >= w || top[x] < 0) continue;
+      y = Math.round(top[x] + 1 + (clamp(o.x / W.w, -0.5, 0.5) + 0.5) * (h - top[x]) * 0.4);
+    } else {
+      x = Math.round(w / 2 + (flip ? -o.x : o.x)); y = Math.round(h - 1 - o.y);
+      for (let k = 0; k < 8 && x >= 0 && x < w && y >= 0 && y < h && !px[y * w + x]; k++) x += x < w / 2 ? 1 : -1;   // onto the body
+    }
+    if (x < 0 || x >= w || y < 0 || y >= h || !px[y * w + x]) continue;
+    put(x - 1, y, HOLE_COLS[2]); put(x + 2, y, HOLE_COLS[2]); put(x, y - 1, HOLE_COLS[1]); put(x + 1, y - 1, HOLE_COLS[2]);
+    put(x, y, HOLE_COLS[0]); put(x + 1, y, HOLE_COLS[0]); put(x, y + 1, HOLE_COLS[0]); put(x + 1, y + 1, HOLE_COLS[1]);
+    if (!lying) { put(x, y + 2, HOLE_COLS[2]); if (o.drip) put(x, y + 3, HOLE_COLS[3]); }
+  }
+  const out = { w, h, px };
+  z.holedPic = { src: pic, n: H.length, flip, pic: out };
+  return out;
+}
 function zombieSprite(z) {
   if (G.ghost && G.map.anyRaised) z.gz = groundAt(z.x, z.y, z.T.r);   // a Wi-Fi guest works out the floor from where the host says it is
   const A = z.art; if (!A) return { x: z.x, y: z.y, z: (z.gz || 0) + z.z, pic: sprPic('?'), scale: 0.7 / 16, flash: z.flash };
   const F = A.frames, ns = z.T.shield && z.shield <= 0 ? '_ns' : '';
   const fr = n => (ns && F[n + ns]) || F[n] || F.walk0;
-  let pic, squash = 1;
+  let pic, squash = 1, rot = 0, ox = 0, lift = 0, lying = false, flip = !z.T.boss && (z.id & 1) === 1;
+  const dancing = z.danceT > 0 && z.state !== 'dead';
   if (z.state === 'dead') {
-    if (z.deadT < 0.22 && !z.T.fly) { pic = fr('hurt'); squash = 1 - z.deadT / 0.3; }
-    else pic = F.dead || F.walk0;
-  } else if (z.state === 'hang' || z.state === 'drop') pic = F.hang || F.walk0;
+    flip = false;
+    const end = ZFALL.hold + ZFALL.time;
+    if (topples(z) && z.deadT < end) {   // a jolt, then it topples over to one side, faster and faster
+      const side = zFallSide(z), e = clamp((z.deadT - ZFALL.hold) / ZFALL.time, 0, 1);
+      pic = fr('hurt'); flip = !z.T.boss && (z.id & 1) === 1;
+      rot = side * (e * e * ZFALL.angle + (z.deadT < ZFALL.hold ? 0.06 : 0));
+      ox = -side * e * e * A.hw * 0.42;   // the feet slide the other way, so it lands where the body will lie
+    } else if (!topples(z) && z.deadT < 0.22 && !z.T.fly) { pic = fr('hurt'); squash = 1 - z.deadT / 0.3; }
+    else {
+      pic = F.dead || F.walk0; lying = true;
+      if (topples(z)) {
+        flip = zFallSide(z) > 0;   // the lying picture has its head on the left
+        const b = (z.deadT - end) / ZFALL.bounce;
+        if (b < 1) lift = Math.sin(b * Math.PI) * 0.05 * (1 - b);   // a little bump on the floor
+      }
+    }
+  } else if (dancing) pic = fr('hurt');   // held up by the minigun: the hurt pose, twitching as the bullets hit
+  else if (z.state === 'hang' || z.state === 'drop') pic = F.hang || F.walk0;
   else if (z.spec > 0 && F.special) pic = F.special;
   else if (z.atkT > 0 || z.fuse > 0) pic = fr('attack');
   else if (z.hurtT > 0) pic = fr('hurt');
@@ -262,6 +326,8 @@ function zombieSprite(z) {
   if ((z.feed && z.feed.at) || z.feeding) squash = 0.74 + 0.05 * Math.sin(G.time * 9 + z.id);   // crouched low, feeding (js/death.js)
   let zz = z.state === 'dead' ? 0 : z.z;
   if (z.state === 'hang' || z.state === 'drop') zz = 0.68 * (z.state === 'hang' ? 1 : Math.min(1, z.z));   // just under the ceiling, the thread going up
-  const dance = z.danceT > 0 && z.state !== 'dead' ? Math.sin(G.time * 70 + z.id) * 0.035 : 0;
-  return { x: z.x + dance * Math.cos(G.time * 13), y: z.y + dance * Math.sin(G.time * 17), z: (z.gz || 0) + zz + Math.abs(dance) * 0.6, pic: z.danceT > 0 && F.hurt && (Math.floor(G.time * 24) & 1) ? F.hurt : pic, scale, squash, flash: z.flash * 0.8, flip: !z.T.boss && ((z.id & 1) === 1) !== (z.danceT > 0 && (Math.floor(G.time * 16) & 1) === 1) && z.state !== 'dead' };
+  if (dancing) rot = Math.sin(G.time * 61 + z.id * 1.7) * 0.07 + Math.sin(G.time * 37 + z.id) * 0.04;   // jerking as the bullets land, feet held
+  const j = dancing ? 0.012 : 0;
+  return { x: z.x + j * Math.cos(G.time * 53 + z.id), y: z.y + j * Math.sin(G.time * 47), z: (z.gz || 0) + zz + lift, pic: lying && !topples(z) ? pic : holedZombiePic(z, pic, lying, flip), scale, squash, rot, ox,
+    flash: dancing || z.state === 'dead' ? 0 : z.flash * 0.8, flip };   // (no white flashes under the minigun: they looked like ghosts)
 }

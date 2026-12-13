@@ -461,6 +461,10 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   mounted gun and the horde (1.0)"), rooftops/balconies/stands/catwalks in six levels, the sound pass ("Sounds (1.0)"),
   and the Wi-Fi host app ("The Wi-Fi host app (1.0)"). The owner asked to keep this work local and push it all at once
   at the end (they played from GitHub meanwhile); after 1.0 the usual sync-after-each-change rule applies again.
+- After 1.0 (2026-12-13, the owner after the first Wi-Fi game on two computers): "with the chain gun shooting them...
+  they shouldn't stand there and flicker... they should just kind of get frozen and shot up... after the life leaves
+  them... fill up with a bunch of holes and fall on the ground... the minigun's turning them into some like ghost".
+  See "Bullet holes and falling down". VERSION stays 1.0 (no new release made for it).
 - Version 0.11 (2026-12-12): every gun its own number key and box on the weapon bar (the owner found the SMG and the
   7.62 rifle sharing slot 4 and chose "each gun its own key" over fixed keys 1-9).
 - Version 0.10 (2026-12-12), after the owner played 0.9: upgrades in the shop's ARMOR AND UPGRADES tab ("it wasn't
@@ -575,6 +579,34 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
 - Sounds: js/audio.js is Part 1's sound engine; positions are `{x, y}` in the world (`where()` pans by angle and
   fades with distance). New sounds go in `FX` (door, locked, pickup, keycard, secret, armor, step were added here).
 
+## Bullet holes and falling down (after 1.0)
+- Why: the minigun set `z.flash` (a white whitening) on every one of its 22 hits a second and flipped the sprite left
+  and right, so zombies under fire looked like white flickering ghosts, and a kill was a 0.2 s squash into the body.
+- Holes: every hitscan hit (`hitscan`: guns, pellets, the mounted gun; not melee, flames, the laser or blasts) calls
+  `zombieHole(z, side, h)` (js/zombies.js): kept in `z.holes` (at most `ZHOLES` 28) in walk0 pixels, x from the middle as
+  the shooter saw it (`HOLE_SIDE` in weapons.js, checked: the holes land where the crosshair was), y up from the feet.
+  `holedZombiePic` (js/items.js) stamps them (a dark 2x2 hole, a goo edge, sometimes a drip) onto a copy of the picture
+  shown, made again only when the picture, the hole count or the flip changes. On the lying picture they go along the
+  body (every people-shaped dead frame has its head on the left), in the top part of each column (the puddle is below).
+- Under the minigun and the mounted gun (`dance`, now also in `TURRET_WP`): the hurt frame, no flash, no flipping, a
+  small twitch (`rot`, about 0.1 rad) and 0.012 of jitter. The minigun's knock-back is 0.3 (it used to shove them back
+  about 5 cells a second while "frozen").
+- Dying (`ZFALL` in js/items.js): people-shaped zombies (`topples`: not bosses, flyers, small ones or `T.body` kinds
+  like slimes and gators, which keep the old squash) hold the hurt pose for `hold` 0.08 s, topple sideways over `time`
+  0.42 s (the angle grows with time squared up to 1.42 rad, the feet slide the other way so it lands where the body
+  will lie), then show the dead frame (flipped to match the side) with a little bump, and `updateZombies` plays `thud`
+  and drops goo when it lands. Which side: away from the shot that killed it (`z.fallA`, set in `hurtZombie`) as seen
+  from your own position (`zFallSide`, fixed the first time it's drawn), or the zombie's own side (id) when the shot
+  came straight from you. No white flash on dead zombies.
+- The renderer draws turned pictures with `turned()` in js/render.js (`s.rot`, round the middle of the bottom edge,
+  nothing below the feet); everything else still takes the fast path.
+- Wi-Fi: the zombie row has 20 = the number of holes (a guest places them itself the same way every time with
+  `seedHoles`) and 21 = `fallA` (9 = none). Both checked with `nInt`/`nNum`. Old and new copies still play together.
+- Tested 2026-12-13: holes on the aimed side, the twitch, the topple and the lying body with holes (picture strips
+  from the view), 11 humanoid kinds checked head-left, render +0.7 ms with 10 zombies twitching, the mounted gun (8
+  walkers, no errors), all 13 levels win `guidePlay`, check_levels passes, Wi-Fi host + guest on 8831 (the guest got
+  the holes, the fall angle and toppled the same way; bad values capped).
+
 ## Drawing details
 - Tall walls outdoors: a level's `tall: { wall char: height }` or `{ wall char: [height, upper-floor texture] }`
   (game.js builds `G.tallH`/`G.tallUp` by texture id). From an outdoor cell a ray keeps going past low walls to draw
@@ -598,7 +630,8 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   effect fields: stun (s, not bosses; heavy zombies less), slow [speed x, s] (bosses at least 0.8), headMul (the pistol's
   3x headshots), finisher (the machete kills a zombie below 35%), ap (the rifle goes through riot shields: hurtZombie
   `o.ap`), pierce, blastBack (shotguns: SHOT_HITS counts pellets per zombie per shot; 4+ = thrown back and stunned),
-  dance (the minigun refreshes a short stun and z.danceT: the sprite jitters and flashes its hurt frame), shock (rocket
+  dance (the minigun and the mounted gun refresh a short stun and z.danceT: the zombie holds its hurt pose and twitches,
+  no white flash; see "Bullet holes and falling down"), shock (rocket
   explosions: a ring, survivors thrown back and stunned, kills `o.gib` = blasted apart, no body), dust (laser kills
   turn to glowing particles, no body; `z.gone` hides a zombie's sprite), flare (the Flare Gun, shells).
 - `onHitSpecial(p, z, wp)` applies them after a hit (hitscan and melee). Burning zombies set touching ones alight

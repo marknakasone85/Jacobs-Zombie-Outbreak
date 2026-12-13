@@ -182,7 +182,8 @@ const NetGame = {
     const zs = [];
     for (const z of G.zombies) {
       const row = [z.id, ZTYPE_IDS.indexOf(z.type), z.skin || '', r2(z.x), r2(z.y), r2(z.z), Math.max(0, Z_STATES.indexOf(z.state)), r1(z.step), r2(z.atkT), r2(z.hurtT), r2(z.spec || 0), r2(z.fuse || 0),
-        r2(z.flash), r1(z.deadT), z.gone ? 1 : 0, z.T.shield ? r2(clamp(z.shield / (z.T.shield || 1), 0, 1)) : 1, r2(z.danceT || 0), r2(clamp(z.hp / z.maxHp, 0, 1)), z.burn > 0 ? 1 : 0, z.feed && z.feed.at ? 1 : 0];
+        r2(z.flash), r1(z.deadT), z.gone ? 1 : 0, z.T.shield ? r2(clamp(z.shield / (z.T.shield || 1), 0, 1)) : 1, r2(z.danceT || 0), r2(clamp(z.hp / z.maxHp, 0, 1)), z.burn > 0 ? 1 : 0, z.feed && z.feed.at ? 1 : 0,
+        z.holes ? z.holes.length : 0, z.fallA > -9 ? r2(z.fallA) : 9];   // 20: bullet holes, 21: which way it falls (9 = none)
       const sig = row.join(',');
       if (full || z.sig !== sig) { z.sig = sig; zs.push(row); }
     }
@@ -364,6 +365,8 @@ const NetGame = {
       z.shield = z.T.shield ? nNum(a[15], 0, 1) * z.T.shield : 0; z.danceT = nNum(a[16], 0, 5);
       const hp = nNum(a[17], 0, 1) * 1000; if (z.hp !== undefined && hp < z.hp - 0.5) z.barT = G.time;
       z.maxHp = 1000; z.hp = hp; z.burn = a[18] ? 1 : 0; z.feeding = !!a[19];   // crouched over a body (js/death.js)
+      const nh = nInt(a[20], 0, ZHOLES); if (nh !== (z.holes ? z.holes.length : 0)) seedHoles(z, nh);   // bullet holes and the fall (js/items.js)
+      const fa = nNum(a[21], -4, 9, 9); z.fallA = fa > 4 ? undefined : fa;
     }
     // shots, coins, flares, doors, barrels
     G.shots = nList(s.sh, 300).map(a => ({ kind: pickOf(SHOT_IDS, a[0], 'grenade'), x: nNum(a[1], 0, XYM), y: nNum(a[2], 0, XYM), z: nNum(a[3], -2, 8), vx: nNum(a[4], -60, 60), vy: nNum(a[5], -60, 60), vz: nNum(a[6], -60, 60), t: nNum(a[7], 0, 60), enemy: !!a[8] }));

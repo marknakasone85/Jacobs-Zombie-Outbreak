@@ -14,6 +14,9 @@ hospital, the streets, a police station, the subway, a school, a shopping mall, 
 the airport, a drive down the highway in a pickup truck and an army bunker, down into the secret lab under the old
 army base.
 
+**Since 1.0**: bullets leave holes in the zombies, the minigun and the mounted gun hold them twitching in place, and
+a zombie that dies falls over and stays down.
+
 **Version 1.0, the final Part 3**: the high ground. Climb stairs onto rooftops, balconies, catwalks and the stands
 and shoot down on the zombies (they come up the stairs after you). Get on a **mounted machine gun** in the army base
 and hold off a whole horde. Every zombie and boss has its own voice, every gun its own sound, every place its own
@@ -190,7 +193,7 @@ for what you paid, so try them all) and some lie in the levels. Every weapon has
 | Pump Shotgun, Auto Shotgun | **Blast back**: a close blast throws zombies back and stuns them |
 | SMG | **Slowdown**: every hit slows a zombie down |
 | 7.62 Battle Rifle | **Armor piercing**: goes through 4 zombies, even riot shields |
-| 7.62 Minigun | **Chain gun dance**: zombies under fire shake and can't move |
+| 7.62 Minigun | **Chain gun dance**: zombies under fire are held in place, twitching, and shot full of holes |
 | Flamethrower | **Spreading fire**: burning zombies set others alight |
 | Rocket Launcher | **Shockwave**: throws zombies back and blasts them apart |
 | Laser Cannon | **Disintegrate**: burns through everything; kills turn to glowing dust |

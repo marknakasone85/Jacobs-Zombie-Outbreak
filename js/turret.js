@@ -22,7 +22,7 @@ const TURRET = {
   reach: 1.35,               // how close you have to be to get on
 };
 // What a shot does (for hitscan; goes through one zombie and through riot shields).
-const TURRET_WP = { name: 'Mounted Gun', dmg: 30, pierce: 1, knock: 1.4, ap: true, spread: 0.018 };
+const TURRET_WP = { name: 'Mounted Gun', dmg: 30, pierce: 1, knock: 1.4, ap: true, spread: 0.018, dance: true };   // dance: held and twitching like under the minigun
 
 // ---- Setting up (items.js placeThings calls makeTurret for a 'turret' decoration) ----
 function makeTurret(d, L) {
