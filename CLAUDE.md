@@ -461,10 +461,10 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   mounted gun and the horde (1.0)"), rooftops/balconies/stands/catwalks in six levels, the sound pass ("Sounds (1.0)"),
   and the Wi-Fi host app ("The Wi-Fi host app (1.0)"). The owner asked to keep this work local and push it all at once
   at the end (they played from GitHub meanwhile); after 1.0 the usual sync-after-each-change rule applies again.
-- After 1.0 (2026-12-13, the owner after the first Wi-Fi game on two computers): "with the chain gun shooting them...
+- Version 1.0.1 (2026-12-13, the owner after the first Wi-Fi game on two computers): "with the chain gun shooting them...
   they shouldn't stand there and flicker... they should just kind of get frozen and shot up... after the life leaves
   them... fill up with a bunch of holes and fall on the ground... the minigun's turning them into some like ghost".
-  See "Bullet holes and falling down". VERSION stays 1.0 (no new release made for it).
+  See "Bullet holes and falling down". Released as v1.0.1 (the owner: "Yes, release 1.0.1"), so the host apps have it.
 - Version 0.11 (2026-12-12): every gun its own number key and box on the weapon bar (the owner found the SMG and the
   7.62 rifle sharing slot 4 and chose "each gun its own key" over fixed keys 1-9).
 - Version 0.10 (2026-12-12), after the owner played 0.9: upgrades in the shop's ARMOR AND UPGRADES tab ("it wasn't
@@ -579,7 +579,7 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
 - Sounds: js/audio.js is Part 1's sound engine; positions are `{x, y}` in the world (`where()` pans by angle and
   fades with distance). New sounds go in `FX` (door, locked, pickup, keycard, secret, armor, step were added here).
 
-## Bullet holes and falling down (after 1.0)
+## Bullet holes and falling down (1.0.1)
 - Why: the minigun set `z.flash` (a white whitening) on every one of its 22 hits a second and flipped the sprite left
   and right, so zombies under fire looked like white flickering ghosts, and a kill was a 0.2 s squash into the body.
 - Holes: every hitscan hit (`hitscan`: guns, pellets, the mounted gun; not melee, flames, the laser or blasts) calls
@@ -631,7 +631,7 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   3x headshots), finisher (the machete kills a zombie below 35%), ap (the rifle goes through riot shields: hurtZombie
   `o.ap`), pierce, blastBack (shotguns: SHOT_HITS counts pellets per zombie per shot; 4+ = thrown back and stunned),
   dance (the minigun and the mounted gun refresh a short stun and z.danceT: the zombie holds its hurt pose and twitches,
-  no white flash; see "Bullet holes and falling down"), shock (rocket
+  no white flash; see "Bullet holes and falling down (1.0.1)"), shock (rocket
   explosions: a ring, survivors thrown back and stunned, kills `o.gib` = blasted apart, no body), dust (laser kills
   turn to glowing particles, no body; `z.gone` hides a zombie's sprite), flare (the Flare Gun, shells).
 - `onHitSpecial(p, z, wp)` applies them after a hit (hitscan and melee). Burning zombies set touching ones alight

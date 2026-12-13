@@ -14,7 +14,7 @@ hospital, the streets, a police station, the subway, a school, a shopping mall, 
 the airport, a drive down the highway in a pickup truck and an army bunker, down into the secret lab under the old
 army base.
 
-**Since 1.0**: bullets leave holes in the zombies, the minigun and the mounted gun hold them twitching in place, and
+**Version 1.0.1**: bullets leave holes in the zombies, the minigun and the mounted gun hold them twitching in place, and
 a zombie that dies falls over and stays down.
 
 **Version 1.0, the final Part 3**: the high ground. Climb stairs onto rooftops, balconies, catwalks and the stands
