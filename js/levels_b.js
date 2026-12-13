@@ -28,6 +28,7 @@ const LEVELS_B = [
     skins: ['worker', 'hazmat', 'firefighter'],
     decor: { '4': 'transformer', '5': 'generator', '6': 'floodlight', '7': 'fire_barrel', '8': 'ceil_lamp', '!': 'emergency_light', '?': 'pumptank', '(': 'crate', ')': 'desk', '[': 'computer', ']': 'chair', '{': 'locker', '}': 'filing_cabinet', '/': 'water_cooler', '|': 'vending', _: 'trashcan', '<': 'car', '>': 'car_blue', ';': 'barrier', '-': 'forklift', '`': 'specimen' },
     weapons: ['laser'],
+    secretGun: 'rifle',   // hidden behind a secret wall (1.0.3, js/items.js placeSecretGun)
     boss: 'livewire', bossName: 'THE LIVE WIRE',
     face: 270,
     radio: [
@@ -170,6 +171,7 @@ const LEVELS_B = [
     skins: ['pilot', 'civilian', 'shopper', 'cop'],
     decor: { '4': 'luggage', '5': 'luggage_cart', '6': 'floodlight', '7': 'plane_stairs', '8': 'ceil_lamp', '!': 'emergency_light', '?': 'forklift', '(': 'crate', ')': 'desk', '[': 'computer', ']': 'chair', '{': 'locker', '}': 'plant', '/': 'cafe_table', '|': 'vending', _: 'trashcan', '<': 'car', '>': 'police', ';': 'barrier', '-': 'bench', '`': 'turnstile' },
     weapons: ['rocket'],
+    secretGun: 'saber',   // hidden behind a secret wall (1.0.3, js/items.js placeSecretGun)
     boss: 'baggage', bossName: 'THE BAGGAGE BRUTE',
     face: 270,
     radio: [
@@ -319,6 +321,7 @@ const LEVELS_B = [
     skins: ['soldier', 'scientist', 'hazmat'],
     decor: { '4': 'sandbags', '5': 'generator', '6': 'floodlight', '7': 'fire_barrel', '8': 'ceil_lamp', '!': 'emergency_light', '?': 'bunk_bed', '(': 'crate', ')': 'desk', '[': 'computer', ']': 'chair', '{': 'locker', '}': 'filing_cabinet', '/': 'cafe_table', '|': 'vending', _: 'ammo_crate', '<': 'jeep', '>': 'tank', ';': 'barrier', '-': 'bed', '`': 'turret' },
     weapons: ['minigun'],
+    secretGun: 'flamer',   // hidden behind a secret wall (1.0.3, js/items.js placeSecretGun)
     boss: 'general', bossName: 'THE GENERAL',
     face: 270,
     radio: [

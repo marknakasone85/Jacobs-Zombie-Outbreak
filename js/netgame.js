@@ -231,7 +231,7 @@ const NetGame = {
     for (const p of G.players) {
       const s = this.slots[p.id];
       if (!s || s.id === 0 || !s.levelProf) continue;
-      s.prof = cleanProfile(Object.assign({}, s.levelProf, { coins: p.coins }));
+      s.prof = cleanProfile(Object.assign(keepGear(s.levelProf, profileOf(p)), { coins: p.coins }));   // and the guns and ammo they found (1.0.3)
     }
   },
 
@@ -260,7 +260,7 @@ const NetGame = {
     const me = makePlayer(Net.id, save.player);
     Object.assign(me, { x: start.x, y: start.y, a: start.a, walkT: 0 });
     G.players = [me]; G.me = me;
-    placeThings(L, things); setupProps(); numberDecor(); buildLights(L);
+    placeThings(L, things, start); setupProps(); numberDecor(); buildLights(L);
     G.zombies = []; G.items = []; G.coins = [];
     G.levelKeys = keyOrder(me);
     this.built = lv; this.tp = -1; this.itemCache = new Map(); this.startCoins = me.coins; this.saidRide = false;
@@ -478,7 +478,7 @@ const NetGame = {
   saveMine(won) {
     const me = G.me; if (!me) return;
     if (won) save.player = cleanProfile(profileOf(me));
-    else save.player.coins = clamp(me.coins, 0, 1e7);
+    else save.player = cleanProfile(Object.assign(keepGear(save.player, profileOf(me)), { coins: clamp(me.coins, 0, 1e7) }));   // lost: keep the coins, guns and ammo found
     writeSave();
   },
   // Friend, every frame: my own moves and gun, everyone else smoothly in between snapshots, the effects.

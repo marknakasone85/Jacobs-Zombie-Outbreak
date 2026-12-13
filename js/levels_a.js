@@ -16,6 +16,7 @@ const LEVELS_A = [
     skins: ['cop', 'civilian', 'worker'],
     decor: { '4': 'desk', '5': 'chair', '6': 'filing_cabinet', '7': 'locker', '8': 'police', '!': 'ceil_lamp', '?': 'emergency_light', '(': 'crate', ')': 'computer', '[': 'water_cooler', ']': 'vending', '{': 'bench', '}': 'bunk_bed', '/': 'streetlamp', '|': 'barrier', _: 'trashcan', '<': 'ammo_crate', '>': 'car_blue', ';': 'plant', '-': 'cone', '`': 'fire_barrel' },
     weapons: ['rifle'],
+    secretGun: 'magnum',   // hidden behind a secret wall (1.0.3, js/items.js placeSecretGun)
     boss: 'captain', bossName: 'THE RIOT CAPTAIN',
     face: 270,
     radio: [
@@ -90,6 +91,7 @@ const LEVELS_A = [
     skins: ['janitor', 'worker', 'civilian'],
     decor: { '4': 'school_desk', '5': 'desk', '6': 'locker', '7': 'chair', '8': 'cafe_table', '!': 'ceil_lamp', '?': 'emergency_light', '(': 'crate', ')': 'computer', '[': 'water_cooler', ']': 'vending', '{': 'bench', '}': 'trashcan', '/': 'tree', '|': 'streetlamp', _: 'plant', '<': 'fire_barrel', '>': 'car', ';': 'filing_cabinet', '-': 'cone', '`': 'bed' },
     weapons: ['axe'],
+    secretGun: 'bat',   // hidden behind a secret wall (1.0.3, js/items.js placeSecretGun)
     boss: 'lunchlady', bossName: 'THE LUNCH LADY',
     face: 270,
     radio: [
@@ -175,6 +177,7 @@ const LEVELS_A = [
     skins: ['athlete', 'shopper', 'civilian', 'cop'],
     decor: { '4': 'bench', '5': 'locker', '6': 'kiosk', '7': 'turnstile', '8': 'floodlight', '!': 'ceil_lamp', '?': 'emergency_light', '(': 'crate', ')': 'computer', '[': 'vending', ']': 'trashcan', '{': 'cafe_table', '}': 'chair', '/': 'goalpost', '|': 'barrier', _: 'water_cooler', '<': 'car', '>': 'cone', ';': 'desk', '-': 'fire_barrel', '`': 'bed' },
     weapons: ['autoshotgun'],
+    secretGun: 'magnum',   // hidden behind a secret wall (1.0.3, js/items.js placeSecretGun)
     boss: 'linebacker', bossName: 'THE LINEBACKER',
     face: 270,
     radio: [

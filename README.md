@@ -14,7 +14,8 @@ hospital, the streets, a police station, the subway, a school, a shopping mall, 
 the airport, a drive down the highway in a pickup truck and an army bunker, down into the secret lab under the old
 army base.
 
-**Version 1.0.2**: the levels screen keeps a record of which difficulty you beat each level on, and you pick the
+**Version 1.0.3**: a gun hidden behind a secret wall in every place (every gun can be found), and when the zombies
+get you, you keep the guns and ammo you found. **Version 1.0.2**: the levels screen keeps a record of which difficulty you beat each level on, and you pick the
 difficulty right there. **Version 1.0.1**: bullets leave holes in the zombies, the minigun and the mounted gun hold them twitching in place, and
 a zombie that dies falls over and stays down.
 
@@ -141,15 +142,16 @@ at step 2 below. Or share it by hand:
   levels. Out of ammo? The **machete** and the **brass knuckles** never run out. Riot zombies, cops, soldiers and every
   boss drop **armor** too.
 - Zombies drop coins that fly straight to you (so do boxes you break, and coins close by), and more are hidden everywhere (some behind **secret walls**: push walls that look a bit
-  different). Spend them in the gun shop between levels: guns, ammo, and in **ARMOR AND UPGRADES** upgrades that
+  different). Every place but the highway also hides a **gun** behind a secret wall, and every gun in the shop can
+  be found somewhere in the game, the small ones again and again along the way. Spend them in the gun shop between levels: guns, ammo, and in **ARMOR AND UPGRADES** upgrades that
   last the whole game: Max Health (up to 200), Armor Plating (start every level with armor), Damage (up to +30%) and
   a bigger Ammo Bag. Changed your mind? **SELL** it back: guns and upgrades give back everything they cost (swap
   freely), ammo and grenades give back half.
 - Shoot the red barrels when zombies are next to them. Green ones leave a cloud that hurts zombies.
 - **Health bars** show over the zombies you hit (tougher kinds have longer bars), and every hit pops a number: white
   on the body, gold on the head, red for the hit that beats it. HEALTH BARS: OFF in the pause menu hides them.
-- If the zombies get you, you see them feed (any key skips it), you keep the coins you picked up and try the level
-  again. In a Wi-Fi game you're back next to a teammate in a few seconds.
+- If the zombies get you, you see them feed (any key skips it), and you try the level again. You keep the coins you
+  picked up and every gun and all the ammo you found (never less ammo than you started the level with). In a Wi-Fi game you're back next to a teammate in a few seconds.
 
 ## The places
 1. **St. Mercy Hospital** - where it all started. Boss: THE HEAD NURSE.

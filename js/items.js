@@ -43,7 +43,7 @@ function weaponPic(id) {
 }
 
 // Turns the map's things into zombies, items, barrels and decorations.
-function placeThings(L, things) {
+function placeThings(L, things, start) {
   let wpn = 0;
   G.turrets = [];   // mounted guns (js/turret.js)
   for (const t of things) {
@@ -67,6 +67,35 @@ function placeThings(L, things) {
     if (gun) makeTurret(d, L);
     if (d.r) addSolid(d);
   }
+  if (start && L.secretGun) placeSecretGun(L, start);
+}
+// A gun hidden behind a secret wall (L.secretGun, 1.0.3: the owner wanted every gun findable, "could be a hidden
+// area"). It goes in the biggest pocket you can only get into through a secret wall, in the free cell furthest in.
+function placeSecretGun(L, start) {
+  const id = L.secretGun; if (!own(WEAPONS, id)) return null;
+  const M = G.map, W = M.w, n = W * M.h, walk = i => M.kind[i] === K_OPEN || M.kind[i] === K_DOOR;
+  const near = i => [i - 1, i + 1, i - W, i + W].filter(j => j >= 0 && j < n);
+  const open = new Uint8Array(n), s0 = cellAt(start.x, start.y), q = [s0]; open[s0] = 1;   // everywhere you get to without a secret wall
+  for (let h = 0; h < q.length; h++) for (const j of near(q[h])) if (!open[j] && walk(j) && !(M.kind[j] === K_DOOR && M.door[j].secret)) { open[j] = 1; q.push(j); }
+  const pockets = [];
+  for (const d of G.doors) {
+    if (!d.secret) continue;
+    const dist = new Int16Array(n).fill(-1), qq = [d.i], cells = []; dist[d.i] = 0;
+    for (let h = 0; h < qq.length; h++) for (const j of near(qq[h])) if (dist[j] < 0 && !open[j] && walk(j)) { dist[j] = dist[qq[h]] + 1; qq.push(j); if (M.kind[j] === K_OPEN) cells.push(j); }
+    if (cells.length) pockets.push({ cells, dist });
+  }
+  if (!pockets.length) return null;
+  pockets.sort((a, b) => b.cells.length - a.cells.length);   // the biggest first; a pocket full of things is skipped
+  const used = new Set([...G.items, ...G.decor, ...G.barrels, ...G.zombies].map(o => cellAt(o.x, o.y)));
+  let pick = -1, dx = 0;
+  for (const P of pockets) {
+    for (const c of P.cells) if (!used.has(c) && M.fh[c] <= 0.3 && (pick < 0 || P.dist[c] > P.dist[pick])) pick = c;
+    if (pick >= 0) break;
+  }
+  if (pick < 0) { const P = pockets[0]; pick = P.cells[P.cells.length - 1]; dx = 0.3; }   // every pocket is full: next to what's there
+  const it = { x: pick % W + 0.5 + dx, y: Math.floor(pick / W) + 0.5, wpn: id, pic: weaponPic(id), scale: 0.3 / 36, z: 0.05, bob: rand(6), secretGun: true };
+  G.items.push(it);
+  return it;
 }
 function addItem(ch, x, y) {
   const I = ITEMS[ch], pic = sprPic(I.spr), h = sprH(I.spr, 0.2);
@@ -175,7 +204,8 @@ function pickUps(p) {
       const wp = WEAPONS[it.wpn], first = !p.owned.includes(it.wpn);
       if (first) { p.owned.push(it.wpn); switchWeapon(p, it.wpn); banner(wp.name.toUpperCase() + '!', 'YOU FOUND A NEW WEAPON'); Sound.play('levelup'); if (wp.special && p === G.me) noteSay('NEW WEAPON: ' + wp.special); }
       if (wp.ammo) p.ammo[wp.ammo] = Math.min(ammoMax(p, wp.ammo), p.ammo[wp.ammo] + AMMO[wp.ammo].give);
-      if (!first) toast(wp.name.toUpperCase() + ' AMMO', AMMO[wp.ammo] ? AMMO[wp.ammo].col : '#fff');
+      if (!first && wp.ammo) toast(wp.name.toUpperCase() + ' AMMO', AMMO[wp.ammo] ? AMMO[wp.ammo].col : '#fff');
+      else if (!first) { const c = Math.max(5, Math.round((wp.price || 0) / 4)); gainCoins(p, c); toast(`YOU HAVE A ${wp.name.toUpperCase()}: +${c} COINS`, '#ffd23f'); }   // a second bat or sword
       it.taken = true; Sound.play('pickup'); flashScreen('#ffd23f', 0.25);
       continue;
     }

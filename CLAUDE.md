@@ -462,6 +462,9 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   mounted gun and the horde (1.0)"), rooftops/balconies/stands/catwalks in six levels, the sound pass ("Sounds (1.0)"),
   and the Wi-Fi host app ("The Wi-Fi host app (1.0)"). The owner asked to keep this work local and push it all at once
   at the end (they played from GitHub meanwhile); after 1.0 the usual sync-after-each-change rule applies again.
+- Version 1.0.3 (2026-12-13): the owner: "if you're accumulating weapons and ammo, you should definitely hold on to
+  those... find more smaller weapons as levels go up... every weapon available should be findable somehow. Could be
+  a hidden area". See "Hidden guns and keeping your gear (1.0.3)".
 - Version 1.0.2 (2026-12-13): a record of which difficulty each level was beaten on, and the difficulty picked on
   the levels screen (the owner: "I can't really get good record keeping on what level was beat on what difficulty...
   so you can select the level but also the difficulty"). See "The difficulty record (1.0.2)".
@@ -525,8 +528,9 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   win screen -> `goTo(i + 1)`, or `startEnding()` after the last level.
 - Saving: `save` in localStorage `jacob-zombie-outbreak.v1`, always cleaned by `cleanSave()` (numbers clamped, only
   known weapon ids). `save.player` = what you carry between levels (owned, ammo, grenades, coins, armor, maxHp).
-  `G.levelSnap` = save.player at the level start; dying or quitting puts it back but keeps the coins picked up
-  (`keepCoins`). Health is full at every level start.
+  `G.levelSnap` = save.player at the level start; dying, restarting or quitting goes back to it but keeps the coins
+  picked up and, since 1.0.3, every gun found and the ammo/grenades/armor you have, never less than at the start
+  (`keepCoins` -> `keepGear`). Health is full at every level start.
 - The world (js/world.js): `loadMap(L)` turns the letters into typed arrays (`G.map.kind/tex/floor/ceil/water/out/seen`,
   `G.map.door`). Doors are panels in the middle of their cell that slide sideways (`d.open` 0..1); they open when
   bumped (`tryDoor`) and close after `DOOR_WAIT` seconds when nobody is in the doorway. Zombies open plain doors,
@@ -582,6 +586,27 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   moving the mouse over the game still turns). Touch buttons are `TBTN` (HUD pixels).
 - Sounds: js/audio.js is Part 1's sound engine; positions are `{x, y}` in the world (`where()` pans by angle and
   fades with distance). New sounds go in `FX` (door, locked, pickup, keycard, secret, armor, step were added here).
+
+## Hidden guns and keeping your gear (1.0.3)
+- `L.secretGun` (one per level, not the highway: it has no secret walls): `placeSecretGun(L, start)` (js/items.js,
+  from `placeThings(L, things, start)` in startLevel and a friend's `buildLevel`) puts it in the biggest pocket you can
+  only get into through a secret wall ('%'), in the free cell furthest from that wall (no item, decor, barrel or
+  zombie there, on the floor); a pocket already full of things is skipped (the Power Plant's biggest is). The map
+  itself doesn't change, so `'^'` weapons in the open are as before (`weapons`), and check_levels still says a `'^'`
+  behind a secret wall is a problem. The guns: hospital flaregun, downtown shotgun, police magnum, subway smg, school
+  bat, mall axe, stadium magnum, sewers autoshotgun, power rifle, airport saber (in the luggage room), bunker flamer,
+  lab laser. With the open ones every gun but the starters can be found; check_levels says so if one can't
+  (`WEAPONS` there now has magnum and flaregun).
+- A gun you already have gives its ammo; a melee weapon you already have gives a quarter of its price in coins.
+- `keepGear(start, p)` (game.js) = what a lost level keeps: guns = start + found, ammo/grenades/armor = what you have
+  now (up to the bag's size), never less than at the start, the gun in your hand. Used by `keepCoins` (death,
+  restart, quit), the Wi-Fi host's `levelLost` for friends and a friend's own `saveMine(false)`; profiles still go
+  through `cleanProfile`.
+- Tested 2026-12-13: all 12 hidden guns behind a secret wall, reachable, on a free cell; the airport's Laser Sword in
+  its room (picture); found the hospital's Flare Gun, died: kept it, the shotgun and 180 bullets; 12 of 150 bullets
+  at death = 150 back; a second bat = 10 coins; booby-trapped gear (fake names, 1e12 bullets) capped; all 13 levels
+  win guidePlay; check_levels passes; Wi-Fi on 8831: a friend found the Flare Gun, everyone went down, the friend kept
+  it and 300 bullets (host and the friend's own save), and the friend saw the school's hidden bat where the host had it.
 
 ## The difficulty record (1.0.2)
 - `save.wins[i]` = a number 1-15 per level: bit k set = beaten on `DIFF_IDS[k]` (easy, normal, hard, insane). `cleanSave`

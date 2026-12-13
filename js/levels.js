@@ -27,6 +27,7 @@ const LEVELS = [
     decor: { '4': 'bed', '5': 'ivstand', '6': 'wheelchair', '7': 'desk', '8': 'chair', '!': 'plant', '?': 'ceil_lamp', '<': 'tree', '>': 'bench', '/': 'fountain', '|': 'vending', _: 'trashcan', '(': 'crate', ')': 'computer',
       '[': 'emergency_light', ']': 'cafe_table', '{': 'filing_cabinet', '}': 'locker', ';': 'water_cooler', '-': 'streetlamp' },
     weapons: ['shotgun'],
+    secretGun: 'flaregun',   // hidden behind a secret wall (1.0.3, js/items.js placeSecretGun)
     boss: 'nurse', bossName: 'THE HEAD NURSE',
     face: 270,
     map: [
@@ -103,6 +104,7 @@ const LEVELS = [
     decor: { '4': 'car', '5': 'car_blue', '6': 'police', '7': 'streetlamp', '8': 'hydrant', '!': 'cone', '?': 'ceil_lamp', '<': 'tree', '>': 'bench', '/': 'dumpster', '|': 'vending', _: 'trashcan', '(': 'crate', ')': 'desk', '[': 'chair', ']': 'cafe_table', '{': 'plant', '}': 'column', ';': 'computer',
       '-': 'fire_barrel', '`': 'barrier' },
     weapons: ['smg'],
+    secretGun: 'shotgun',   // hidden behind a secret wall (1.0.3, js/items.js placeSecretGun)
     boss: 'roadhulk', bossName: 'THE ROAD HULK',
     face: 270,
     map: [
@@ -231,6 +233,7 @@ const LEVELS = [
     decor: { '4': 'bench', '5': 'vending', '6': 'kiosk', '7': 'turnstile', '8': 'column', '!': 'trashcan', '?': 'ceil_lamp', '(': 'crate', ')': 'desk', '[': 'computer', ']': 'chair', '|': 'streetlamp',
       '{': 'filing_cabinet', '}': 'locker', '-': 'fire_barrel', '`': 'emergency_light', '>': 'cart' },
     weapons: ['autoshotgun'],
+    secretGun: 'smg',   // hidden behind a secret wall (1.0.3, js/items.js placeSecretGun)
     boss: 'conductor', bossName: 'THE CONDUCTOR',
     face: 0,
     map: [
@@ -315,6 +318,7 @@ const LEVELS = [
     decor: { '4': 'bench', '5': 'plant', '6': 'palm', '7': 'fountain', '8': 'kiosk', '!': 'trashcan', '?': 'ceil_lamp', '(': 'crate', ')': 'desk', '[': 'computer', ']': 'cafe_table', '{': 'chair', '}': 'cart', '/': 'vending', '<': 'car',
       '-': 'forklift', '`': 'emergency_light', ';': 'locker', '|': 'filing_cabinet' },
     weapons: ['rifle'],
+    secretGun: 'axe',   // hidden behind a secret wall (1.0.3, js/items.js placeSecretGun)
     boss: 'mascot', bossName: 'THE MEGA MASCOT',
     face: 270,
     map: [
@@ -449,6 +453,7 @@ const LEVELS = [
     decor: { '5': 'pumptank', '!': 'slime_puddle', '?': 'lamp_hang', '(': 'crate', ')': 'desk', '[': 'computer',
       '`': 'emergency_light', '-': 'fire_barrel', '{': 'locker', '|': 'ceil_lamp', '>': 'cart' },
     weapons: ['flamer'],
+    secretGun: 'autoshotgun',   // hidden behind a secret wall (1.0.3, js/items.js placeSecretGun)
     boss: 'ratking', bossName: 'THE RAT KING',
     face: 0,
     map: [
@@ -528,6 +533,7 @@ const LEVELS = [
     decor: { '4': 'sandbags', '5': 'jeep', '6': 'crate', '7': 'specimen', '8': 'computer', '!': 'desk', '?': 'ceil_lamp', '>': 'bed', '/': 'chair', '|': 'streetlamp', '(': 'plant', ')': 'cone', '[': 'vending',
       '<': 'bunk_bed', '{': 'filing_cabinet', '}': 'locker', '-': 'fire_barrel', '`': 'emergency_light', ';': 'floodlight', '_': 'ammo_crate', ']': 'barrier' },
     weapons: ['rocket'],
+    secretGun: 'laser',   // hidden behind a secret wall (1.0.3, js/items.js placeSecretGun)
     boss: 'patientzero', bossName: 'PATIENT ZERO',
     face: 90,
     map: [

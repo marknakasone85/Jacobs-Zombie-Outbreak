@@ -60,7 +60,7 @@ generator transformer ammo_crate bunk_bed filing_cabinet barrier forklift goalpo
 WALK_THROUGH_DECOR = {'lamp_hang', 'slime_puddle', 'ceil_lamp', 'emergency_light'}   # hang from the ceiling / lie flat: everything else blocks
 SKINS = set('civilian patient doctor nurse cop worker shopper soldier scientist hazmat sewerman athlete janitor pilot firefighter'.split())
 BOSSES = set('nurse roadhulk conductor mascot ratking patientzero captain lunchlady linebacker livewire baggage general trucker'.split())
-WEAPONS = set('knuckles machete bat axe saber pistol shotgun smg rifle autoshotgun flamer rocket minigun laser'.split())
+WEAPONS = set('knuckles machete bat axe saber pistol magnum flaregun shotgun smg rifle autoshotgun flamer rocket minigun laser'.split())
 
 # ---- The legend ---------------------------------------------------------------------------------------------------
 FLOORS = set('.,:~')
@@ -416,6 +416,11 @@ class Level:
         for wpn in lv.get('weapons', []):
             if wpn not in WEAPONS:
                 self.bad('weapon %r does not exist' % wpn)
+        if 'secretGun' in lv:   # a gun the game hides behind a secret wall (js/items.js placeSecretGun)
+            if lv['secretGun'] not in WEAPONS:
+                self.bad('secret gun %r does not exist' % lv['secretGun'])
+            if not any('%' in r for r in rows):
+                self.bad('secret gun %r but the map has no secret wall' % lv['secretGun'])
         if not re.fullmatch(r'#[0-9a-fA-F]{6}', str(lv.get('fog', ''))):
             self.bad('fog %r is not a #rrggbb colour' % lv.get('fog'))
         used = Counter(c for r in rows for c in r)
@@ -545,7 +550,7 @@ class Level:
             used['*'], used['$'], used['h'], used['j'], used['a'], used['n']))
         ammo = ['%s %d' % (ITEMS[c], used[c]) for c in 'blpyz' if used[c]]
         out.append('  ammo: %s   barrels: %d (+%d toxic)   weapons: %s' % (
-            ', '.join(ammo) or 'none', used['0'], used['9'], ', '.join(lv.get('weapons', [])) or 'none'))
+            ', '.join(ammo) or 'none', used['0'], used['9'], ', '.join(lv.get('weapons', [])) or 'none') + ('   secret gun: %s' % lv['secretGun'] if lv.get('secretGun') else ''))
         doors = '%d doors, %d red, %d blue, %d yellow, %d exit' % (used['+'], used['1'], used['2'], used['3'],
                                                                    used['='])
         keys = getattr(self, 'key_order', [])
@@ -677,6 +682,12 @@ def main(argv):
             render(L, out)
             print('  picture:', out)
         print()
+    # every gun can be found somewhere (1.0.3): out in a level or behind a secret wall; the starters you always have
+    found = {w for lv in levels for w in lv.get('weapons', []) + ([lv['secretGun']] if lv.get('secretGun') else [])}
+    never = sorted(WEAPONS - found - {'knuckles', 'machete', 'pistol'})
+    if never:
+        print('PROBLEM: these guns can\'t be found in any level:', ', '.join(never))
+        failed += 1
     total = sum(sum(c in ZOMBIES for r in lv.get('map', []) for c in r) for lv in levels)
     print('%d levels, %d zombies in all. %s' % (len(levels), total,
                                                  'All levels pass.' if not failed else '%d with problems.' % failed))

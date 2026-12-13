@@ -308,7 +308,7 @@ function startLevel(i) {
   if (L.vehicle === 'truck') enterTruck(p);   // a driving level (js/vehicle.js)
   G.players = [p]; G.me = p;
   G.levelSnap = JSON.parse(JSON.stringify(save.player));
-  placeThings(L, things);
+  placeThings(L, things, start);
   setupProps();
   numberDecor();   // so Wi-Fi friends know which props are broken (js/netgame.js)
   if (isNet() && Net.isHost) NetGame.addFriends();
@@ -349,7 +349,7 @@ function levelDone() {
 // Died or quit: you keep the coins you picked up, everything else goes back to how it was at the start.
 function keepCoins() {
   if (!G.levelSnap) return;
-  save.player = JSON.parse(JSON.stringify(G.levelSnap));
+  save.player = keepGear(G.levelSnap, G.me);
   save.player.coins = G.levelSnap.coins + (G.runCoins || 0);
   writeSave();
 }
@@ -368,12 +368,26 @@ function resumeGame() {
   G.state = 'play';
   if (!touch.on) lockPointer(G.canvas);
 }
+// What you keep when a level is lost (you died, restarted or quit; 1.0.3, the owner: "if you're accumulating weapons
+// and ammo, you should definitely hold on to those"): every gun you found, and your ammo, grenades and armor as they
+// are now, but never less than you started the level with. start = the profile at the level start, p = the player.
+function keepGear(start, p) {
+  const out = JSON.parse(JSON.stringify(start));
+  if (!p || !Array.isArray(p.owned)) return out;
+  out.owned = [...new Set([...out.owned, ...p.owned.filter(id => typeof id === 'string' && own(WEAPONS, id))])];
+  out.had = [...new Set([...(out.had || []), ...out.owned])];
+  for (const k in AMMO) out.ammo[k] = Math.max(out.ammo[k] || 0, Math.min(ammoMax(out, k), (p.ammo && +p.ammo[k]) || 0));
+  out.grenades = Math.max(out.grenades || 0, Math.min(nadeMax(out), +p.grenades || 0));
+  out.armor = Math.max(out.armor || 0, Math.min(MAX_ARMOR, +p.armor || 0));
+  if (out.owned.includes(p.weapon)) out.weapon = p.weapon;
+  return out;
+}
 function showOver() {
   if (G.state !== 'play') return;
   G.state = 'over';
   keepCoins();
   unlockPointer();
-  $('overStats').textContent = `${G.kills} zombies beaten. You keep the ${G.runCoins} coins you picked up.`;
+  $('overStats').textContent = `${G.kills} zombies beaten. You keep the ${G.runCoins} coins you picked up, and every gun and all the ammo you found.`;
   show('over');
 }
 // The next level to play: the first one you haven't beaten.
