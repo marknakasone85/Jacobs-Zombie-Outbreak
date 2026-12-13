@@ -30,11 +30,13 @@ function migrateLevels(s) {
   out.unlocked = furthest + 1;
   out.best = {};
   if (s.best && typeof s.best === 'object') for (const k in s.best) { const j = to(+k); if (j >= 0) out.best[j] = s.best[k]; }
+  out.wins = {};
+  if (s.wins && typeof s.wins === 'object') for (const k in s.wins) { const j = to(+k); if (j >= 0) out.wins[j] = s.wins[k]; }
   return out;
 }
 function cleanSave(s) {
   s = migrateLevels(s);
-  const o = { v: 1, lvv: LEVEL_LAYOUT, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, aimAuto: false, bars: true, keysOff: false, music: false, tips: {}, player: newPlayerSave(), best: {} };
+  const o = { v: 1, lvv: LEVEL_LAYOUT, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, aimAuto: false, bars: true, keysOff: false, music: false, tips: {}, player: newPlayerSave(), best: {}, wins: {} };
   if (!s || typeof s !== 'object') return o;
   o.unlocked = clamp(int(s.unlocked, 1), 1, LEVELS.length);
   o.beaten = Array.isArray(s.beaten) ? [...new Set(s.beaten.filter(i => Number.isInteger(i) && i >= 0 && i < LEVELS.length))] : [];
@@ -56,9 +58,30 @@ function cleanSave(s) {
   o.player.armor = clamp(int(P.armor, 0), 0, MAX_ARMOR);
   o.player.maxHp = 100 + 25 * o.player.up.hp;
   o.player.weapon = typeof P.weapon === 'string' && o.player.owned.includes(P.weapon) ? P.weapon : 'pistol';
+  // which difficulties each level was beaten on (1.0.2): a number per level, one bit per difficulty (DIFF_IDS)
+  if (s.wins && typeof s.wins === 'object') for (let i = 0; i < LEVELS.length; i++) {
+    const v = int(own(s.wins, String(i)) ? s.wins[i] : 0, 0), m = v > 0 && v <= 15 ? v : 0;   // 1..15, nothing else
+    if (m) { o.wins[i] = m; if (!o.beaten.includes(i)) o.beaten.push(i); o.unlocked = Math.max(o.unlocked, Math.min(LEVELS.length, i + 2)); }
+  }
   if (s.best && typeof s.best === 'object') for (let i = 0; i < LEVELS.length; i++) { const b = s.best[i]; if (b && typeof b === 'object') o.best[i] = { kills: clamp(int(b.kills, 0), 0, 1e5), time: clamp(+b.time || 0, 0, 1e6), secrets: clamp(int(b.secrets, 0), 0, 99) }; }
   return o;
 }
+// The difficulties in order: a level's record in save.wins has bit k set when it was beaten on DIFF_IDS[k].
+const DIFF_IDS = ['easy', 'normal', 'hard', 'insane'];
+const DIFF_COLS = { easy: '#7CFC4A', normal: '#5ab0ff', hard: '#ff9a3a', insane: '#ff4a5a' };
+const wonOn = (i, d) => !!((save.wins[i] || 0) & (1 << DIFF_IDS.indexOf(d)));
+// Level i was beaten on difficulty d (null = an older Wi-Fi host that doesn't say): it opens the next level and goes in
+// the record. Returns true the first time it's beaten on that difficulty.
+function recordWin(i, d) {
+  if (!save.beaten.includes(i)) save.beaten.push(i);
+  save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, i + 2));
+  const k = DIFF_IDS.indexOf(d);
+  if (k < 0 || wonOn(i, d)) return false;
+  save.wins[i] = (save.wins[i] || 0) | (1 << k);
+  return true;
+}
+// The difficulty being played: the host's in a Wi-Fi game (a friend's own setting doesn't count there).
+const playDiff = () => (isNet() && Net.isGuest ? NetGame.hostDiff || 'normal' : save.diff);
 function loadSave() { try { return cleanSave(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { return cleanSave(null); } }
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* private browsing: no saving */ } }
 let save = cleanSave(null);
@@ -273,6 +296,7 @@ function buildWorld(i) {
   return { L, things, start };
 }
 function startLevel(i) {
+  G.firstOn = false;   // set when this level is beaten on this difficulty for the first time (levelDone)
   hideAll();
   const { L, things, start } = buildWorld(i);
   G.attract = null;
@@ -314,8 +338,7 @@ function levelDone() {
   G.state = 'win';
   Sound.play('levelup');
   save.player = { owned: p.owned.slice(), had: [...new Set([...(save.player.had || []), ...p.owned])], ammo: Object.assign({}, p.ammo), grenades: p.grenades, coins: p.coins, armor: p.armor, maxHp: p.maxHp, weapon: p.weapon, up: Object.assign({}, p.up) };
-  if (!save.beaten.includes(i)) save.beaten.push(i);
-  save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, i + 2));
+  G.firstOn = recordWin(i, save.diff);   // and which difficulty it was beaten on
   const b = save.best[i] || { kills: 0, time: 0, secrets: 0 };
   save.best[i] = { kills: Math.max(b.kills, G.kills), time: b.time ? Math.min(b.time, G.playT) : G.playT, secrets: Math.max(b.secrets, G.secretsFound) };
   writeSave();
@@ -428,14 +451,31 @@ function renderTitle() {
   $('titleCoins').textContent = save.player.coins;
 }
 function renderLevels() {
+  diffRow($('lvDiffRow'), () => { renderLevels(); renderTitle(); });
+  $('lvTally').innerHTML = DIFF_IDS.map(d => `<span style="color:${DIFF_COLS[d]}">${DIFFS[d].name} ${LEVELS.filter((L, i) => wonOn(i, d)).length}/${LEVELS.length}</span>`).join(' · ');
   $('levelList').innerHTML = LEVELS.map((L, i) => {
     const open = i < save.unlocked, done = save.beaten.includes(i), b = save.best[i];
     const zt = ZTYPES[L.boss];
     return `<button class="lvl${open ? '' : ' locked'}${done ? ' done' : ''}" data-i="${i}" ${open ? '' : 'disabled'}>
       <span class="ln">${i + 1}</span><span class="lt">${esc(L.name)}</span><span class="ls">${open ? esc(L.sub || '') : 'Locked: beat the level before it'}</span>
-      ${open && zt ? `<span class="lb">BOSS: ${esc(zt.name)}</span>` : ''}${done ? `<span class="lk">✓ ${b ? b.kills : 0} zombies · ${b ? b.secrets : 0} secrets</span>` : ''}</button>`;
+      ${open && zt ? `<span class="lb">BOSS: ${esc(zt.name)}</span>` : ''}${done ? `<span class="lk">✓ ${b ? b.kills : 0} zombies · ${b ? b.secrets : 0} secrets</span>` : ''}${open ? winBadges(i) : ''}</button>`;
   }).join('') + (save.beaten.includes(LEVELS.length - 1) ? '<div class="theend">THE END: You got the cure!</div>' : '');
   document.querySelectorAll('#levelList .lvl').forEach(b => b.onclick = () => { const i = +b.dataset.i; if (i < save.unlocked) { Sound.play('click'); goTo(i); } });
+}
+// A level's record: EASY NORMAL HARD INSANE, lit in their colour where it was beaten on that difficulty; the one you
+// are about to play on is outlined. Levels beaten before 1.0.2 didn't save the difficulty.
+function winBadges(i, d = save.diff) {
+  const old = save.beaten.includes(i) && !save.wins[i];
+  return `<span class="dbs">${DIFF_IDS.map(k => `<span class="db${wonOn(i, k) ? ' on' : ''}${k === d ? ' cur' : ''}" style="--dc:${DIFF_COLS[k]}">${wonOn(i, k) ? '✓ ' : ''}${DIFFS[k].name}</span>`).join('')}${old ? '<span class="dbold">beaten before difficulties were saved</span>' : ''}</span>`;
+}
+// The EASY / NORMAL / HARD / INSANE buttons in a row (title screen, levels screen, Wi-Fi lobby).
+function diffRow(box, after) {
+  if (!box) return;
+  if (!box.firstChild) box.innerHTML = DIFF_IDS.map(d => `<button data-d="${d}">${DIFFS[d].name}</button>`).join('');
+  box.querySelectorAll('button').forEach(b => {
+    b.classList.toggle('active', b.dataset.d === save.diff);
+    b.onclick = () => { save.diff = b.dataset.d; writeSave(); Sound.play('click'); after(); };
+  });
 }
 function renderPause() {
   $('sens').value = save.sens;
@@ -460,8 +500,10 @@ function showWin(final) {
   const nextL = LEVELS[i + 1];
   $('winSub').textContent = final ? 'You found the cure and saved everyone. Thanks for playing!' : `You escaped ${L.name}!` + (nextL ? ` Next stop: ${nextL.name}.` : ' Now get the cure out!');
   const mins = Math.floor(G.playT / 60), secs = Math.floor(G.playT % 60);
+  const dd = playDiff(), dname = (DIFFS[dd] || DIFFS.normal).name;
+  if (!final) $('winSub').textContent += G.firstOn ? ` First win on ${dname}!` : ` Beaten on ${dname}.`;
   $('winStats').innerHTML = final ? '<div class="credits">Game by <b>Jacob</b> (age 9), with his Dad<br>Made with Claude Code<br>Part 3 of Jacob\'s Zombie Survival<br><br>THE END... FOR NOW</div>' :
-    `<div class="stat"><b>${G.kills} / ${G.killGoal}</b><span>zombies</span></div><div class="stat"><b>${G.secretsFound} / ${G.secretsTotal}</b><span>secrets</span></div><div class="stat"><b>${G.headshots}</b><span>headshots</span></div><div class="stat"><b>${G.runCoins}</b><span>coins found</span></div><div class="stat"><b>${mins}:${String(secs).padStart(2, '0')}</b><span>time</span></div>`;
+    `<div class="stat"><b>${G.kills} / ${G.killGoal}</b><span>zombies</span></div><div class="stat"><b>${G.secretsFound} / ${G.secretsTotal}</b><span>secrets</span></div><div class="stat"><b>${G.headshots}</b><span>headshots</span></div><div class="stat"><b>${G.runCoins}</b><span>coins found</span></div><div class="stat"><b>${mins}:${String(secs).padStart(2, '0')}</b><span>time</span></div><div class="stat"><b style="color:${DIFF_COLS[dd] || '#fff'}">${dname}</b><span>difficulty</span></div>`;
   $('winGo').textContent = final ? 'BACK TO THE TITLE' : i >= LEVELS.length - 1 ? 'GET TO THE HELICOPTER!' : 'ON TO THE NEXT PLACE ▶';
   $('winTitle').style.display = final || isNet() ? 'none' : '';
   if (isNet()) {   // a Wi-Fi game: the host goes on, friends wait for them

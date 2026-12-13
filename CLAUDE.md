@@ -290,7 +290,8 @@ Artifact (a frame), not a double-clicked copy (it explains how to share).
   (`s.helloed`): a resent hello (a reconnect, or sent on purpose) never refills anything. `prof` (shopping on their
   own device between levels, with READY) is taken only in 'shop', 'lobby', 'map' and 'win', never during a level. Both
   go through `cleanProfile` = `cleanSave`'s checks. A friend saves what they earned when the level is won (or their
-  coins when everyone is down) and the levels they won with friends open on their device too (`won`).
+  coins when everyone is down) and the levels they won with friends open on their device too (`won`), saved on the
+  host's difficulty (`wd` [level, difficulty] per friend and `df` the host's difficulty, 1.0.2).
 - **Checking on a friend's device** (`NetGame.apply`/`world`): every number through `nNum`/`nInt` with limits, every
   name through `pickOf` or `own()` (zombie types, skins via `zombieArt`, effect pictures must be in `SPR`, sound names
   via Sound's own check, tips via `TIPS`, light kinds and colours by pattern), every list through `nList(v, max)`.
@@ -461,6 +462,9 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   mounted gun and the horde (1.0)"), rooftops/balconies/stands/catwalks in six levels, the sound pass ("Sounds (1.0)"),
   and the Wi-Fi host app ("The Wi-Fi host app (1.0)"). The owner asked to keep this work local and push it all at once
   at the end (they played from GitHub meanwhile); after 1.0 the usual sync-after-each-change rule applies again.
+- Version 1.0.2 (2026-12-13): a record of which difficulty each level was beaten on, and the difficulty picked on
+  the levels screen (the owner: "I can't really get good record keeping on what level was beat on what difficulty...
+  so you can select the level but also the difficulty"). See "The difficulty record (1.0.2)".
 - Version 1.0.1 (2026-12-13, the owner after the first Wi-Fi game on two computers): "with the chain gun shooting them...
   they shouldn't stand there and flicker... they should just kind of get frozen and shot up... after the life leaves
   them... fill up with a bunch of holes and fall on the ground... the minigun's turning them into some like ghost".
@@ -578,6 +582,27 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   moving the mouse over the game still turns). Touch buttons are `TBTN` (HUD pixels).
 - Sounds: js/audio.js is Part 1's sound engine; positions are `{x, y}` in the world (`where()` pans by angle and
   fades with distance). New sounds go in `FX` (door, locked, pickup, keycard, secret, armor, step were added here).
+
+## The difficulty record (1.0.2)
+- `save.wins[i]` = a number 1-15 per level: bit k set = beaten on `DIFF_IDS[k]` (easy, normal, hard, insane). `cleanSave`
+  takes only 1-15 per real level (a win there also counts as beaten and opens the next level); `migrateLevels` moves
+  it with `best`. `save.beaten` stays (it opens levels). Levels beaten before 1.0.2 have no difficulty: the levels
+  screen says "beaten before difficulties were saved" (nothing is guessed).
+- `recordWin(i, d)` (game.js) is the one place a win is written (levelDone, and netMarkBeaten for Wi-Fi friends); it
+  returns true the first time on that difficulty (`G.firstOn`: "First win on HARD!" on the win screen, otherwise
+  "Beaten on HARD.", plus a difficulty box). The difficulty can only change outside a level, so `save.diff` at
+  levelDone is the one played.
+- Screens: `diffRow(box, after)` makes the EASY/NORMAL/HARD/INSANE buttons (levels screen `lvDiffRow`, Wi-Fi lobby
+  `lDiffRow` for the host; the title screen keeps its own `diffRow` buttons, all three change `save.diff`).
+  `winBadges(i)` = the four badges on a level card (✓ and lit in `DIFF_COLS` where beaten, the one you'll play on
+  outlined); `lvTally` counts each difficulty. A friend's lobby says the host's difficulty (`lDiffNote`).
+- Wi-Fi: the host keeps `wonD` per friend and sends `wd` (lists of [level, difficulty index]) and `df`; a friend checks
+  them with `nList`/`pickOf` and records only new ones. `won` (levels only) is still sent for copies from before
+  1.0.2. `playDiff()` = the host's difficulty on a friend's device, `save.diff` otherwise.
+- Tested 2026-12-13: an old save (three levels beaten) shows the note; wins on EASY, again on EASY, on INSANE and on
+  NORMAL saved and survived a reload; the levels screen on a computer and a sideways phone (812x375); Wi-Fi on 8831:
+  the host on HARD won level 1, the friend (set to EASY) got it saved on HARD with "First win on HARD!"; booby-trapped
+  `wd`/`df` and save values (negative, 1e20, text, `__proto__`) ignored.
 
 ## Bullet holes and falling down (1.0.1)
 - Why: the minigun set `z.flash` (a white whitening) on every one of its 22 hits a second and flipped the sprite left

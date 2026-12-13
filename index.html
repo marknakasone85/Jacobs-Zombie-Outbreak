@@ -58,6 +58,8 @@
       <p class="lead">You're in! The host picks the level. (Code <b id="lGuestCode"></b>)</p>
     </div>
     <div class="lplayers" id="lPlayers"></div>
+    <div class="diffpick" id="lDiffPick"><span class="dl">PLAY ON</span><div class="mode" id="lDiffRow"></div></div>
+    <p class="lead" id="lDiffNote"></p>
     <div class="levels" id="lLevels"></div>
     <div class="row"><button class="btn alt" id="lLeave">LEAVE</button></div>
   </div>
@@ -77,7 +79,9 @@
 <div class="overlay" id="levels">
   <div class="panel wide">
     <h2>THE ROAD TO THE CURE</h2>
-    <p class="sub">Beat a level to open the next one. You can play any open level again.</p>
+    <p class="sub">Beat a level to open the next one. You can play any open level again, on any difficulty.</p>
+    <div class="diffpick"><span class="dl">PLAY ON</span><div class="mode" id="lvDiffRow"></div></div>
+    <p class="sub tally" id="lvTally"></p>
     <div class="levels" id="levelList"></div>
     <div class="row"><button class="btn alt" id="levelsBack">BACK</button></div>
   </div>

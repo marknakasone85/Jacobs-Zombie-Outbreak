@@ -14,7 +14,8 @@ hospital, the streets, a police station, the subway, a school, a shopping mall, 
 the airport, a drive down the highway in a pickup truck and an army bunker, down into the secret lab under the old
 army base.
 
-**Version 1.0.1**: bullets leave holes in the zombies, the minigun and the mounted gun hold them twitching in place, and
+**Version 1.0.2**: the levels screen keeps a record of which difficulty you beat each level on, and you pick the
+difficulty right there. **Version 1.0.1**: bullets leave holes in the zombies, the minigun and the mounted gun hold them twitching in place, and
 a zombie that dies falls over and stays down.
 
 **Version 1.0, the final Part 3**: the high ground. Climb stairs onto rooftops, balconies, catwalks and the stands
@@ -60,7 +61,10 @@ Game by Jacob (age 9) with his Dad. Made with Claude Code.
 - **On your own computer:** download the folder from GitHub (**Code** → **Download ZIP**), unzip it and double-click
   `index.html`. Nothing to install, no internet needed: every picture and sound is made by the game itself.
 
-Your progress is saved in the web browser you play in.
+Your progress is saved in the web browser you play in (the GitHub page, a downloaded copy and the home Wi-Fi
+share each keep their own). **LEVELS** shows every level with EASY, NORMAL, HARD and INSANE: each one gets a ✓ in
+its colour when you beat that level on that difficulty, with a count for each difficulty at the top. Pick the
+difficulty right there (PLAY ON), then the level. Wi-Fi friends get the win on the host's difficulty.
 
 ## Play with friends on Wi-Fi
 Up to 4 players, each on their own computer, tablet or phone, all on the same home Wi-Fi (like Parts 1 and 2).

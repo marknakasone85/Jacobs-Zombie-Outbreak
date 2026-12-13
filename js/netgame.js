@@ -30,7 +30,8 @@ const profileOf = p => ({ owned: p.owned.slice(), had: [...new Set([...(p.had ||
 const isNet = () => typeof Net !== 'undefined' && Net.active;
 
 const NetGame = {
-  slots: {},     // host: id -> { id, prof, seen, ready, helloed, won: [] }
+  slots: {},     // host: id -> { id, prof, seen, ready, helloed, won: [], wonD: [] }
+  hostDiff: 'normal',   // friend: the difficulty the host plays on (snapshot df)
   seq: 0, sendT: 0, keyT: 0, rec: null,
   // friend's side
   lastN: 0, inT: 0, hbT: 0, acts: [], fireLatch: false, tp: -1, lobby: [], ready: false, menu: false, built: -1,
@@ -39,7 +40,7 @@ const NetGame = {
   async host() {
     await Net.host();
     Net.onMessage = (m, from) => this.hostMessage(m, from);
-    this.slots = { 0: { id: 0, prof: save.player, ready: true, won: [] } };
+    this.slots = { 0: { id: 0, prof: save.player, ready: true, won: [], wonD: [] } };
     this.seq = Math.floor(Math.random() * 1000) * 10000;   // friends who were in an older game see the numbers jump
     startHostTicker();
     this.toLobby();
@@ -52,7 +53,7 @@ const NetGame = {
   },
   guestSlots() { return Object.values(this.slots).filter(s => s.id !== 0); },
   addSlot(id) {
-    if (!this.slots[id]) this.slots[id] = { id, prof: newPlayerSave(), seen: performance.now(), ready: false, won: [] };
+    if (!this.slots[id]) this.slots[id] = { id, prof: newPlayerSave(), seen: performance.now(), ready: false, won: [], wonD: [] };
     return this.slots[id];
   },
   // A friend's player in the level, next to the host (startLevel) or next to a teammate (joining in the middle).
@@ -167,6 +168,8 @@ const NetGame = {
     if (G.state === 'lobby') s.lb = Object.values(this.slots).map(sl => [sl.id, sl.prof.coins]);
     if (G.state === 'shop') s.rd = this.guestSlots().filter(sl => sl.ready).map(sl => sl.id);
     s.won = Object.fromEntries(this.guestSlots().filter(sl => sl.won.length).map(sl => [sl.id, sl.won]));
+    s.wd = Object.fromEntries(this.guestSlots().filter(sl => sl.wonD.length).map(sl => [sl.id, sl.wonD]));   // [level, difficulty] (1.0.2)
+    s.df = DIFF_IDS.indexOf(save.diff);   // the host's difficulty
     if (!G.map || !['play', 'win', 'over'].includes(G.state)) return s;
     s.g = [G.kills, G.killGoal, r2(G.playT), G.bossAlive ? 1 : 0, G.boss && G.boss.state !== 'dead' ? G.boss.id : 0, G.secretsFound, G.headshots || 0, G.bossDownAt === undefined ? -1 : r1(G.bossDownAt)];
     s.ky = ['red', 'blue', 'yellow'].filter(k => G.players.some(p => p.keys[k]));
@@ -219,7 +222,9 @@ const NetGame = {
       const s = this.slots[p.id];
       if (!s || s.id === 0) continue;
       s.prof = cleanProfile(profileOf(p));
-      if (!s.won.includes(i)) s.won.push(i);
+      if (!s.won.includes(i)) s.won.push(i);   // (for copies from before 1.0.2)
+      const k = DIFF_IDS.indexOf(save.diff);
+      if (!s.wonD.some(w => w[0] === i && w[1] === k)) s.wonD.push([i, k]);   // which level, on which difficulty
     }
   },
   levelLost() {   // everyone keeps the coins they picked up; guns, ammo and armor go back to how they were at the start
@@ -250,6 +255,7 @@ const NetGame = {
   // the snapshots).
   buildLevel(lv) {
     const { L, things, start } = buildWorld(lv);
+    G.firstOn = false;
     G.attract = null;
     const me = makePlayer(Net.id, save.player);
     Object.assign(me, { x: start.x, y: start.y, a: start.a, walkT: 0 });
@@ -279,7 +285,13 @@ const NetGame = {
     }
     if (st === 'shop') this.readyIds = nList(s.rd, 3, false).filter(Number.isInteger);
     const won = s.won && typeof s.won === 'object' && own(s.won, String(Net.id)) ? s.won[Net.id] : null;
-    for (const i of nList(won, LEVELS.length, false)) if (Number.isInteger(i) && i >= 0 && i < LEVELS.length && !save.beaten.includes(i)) netMarkBeaten(i);
+    for (const i of nList(won, LEVELS.length, false)) if (Number.isInteger(i) && i >= 0 && i < LEVELS.length && !save.beaten.includes(i)) netMarkBeaten(i, null);
+    this.hostDiff = pickOf(DIFF_IDS, s.df, 'normal');
+    const wd = s.wd && typeof s.wd === 'object' && own(s.wd, String(Net.id)) ? s.wd[Net.id] : null;
+    for (const w of nList(wd, LEVELS.length * DIFF_IDS.length)) {   // the levels I beat with them, and on which difficulty
+      const i = w[0], d = pickOf(DIFF_IDS, w[1], null);
+      if (Number.isInteger(i) && i >= 0 && i < LEVELS.length && d && !wonOn(i, d) && netMarkBeaten(i, d) && i === lv) G.firstOn = true;
+    }
     if (['play', 'win', 'over'].includes(st)) {
       if (this.built !== lv || !G.map || G.lv !== lv) this.buildLevel(lv);
       this.world(s);
@@ -628,10 +640,10 @@ function netItem(kind, name, x, y, n) {
   return null;
 }
 // Friend: what the host says the levels I beat with them are (they open on my device too).
-function netMarkBeaten(i) {
-  if (!save.beaten.includes(i)) save.beaten.push(i);
-  save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, i + 2));
+function netMarkBeaten(i, d) {
+  const first = recordWin(i, d);
   writeSave();
+  return first;
 }
 // Host: everyone is down: the level starts again (each keeps the coins they picked up).
 function netAllDown() {
@@ -647,7 +659,7 @@ function netAllDown() {
 function renderLobby(quiet) {
   const host = Net.isHost;
   const people = host ? Object.values(NetGame.slots).map(s => [s.id, s.prof.coins]) : NetGame.lobby;
-  const key = JSON.stringify([host, people, save.unlocked, Net.code]);
+  const key = JSON.stringify([host, people, save.unlocked, Net.code, save.diff, NetGame.hostDiff, save.wins]);
   if (quiet && key === renderLobby.key) return;
   renderLobby.key = key;
   $('lobbyHost').style.display = host ? '' : 'none';
@@ -662,10 +674,13 @@ function renderLobby(quiet) {
     return `<div class="lp"><span class="ptag p${id + 1}">P${id + 1}</span>${id === 0 ? 'Host' : 'Player ' + (id + 1)}${me ? ' (you)' : ''}<span class="lpc"><span class="coin"></span>${Number(p[1]) | 0}</span></div>`;
   }).join('');
   const box = $('lLevels');
+  $('lDiffPick').style.display = host ? '' : 'none';
+  $('lDiffNote').innerHTML = host ? '' : `The host plays on <b style="color:${DIFF_COLS[NetGame.hostDiff]}">${DIFFS[NetGame.hostDiff].name}</b>. Your wins are saved on that difficulty.`;
+  if (host) diffRow($('lDiffRow'), () => renderLobby());
   if (!host) { box.innerHTML = ''; return; }
   box.innerHTML = LEVELS.map((L, i) => {
     const open = i < save.unlocked, done = save.beaten.includes(i);
-    return `<button class="lvl${open ? '' : ' locked'}${done ? ' done' : ''}" data-i="${i}" ${open ? '' : 'disabled'}><span class="ln">${i + 1}</span><span class="lt">${esc(L.name)}</span><span class="ls">${open ? esc(L.sub || '') : 'Locked'}</span></button>`;
+    return `<button class="lvl${open ? '' : ' locked'}${done ? ' done' : ''}" data-i="${i}" ${open ? '' : 'disabled'}><span class="ln">${i + 1}</span><span class="lt">${esc(L.name)}</span><span class="ls">${open ? esc(L.sub || '') : 'Locked'}</span>${open ? winBadges(i) : ''}</button>`;
   }).join('');
   box.querySelectorAll('.lvl').forEach(b => b.onclick = () => { const i = +b.dataset.i; if (i < save.unlocked) { Sound.init(); Sound.play('click'); goTo(i); } });
 }
