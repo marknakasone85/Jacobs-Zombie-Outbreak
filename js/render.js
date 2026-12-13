@@ -17,6 +17,19 @@ const View = (() => {
   let eye = EYE;   // the camera's height this frame (cam.eye: lower when you're on the ground, the death camera)
   let cv = null, vc = null, img = null, buf = null;
   const zbuf = new Float32Array(RW);
+  // Part of a column hidden (1.0, ledges and low walls you can see over): anything farther than occD hides its rows
+  // from occY down. Up to OCC_K per column, nearest first.
+  const OCC_K = 12, occD = new Float32Array(RW * OCC_K), occY = new Int16Array(RW * OCC_K), occN = new Uint8Array(RW);
+  function pushOcc(x, d, y) {
+    const n = occN[x], j = x * OCC_K + Math.min(n, OCC_K - 1);
+    if (n >= OCC_K) { occY[j] = Math.min(occY[j], y); return; }
+    occD[j] = d; occY[j] = y; occN[x] = n + 1;
+  }
+  // The first row hidden in column x for something at distance d (RH = nothing hidden).
+  function occBottom(x, d) {
+    for (let j = x * OCC_K + occN[x] - 1; j >= x * OCC_K; j--) if (occD[j] < d) return occY[j];
+    return RH;
+  }
   const camX = new Float32Array(RW);
   for (let x = 0; x < RW; x++) camX[x] = (2 * x + 1) / RW - 1;
   const LUT = new Uint16Array(1025);      // fog (0..256: 256 = no fog) by distance * 16
@@ -79,7 +92,7 @@ const View = (() => {
   const NO_TALL = new Float32Array(4096).fill(1);
   // cam = { x, y, a, hz (horizon row), flash (0..1) }
   function draw(cam) {
-    eye = clamp(cam.eye ?? EYE, 0.05, 0.92);
+    eye = clamp(cam.eye ?? EYE, 0.05, RAISED_MAX + 0.9);   // (above 1 only up on a ledge outdoors)
     const zoom = clamp(cam.zoom || 1, 1, 4); focal = FOCAL * zoom; plane = PLANE / zoom;
     const M = G.map, L = G.level, w = M.w, h = M.h;
     setFog(L, cam.flash || 0);
@@ -106,6 +119,11 @@ const View = (() => {
       const isFloor = y >= hz;
       const dy = isFloor ? y - hz + 0.5 : hz - y - 0.5;
       if (dy <= 0.01) continue;
+      if (!isFloor && eye > 0.97) {   // up high on a ledge: no ceiling can be above you, only the sky
+        const sr = sky ? clamp(sky.h - 1 - Math.floor((hz - y) * 1.05), 0, sky.h - 1) * sky.w : 0, ov = sky && Math.floor((hz - y) * 1.05) > sky.h - 1;
+        for (let x = 0; x < RW; x++) buf[y * RW + x] = sky ? (ov ? skyTop : sky.px[sr + skyCol[x]]) : 0xff080808;
+        continue;
+      }
       const rowD = (isFloor ? eye : 1 - eye) * focal / dy;
       const l = light(rowD), fa = flashAt(rowD);
       const stX = rowD * (r1x - r0x) / RW, stY = rowD * (r1y - r0y) / RW;
@@ -138,26 +156,75 @@ const View = (() => {
     // Walking from the street into a doorway, the building front above the door (the "lintel") is drawn too.
     const doorArr = M.door, outA = M.out, tallH = G.tallH || NO_TALL, anyTall = G.maxTall > 1;
     const camI = cellAt(px, py), camOut = camI >= 0 ? outA[camI] : 0;
+    const R = !!M.anyRaised || eye > 0.97, fhA = M.fh, high = eye > 1.001;
+    const roofP = high ? TEXLIST[G.roofTex ?? texId('concrete_dark')].px : null;
+    occN.fill(0);
+    // The top of something raised (a ledge, a stair, a wall or roof you look down on) between distances tIn and tOut
+    // along this column's ray, at height hgt, rows clipTop..clip-1 only.
+    function cap(x, tIn, tOut, hgt, texP, rdx, rdy, clipTop, clip) {
+      const e = eye - hgt; if (e <= 0.001) return;
+      const yNear = tIn < 0.02 ? RH + 1 : hz + e * focal / tIn, yFar = hz + e * focal / tOut;
+      const y0 = Math.max(0, Math.ceil(clipTop - 0.5), Math.ceil(yFar - 0.5)), y1 = Math.min(RH - 1, clip - 1, Math.floor(yNear - 0.5));
+      for (let y = y0; y <= y1; y++) {
+        const d = e * focal / (y + 0.5 - hz), fx = px + rdx * d, fy = py + rdy * d;
+        const tx = ((fx - Math.floor(fx)) * TEXS) & 63, ty = ((fy - Math.floor(fy)) * TEXS) & 63;
+        buf[y * RW + x] = lit(texP[ty * TEXS + tx], light(d), lightIdx(fx, fy), flashAt(d));
+      }
+    }
+    // A doorway into a building with a tall front: how tall the wall above it is (the tallest wall it reaches going
+    // sideways, so a wide opening gets the wall above its middle too) and that wall's texture.
+    const LINTEL = [1, 0];
+    function lintel(i, st) {
+      let lh = 1, lt = 0;
+      for (const s of [st, -st]) for (let k = 1, j = i + s; k <= 4 && j >= 0 && j < kind.length; k++, j += s) {
+        if (kind[j] === K_WALL) { if (tallH[M.tex[j]] > lh) { lh = tallH[M.tex[j]]; lt = M.tex[j]; } break; }
+        if (outA[j]) break;   // out in the street again: not part of this doorway
+      }
+      LINTEL[0] = lh; LINTEL[1] = lt;
+      return LINTEL;
+    }
     for (let x = 0; x < RW; x++) {
       const rdx = dirX + plX * camX[x], rdy = dirY + plY * camX[x];
       let mx = px | 0, my = py | 0;
       const ddx = Math.abs(1 / (rdx || 1e-9)), ddy = Math.abs(1 / (rdy || 1e-9));
       const sx = rdx < 0 ? -1 : 1, sy = rdy < 0 ? -1 : 1;
       let sdx = (rdx < 0 ? px - mx : mx + 1 - px) * ddx, sdy = (rdy < 0 ? py - my : my + 1 - py) * ddy;
-      let side = 0, prevDoor = false, first = true, prevOut = camOut;
+      let side = 0, prevDoor = false, prevOut = camOut;
       let clip = RH, clipTop = 0;   // rows >= clip are drawn already (nearer walls); rows < clipTop are hidden (above a doorway)
       zbuf[x] = 64;
+      let prevH = R && camI >= 0 ? fhA[camI] : 0;   // how high the floor of the last cell was (ledges, 1.0)
+      if (prevH > 0 && eye > prevH) { const tOut = Math.min(sdx, sdy); cap(x, 0, tOut, prevH, TEXLIST[M.ftop[camI]].px, rdx, rdy, clipTop, clip); const fr = hz + (eye - prevH) * focal / tOut; if (fr < clip) { clip = Math.max(0, Math.ceil(fr - 0.5)); pushOcc(x, tOut, clip); } }
       for (let n = 0; n < 160; n++) {
         let t;
         if (sdx < sdy) { t = sdx; sdx += ddx; mx += sx; side = 0; } else { t = sdy; sdy += ddy; my += sy; side = 1; }
         if (mx < 0 || my < 0 || mx >= w || my >= h || t > 48) break;
+        if (clip <= clipTop) break;
         const i = my * w + mx, k = kind[i];
+        if (R && k !== K_WALL) {   // a raised floor: its side from the lower floor up, then its top if you're above it
+          const fh = k === K_OPEN ? fhA[i] : 0, tOut = Math.min(sdx, sdy);
+          if (fh > prevH + 0.001) {
+            let wx = side === 0 ? py + t * rdy : px + t * rdx; wx -= Math.floor(wx);
+            if ((side === 0 && rdx < 0) || (side === 1 && rdy > 0)) wx = 1 - wx;
+            span(x, t, side, wx, TEXLIST[M.fside[i]].px, fh, prevH, clipTop, clip, null, lightIdx(px + rdx * (t - 0.02), py + rdy * (t - 0.02)));
+            const ft = hz - (fh - eye) * focal / t;
+            if (ft < clip) { clip = Math.max(0, Math.ceil(ft - 0.5)); pushOcc(x, t, clip); }
+          }
+          if (fh > 0 && eye > fh) {
+            cap(x, t, tOut, fh, TEXLIST[M.ftop[i]].px, rdx, rdy, clipTop, clip);
+            const fr = hz + (eye - fh) * focal / tOut;
+            if (fr < clip) { clip = Math.max(0, Math.ceil(fr - 0.5)); pushOcc(x, tOut, clip); }
+          }
+          if (high && !outA[i] && k === K_OPEN) {   // looking down on a building's roof
+            cap(x, t, tOut, 1, roofP, rdx, rdy, clipTop, clip);
+            const fr = hz + (eye - 1) * focal / tOut;
+            if (fr < clip) { clip = Math.max(0, Math.ceil(fr - 0.5)); pushOcc(x, tOut, clip); }
+          }
+          prevH = fh;
+        }
         if (k === K_OPEN) {
           const isOut = outA[i];
           if (anyTall && prevOut && !isOut) {   // from the street into a building: the wall above the doorway
-            const nb = side === 0 ? [i - w, i + w] : [i - 1, i + 1];
-            let lh = 1, lt = 0;
-            for (const j of nb) if (j >= 0 && j < kind.length && kind[j] === K_WALL && tallH[M.tex[j]] > lh) { lh = tallH[M.tex[j]]; lt = M.tex[j]; }
+            const [lh, lt] = lintel(i, side === 0 ? w : 1);
             if (lh > 1) {
               let wx = side === 0 ? py + t * rdy : px + t * rdx; wx -= Math.floor(wx);
               if ((side === 0 && rdx < 0) || (side === 1 && rdy > 0)) wx = 1 - wx;   // so words on walls read the right way
@@ -173,12 +240,22 @@ const View = (() => {
           let wx = side === 0 ? py + t * rdy : px + t * rdx; wx -= Math.floor(wx);
           if ((side === 0 && rdx < 0) || (side === 1 && rdy > 0)) wx = 1 - wx;   // so words on walls read the right way
           const ti = prevDoor ? prevDoor.jamb : M.tex[i];
-          const hh = prevOut && anyTall && !prevDoor ? tallH[M.tex[i]] : 1, tb = t - 0.02;
-          span(x, t, side, wx, TEXLIST[ti].px, hh, 0, clipTop, clip, hh > 1 ? TEXLIST[G.tallUp[ti] ?? ti].px : null, lightIdx(px + rdx * tb, py + rdy * tb));
-          if (first) { zbuf[x] = t; first = false; }
+          const hh = (prevOut || high) && anyTall && !prevDoor ? tallH[M.tex[i]] : 1, tb = t - 0.02;
+          if (hh > prevH) span(x, t, side, wx, TEXLIST[ti].px, hh, prevH, clipTop, clip, hh > 1 ? TEXLIST[G.tallUp[ti] ?? ti].px : null, lightIdx(px + rdx * tb, py + rdy * tb));
           const top = hz - (hh - eye) * focal / t;
           if (top < clip) clip = Math.max(0, Math.ceil(top - 0.5));
-          if (!anyTall || !prevOut || hh >= G.maxTall || clip <= clipTop) break;
+          if (eye > hh) {   // up on a ledge: you see the top of the wall, and over it
+            const tOut = Math.min(sdx, sdy);
+            pushOcc(x, t, clip);
+            cap(x, t, tOut, hh, TEXLIST[ti].px, rdx, rdy, clipTop, clip);
+            const fr = hz + (eye - hh) * focal / tOut;
+            if (fr < clip) clip = Math.max(0, Math.ceil(fr - 0.5));
+            pushOcc(x, tOut, clip);
+            prevH = hh; prevDoor = false; prevOut = 1;
+            continue;
+          }
+          if (!anyTall || !prevOut || hh >= G.maxTall || clip <= clipTop) { zbuf[x] = t; break; }
+          pushOcc(x, t, clip);
           prevDoor = false;   // keep going: a taller wall behind may show above this one
           continue;
         }
@@ -186,9 +263,7 @@ const View = (() => {
         const d = doorArr[i];
         const across = d.axis === 'x' ? 0 : 1;
         if (anyTall && prevOut && !outA[i]) {   // a doorway in a tall building front: draw the wall above it
-          const nb = across === 0 ? [i - w, i + w] : [i - 1, i + 1];
-          let lh = 1, lt = 0;
-          for (const j of nb) if (j >= 0 && j < kind.length && kind[j] === K_WALL && tallH[M.tex[j]] > lh) { lh = tallH[M.tex[j]]; lt = M.tex[j]; }
+          const [lh, lt] = lintel(i, across === 0 ? w : 1);
           if (lh > 1) {
             let wx = side === 0 ? py + t * rdy : px + t * rdx; wx -= Math.floor(wx);
             if ((side === 0 && rdx < 0) || (side === 1 && rdy > 0)) wx = 1 - wx;   // so words on walls read the right way
@@ -206,7 +281,13 @@ const View = (() => {
         if ((across === 0 && rdx < 0) || (across === 1 && rdy > 0)) u = 1 - u;
         u = clamp(u, 0, 0.999);
         span(x, tm, side, u, TEXLIST[d.exit && !G.bossAlive && d.texOpen !== undefined ? d.texOpen : d.tex].px, 1, 0, clipTop, clip, null, lightIdx(px + rdx * (tm - 0.02), py + rdy * (tm - 0.02)));
-        if (first) { zbuf[x] = tm; first = false; }
+        if (high) {   // up high you see over a door too
+          const top = hz - (1 - eye) * focal / tm;
+          if (top < clip) clip = Math.max(0, Math.ceil(top - 0.5));
+          pushOcc(x, tm, clip); prevH = 0;
+          continue;
+        }
+        zbuf[x] = tm;
         break;
       }
     }
@@ -241,7 +322,7 @@ const View = (() => {
         const f = i / n, xx = Math.round(xA + (xB - xA) * f), yy = Math.round(yA + (yB - yA) * f);
         if (xx < 0 || xx >= RW || yy < 0 || yy >= RH) continue;
         const iz = iA + (iB - iA) * f, d = 1 / iz;
-        if (zbuf[xx] < d) continue;
+        if (zbuf[xx] < d || yy >= occBottom(xx, d)) continue;
         const u = ((uA * iA) * (1 - f) + (uB * iB) * f) / iz;   // 0 at the tail, 1 at the head (perspective-correct)
         const a = alpha * (0.3 + 0.7 * u), cr = ((tail & 255) + ((head & 255) - (tail & 255)) * u), cg = (((tail >> 8) & 255) + (((head >> 8) & 255) - ((tail >> 8) & 255)) * u), cb = (((tail >> 16) & 255) + (((head >> 16) & 255) - ((tail >> 16) & 255)) * u);
         const wide = d < s.wide ? 2 : 1;   // thicker up close
@@ -259,7 +340,7 @@ const View = (() => {
         const sz = Math.min(14 * VS, Math.max(1, s.size * k)), bx = scr - sz / 2, by = hz + (eye - s.z) * k - sz / 2;
         const x0 = Math.max(0, bx | 0), x1 = Math.min(RW - 1, (bx + sz) | 0), yA = Math.max(0, by | 0), yB = Math.min(RH - 1, (by + sz) | 0);
         const c = s.glow ? s.col : lit(s.col, light(depth), lightIdx(s.x, s.y), flashAt(depth));
-        for (let xx = x0; xx <= x1; xx++) { if (zbuf[xx] < depth) continue; for (let yy = yA; yy <= yB; yy++) buf[yy * RW + xx] = c; }
+        for (let xx = x0; xx <= x1; xx++) { if (zbuf[xx] < depth) continue; const yE = Math.min(yB, occBottom(xx, depth) - 1); for (let yy = yA; yy <= yE; yy++) buf[yy * RW + xx] = c; }
         continue;
       }
       const p = s.pic; if (!p) continue;
@@ -277,7 +358,8 @@ const View = (() => {
         if (zbuf[xx] < depth) continue;
         let tu = ((xx + 0.5 - left) * du) | 0; if (tu >= pw) tu = pw - 1; if (flip) tu = pw - 1 - tu;
         let tv = (y0 + 0.5 - topY) * dv;
-        for (let yy = y0; yy <= y1; yy++, tv += dv) {
+        const yE = Math.min(y1, occBottom(xx, depth) - 1);   // behind the edge of a ledge or a low wall
+        for (let yy = y0; yy <= yE; yy++, tv += dv) {
           const c = px2[(tv | 0) * pw + tu];
           if (!c) continue;
           let o = lit(c, l, li, fa);
@@ -312,7 +394,7 @@ const View = (() => {
     if (d < 0.2) return null;
     const sx = (RW / 2) * (1 + t / d), sy = L.hz + (eye - z) * focal / d;
     if (sx < -40 || sx > RW + 40) return null;
-    if (wallCheck) { const col = clamp(Math.round(sx), 0, RW - 1); if (zbuf[col] < d - 0.3) return null; }
+    if (wallCheck) { const col = clamp(Math.round(sx), 0, RW - 1); if (zbuf[col] < d - 0.3 || sy > occBottom(col, d - 0.3) + 4) return null; }
     return { x: sx, y: sy, d };
   }
   return { init, draw, canvas, ctx, zbuf, project, focal: () => focal };

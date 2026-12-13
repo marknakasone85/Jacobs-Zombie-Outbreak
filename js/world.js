@@ -44,6 +44,7 @@ function loadMap(L) {
   const M = {
     w, h, kind: new Uint8Array(n), tex: new Uint16Array(n), floor: new Int32Array(n), ceil: new Int32Array(n),
     water: new Uint8Array(n), seen: new Uint8Array(n), door: new Array(n).fill(null), out: new Uint8Array(n),
+    fh: new Float32Array(n), ftop: new Int32Array(n), fside: new Int32Array(n),   // raised floors (ledges, stairs: loadRaised)
   };
   const wallTex = ch => texId((L.walls && own(L.walls, ch) && L.walls[ch]) || (L.walls && L.walls['#']) || 'concrete');
   // Which floor each walkable cell has: its own char, or (things and doors) what most of its neighbours have.
@@ -95,8 +96,78 @@ function loadMap(L) {
     if (ch === '@') { start = { x: x + 0.5, y: y + 0.5, a: (L.face || 0) * Math.PI / 180 }; continue; }
     if (!FLOORS.includes(ch)) things.push({ ch, x: x + 0.5, y: y + 0.5 });
   }
+  loadRaised(L, M, w, h);
   return { map: M, things, start };
 }
+// ---- Ledges, stairs and the high ground (1.0) ----
+// L.raised = rows like the map (same size): '1'..'8' = a floor raised by that many quarters of a wall (4 = as high as
+// a wall, 8 = twice), anything else = the ground. Stairs are cells going up a quarter at a time (a body walks up
+// STEP at most). The tops use L.ledge.top, the sides L.ledge.side; L.ledges = { char: [height, top, side] } adds
+// kinds with their own textures (a truck's trailer, a rooftop). Indoors (under a ceiling) a floor may only be raised
+// a quarter (the ceiling stays at 1).
+const STEP = 0.3;
+const RAISED_MAX = 2;
+function loadRaised(L, M, w, h) {
+  M.anyRaised = false;
+  if (!Array.isArray(L.raised)) return;
+  const lg = L.ledge || {}, top = texId(lg.top || 'concrete_floor'), side = texId(lg.side || 'concrete');
+  const kinds = table({});
+  if (L.ledges) for (const ch in L.ledges) if (own(L.ledges, ch)) { const k = L.ledges[ch]; kinds[ch] = [Number(k[0]) || 0, texId(k[1] || lg.top || 'concrete_floor'), texId(k[2] || lg.side || 'concrete')]; }
+  for (let y = 0; y < h && y < L.raised.length; y++) {
+    const row = String(L.raised[y] || '');
+    for (let x = 0; x < w && x < row.length; x++) {
+      const ch = row[x], i = y * w + x;
+      if (M.kind[i] === K_WALL) continue;
+      let hh = 0, t = top, sd = side;
+      if (ch >= '1' && ch <= '8') hh = (ch.charCodeAt(0) - 48) * 0.25;
+      else if (own(kinds, ch)) [hh, t, sd] = kinds[ch];
+      if (!(hh > 0)) continue;
+      M.fh[i] = Math.min(hh, M.out[i] ? RAISED_MAX : 0.25); M.ftop[i] = t; M.fside[i] = sd;
+      M.anyRaised = true;
+    }
+  }
+}
+// How high the floor is in cell i (0 = the ground; walls and the outside count as 0).
+const floorH = i => (i < 0 ? 0 : G.map.fh[i]);
+const floorAt = (x, y) => floorH(cellAt(x, y));
+// The highest floor under a round body at (x, y): you stand on a ledge until you're right off it.
+function groundAt(x, y, r) {
+  const M = G.map; if (!M.anyRaised) return 0;
+  const k = r * 0.7, x0 = Math.floor(x - k), x1 = Math.floor(x + k), y0 = Math.floor(y - k), y1 = Math.floor(y + k);
+  let g = 0;
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) { const i = cellAt(cx, cy); if (i >= 0 && cellFree(i) && M.fh[i] > g) g = M.fh[i]; }
+  return g;
+}
+// After moving: step up or down (a stair at most); a bigger drop is a fall (fallStep, every frame).
+function settleZ(o, r) {
+  if (!G.map.anyRaised) { o.gz = 0; return; }
+  const g = groundAt(o.x, o.y, r), cur = o.gz || 0;
+  if (g >= cur - STEP) { o.gz = g; o.fallV = 0; }
+}
+// Falling off a ledge. Returns how far it fell when it lands (0 while still in the air or standing).
+function fallStep(o, r, dt) {
+  if (!G.map.anyRaised) return 0;
+  const g = groundAt(o.x, o.y, r), cur = o.gz || 0;
+  if (cur <= g + 1e-4) { if (cur < g) o.gz = g; return 0; }
+  if (!o.fallFrom) o.fallFrom = cur;
+  o.fallV = (o.fallV || 0) + 16 * dt;
+  o.gz = Math.max(g, cur - o.fallV * dt);
+  if (o.gz <= g) { const fell = o.fallFrom - g; o.fallV = 0; o.fallFrom = 0; return fell; }
+  return 0;
+}
+// Can a body walk from cell a to cell b? Up a stair at most; down any drop.
+const climbOk = (a, b) => G.map.fh[b] <= G.map.fh[a] + STEP;
+// Is the point (x, y, z) inside something solid (a wall, a shut door, a raised floor, an indoor ceiling)?
+function solidAt(x, y, z) {
+  const i = cellAt(x, y), M = G.map;
+  if (i < 0) return true;
+  const k = M.kind[i];
+  if (k === K_WALL) return z < (G.tallH ? G.tallH[M.tex[i]] || 1 : 1);
+  if (k === K_DOOR && M.door[i].open < 0.5) return z < 1;
+  return z < M.fh[i] || (!M.out[i] && z > 1);
+}
+// The height of the eyes of a body standing at o (players: EYE above the floor they stand on).
+const eyeOf = o => (o.gz || 0) + EYE;
 
 // ---- Asking the grid ------------------------------------------------------------------
 const cellAt = (x, y) => { const M = G.map; x |= 0; y |= 0; return x < 0 || y < 0 || x >= M.w || y >= M.h ? -1 : y * M.w + x; };
@@ -114,10 +185,33 @@ function cellBlocks(i) {
 }
 
 // Line of sight between two points (walls and shut doors block it).
-function canSee(ax, ay, bx, by) {
+// With raised floors, the look goes from eye to eye (az, bz: heights; by default the floor there + 0.5) and a ledge in
+// between can hide one from the other.
+function canSee(ax, ay, bx, by, az, bz) {
   const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy);
   if (d < 0.01) return true;
-  return rayDist(ax, ay, dx / d, dy / d, d) >= d - 0.01;
+  if (rayDist(ax, ay, dx / d, dy / d, d) < d - 0.01) return false;
+  if (!G.map.anyRaised) return true;
+  if (az === undefined) az = floorAt(ax, ay) + 0.5;
+  if (bz === undefined) bz = floorAt(bx, by) + 0.5;
+  return !ledgeBlocks(ax, ay, az, dx / d, dy / d, d, (bz - az) / d);
+}
+// Does a straight line (slope s per cell) from (x, y, z) run into a raised floor before distance max?
+function ledgeBlocks(x, y, z, dx, dy, max, s) {
+  const M = G.map;
+  let mx = x | 0, my = y | 0;
+  const ddx = Math.abs(1 / (dx || 1e-9)), ddy = Math.abs(1 / (dy || 1e-9));
+  const sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
+  let sdx = (dx < 0 ? x - mx : mx + 1 - x) * ddx, sdy = (dy < 0 ? y - my : my + 1 - y) * ddy;
+  for (let n = 0; n < 200; n++) {
+    let t;
+    if (sdx < sdy) { t = sdx; sdx += ddx; mx += sx; } else { t = sdy; sdy += ddy; my += sy; }
+    if (t >= max - 0.05) return false;
+    if (mx < 0 || my < 0 || mx >= M.w || my >= M.h) return false;
+    const f = M.fh[my * M.w + mx];
+    if (f > 0 && (z + s * t < f - 0.02 || z + s * Math.min(max, Math.min(sdx, sdy)) < f - 0.02)) return true;
+  }
+  return false;
 }
 // How far a straight line from (x, y) going (dx, dy) (a unit vector) travels before it hits a wall or a shut door.
 function rayDist(x, y, dx, dy, max = 64) {
@@ -149,16 +243,20 @@ function rayDist(x, y, dx, dy, max = 64) {
 // ---- Moving round things (players, zombies) ---------------------------------------------
 // Moves o (with o.x, o.y) by (dx, dy) as a circle of radius r, sliding along walls.
 function moveBody(o, dx, dy, r) {
+  if (G.map.anyRaised && floorH(cellAt(o.x, o.y)) > (o.gz || 0) + STEP) o.gz = groundAt(o.x, o.y, r);   // put there by a jump in position (a respawn, Wi-Fi)
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / (r * 0.8)));
   for (let s = 0; s < steps; s++) {
     o.x += dx / steps; pushOut(o, r);
     o.y += dy / steps; pushOut(o, r);
   }
+  if (G.map.anyRaised) settleZ(o, r);
 }
 function pushOut(o, r) {
   const x0 = Math.floor(o.x - r), x1 = Math.floor(o.x + r), y0 = Math.floor(o.y - r), y1 = Math.floor(o.y + r);
+  const M = G.map, gz = (o.gz || 0) + STEP;
   for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
-    if (cellFree(cellAt(cx, cy))) continue;
+    const ci = cellAt(cx, cy);
+    if (cellFree(ci) && !(M.anyRaised && M.fh[ci] > gz)) continue;
     const nx = clamp(o.x, cx, cx + 1), ny = clamp(o.y, cy, cy + 1);
     let ex = o.x - nx, ey = o.y - ny;
     const d = Math.hypot(ex, ey);
@@ -176,7 +274,7 @@ function pushOut(o, r) {
     const i = cellAt(xx, yy); if (i < 0) continue;
     const list = G.solid[i]; if (!list) continue;
     for (const s of list) {
-      if (s.gone || !s.r) continue;
+      if (s.gone || !s.r || Math.abs((s.gz || 0) - (o.gz || 0)) > 0.5) continue;   // on another floor
       const ex = o.x - s.x, ey = o.y - s.y, d = Math.hypot(ex, ey), min = r + s.r;
       if (d >= min) continue;
       if (d < 1e-6) { o.x += min; continue; }
@@ -258,13 +356,14 @@ function buildFlow() {
     const i = cellAt(p.x, p.y);
     if (i >= 0 && F[i] !== 0) { F[i] = 0; q[tail++] = i; }
   }
+  const R = M.anyRaised, fh = M.fh;   // (a zombie in cell j walks to cell i: up a stair at most, down any drop)
   while (head < tail) {
     const i = q[head++], x = i % M.w, y = (i / M.w) | 0, nd = F[i] + 1;
     if (nd > 200) continue;
-    if (x > 0 && F[i - 1] > nd && zombiePassable(i - 1)) { F[i - 1] = nd; q[tail++] = i - 1; }
-    if (x < M.w - 1 && F[i + 1] > nd && zombiePassable(i + 1)) { F[i + 1] = nd; q[tail++] = i + 1; }
-    if (y > 0 && F[i - M.w] > nd && zombiePassable(i - M.w)) { F[i - M.w] = nd; q[tail++] = i - M.w; }
-    if (y < M.h - 1 && F[i + M.w] > nd && zombiePassable(i + M.w)) { F[i + M.w] = nd; q[tail++] = i + M.w; }
+    if (x > 0 && F[i - 1] > nd && zombiePassable(i - 1) && (!R || fh[i] <= fh[i - 1] + STEP)) { F[i - 1] = nd; q[tail++] = i - 1; }
+    if (x < M.w - 1 && F[i + 1] > nd && zombiePassable(i + 1) && (!R || fh[i] <= fh[i + 1] + STEP)) { F[i + 1] = nd; q[tail++] = i + 1; }
+    if (y > 0 && F[i - M.w] > nd && zombiePassable(i - M.w) && (!R || fh[i] <= fh[i - M.w] + STEP)) { F[i - M.w] = nd; q[tail++] = i - M.w; }
+    if (y < M.h - 1 && F[i + M.w] > nd && zombiePassable(i + M.w) && (!R || fh[i] <= fh[i + M.w] + STEP)) { F[i + M.w] = nd; q[tail++] = i + M.w; }
   }
 }
 // Where a zombie in cell i should head next: the centre of the best neighbouring cell (null = nowhere better).
@@ -279,8 +378,10 @@ function flowStep(x, y) {
     const j = ny * M.w + nx;
     let v = F[j];
     if (v === 65535) continue;
+    if (M.anyRaised && !climbOk(i, j)) continue;   // a ledge too high to step up
     if (dx && dy) {   // diagonal: only if both sides are free (no cutting corners)
       if (!zombiePassable(cy * M.w + nx) || !zombiePassable(ny * M.w + cx)) continue;
+      if (M.anyRaised && (M.fh[j] !== M.fh[i] || M.fh[cy * M.w + nx] !== M.fh[i] || M.fh[ny * M.w + cx] !== M.fh[i])) continue;
       v += 0.4;
     }
     if (v < best) { best = v; bx = nx; by = ny; }

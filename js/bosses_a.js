@@ -550,7 +550,10 @@
       if (!z.baTold) { z.baTold = true; toast(wallMsg, '#ffd23a'); }
     } else { z.baRest = rest; z.spec = 0; }                                 // out of breath for a moment
   }
-  function startCharge(z, C) { z.charging = C[3]; z.chargeA = z.a; z.chargeHit = null; Sound.play('stomp', z); Sound.zombie(z, 'screech'); }
+  function startCharge(z, C) {
+    const p = nearestPlayer(z.x, z.y);   // (no charge at someone up on a ledge: 1.0)
+    if (p && (Math.abs((p.gz || 0) - (z.gz || 0)) > STEP || !straightOk(z, p))) { z.spec = 0; return; }
+    z.charging = C[3]; z.chargeA = z.a; z.chargeHit = null; Sound.play('stomp', z); Sound.zombie(z, 'screech'); }
 
   // ---- THE RIOT CAPTAIN ----
   const CAP_CH = [0, 0, 5.2, 1.25], CAP_CH_MAD = [0, 0, 5.8, 1.25];
@@ -662,7 +665,8 @@
         z.spec = 0;
         const sp = mad ? 7 : 6.5, s = enemyShot(z, p, 'football', 12 * diff().dmg, sp, 0, 0.1);
         const T = Math.max(0.3, Math.hypot(p.x - s.x, p.y - s.y) / sp);
-        s.z = 0.7; s.vz = Math.min(0.5, 0.75 / T); s.grav = 2 * s.vz / T; s.r = 0.17;   // a little arc, back to 0.7 where you are
+        const up = Math.min(0.5, 0.75 / T), z0 = (z.gz || 0) + 0.7;   // a little arc, to 0.7 above where you stand (up in the stands too)
+        s.z = z0; s.vz = up + ((p.gz || 0) + 0.7 - z0) / T; s.grav = 2 * up / T; s.r = 0.17;
         Sound.play('toss', z);
       }
       return true;

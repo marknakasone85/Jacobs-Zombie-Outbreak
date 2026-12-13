@@ -23,7 +23,7 @@ window.carStop = () => { for (const k of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) keys[
 window.aimAt = function (p, z) {
   const b = zBody(z), d = Math.max(0.3, Math.hypot(z.x - p.x, z.y - p.y)), zc = b.head !== null ? b.lo + (b.head - b.lo) * 0.7 : (b.lo + b.hi) / 2;
   p.a = Math.atan2(z.y - p.y, z.x - p.x);
-  p.pitch = clamp(Math.atan((zc - EYE) / d), -PITCH_MAX, PITCH_MAX);
+  p.pitch = clamp(Math.atan((zc - eyeOf(p)) / d), -pitchMax(p), PITCH_MAX);   // (eyeOf: up on a ledge your eyes are higher)
 };
 
 // Jump into level lv at a spot with a long view (opts.out: outdoors only; opts.seed: another spot),
@@ -94,7 +94,8 @@ window.autoPlay = function (lv, maxSecs = 900) {
     prev[q[0]] = q[0];
     for (let h = 0; h < q.length; h++) {
       const i = q[h]; if (i === goal) break;
-      for (const j of [i - 1, i + 1, i - M.w, i + M.w]) if (j >= 0 && j < n && prev[j] < 0 && (passable(j) || j === goal)) { prev[j] = i; q.push(j); }
+      for (const j of [i - 1, i + 1, i - M.w, i + M.w]) if (j >= 0 && j < n && prev[j] < 0 && (passable(j) || j === goal)
+        && (!M.anyRaised || M.fh[j] <= M.fh[i] + STEP)) { prev[j] = i; q.push(j); }   // (up a ledge only by the stairs)
     }
     if (prev[goal] < 0) return null;
     const out = []; for (let i = goal; i !== prev[i]; i = prev[i]) out.push(i);

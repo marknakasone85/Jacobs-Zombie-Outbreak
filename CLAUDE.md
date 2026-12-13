@@ -41,7 +41,8 @@ because two top-level functions with the same name in different files silently r
   subway_tile, subway_sign, subway_ad, train, train_door, tunnel, tunnel_light,
   mall_wall, store_clothes, store_toys, store_food, mall_glass, mall_pillar,
   sewer_brick, sewer_slime, sewer_pipe, sewer_grate,
-  army_wall, sandbag_wall, lab_panel, lab_hazard, lab_computer, lab_tank, lab_window.
+  army_wall, sandbag_wall, lab_panel, lab_hazard, lab_computer, lab_tank, lab_window,
+  fire_escape, escalator, catwalk (1.0, for stairs, catwalks and walkways up high).
 - Floors: hosp_floor, floor_tile, concrete_floor, asphalt, sidewalk, grass, dirt, carpet, carpet_red, mall_floor,
   platform, rails, sewer_floor, metal_floor, lab_floor, wood_floor, water0..water3 (4 animation frames).
 - Ceilings: ceil_tiles, ceil_concrete, ceil_pipes, ceil_mall, ceil_lab, sewer_ceil.
@@ -208,6 +209,57 @@ baggage, general + skins pilot, firefighter)
 - Ammo for the economy (see "Ammo matters"): per level about 10-16 bullet boxes, 6-10 shell boxes, ammo for the
   level's own weapon, 12-18 health, 3-5 armor, 3-4 grenades, coins and coin piles; 110-200 zombies, more later on.
 - `python3 tools/check_levels.py` must pass. A helper can't play the level; Claude tests every level with the bots.
+
+## High ground: ledges, stairs, the mounted gun and the horde (1.0)
+The owner (2026-12-13): "have a stair somewhere or like a ledge and get this elevated position to shoot down on them...
+controlling the high ground on one level, maybe like even a mounted weapon where there's like a whole horde of them."
+Also "more diverse levels... the map go around different places". Keep the keycard hunt and exploring: that's what makes
+Part 3 different from Parts 1 and 2 ("you can't just sit in one spot of the screen and shoot").
+
+### Raised floors (the engine: js/world.js `loadRaised`, js/render.js, Claude)
+- A level may have `raised`: rows like `map`, the same size. `'1'`..`'8'` = the floor there is raised by that many
+  quarters of a wall (`'4'` = as high as a wall, 1.0; `'8'` = 2.0, the most). Space or `.` = the ground.
+  Stairs = cells going up a quarter at a time (`1234`): a body walks up `STEP` (0.3) at most and drops down any height
+  (no fall damage). Zombies climb stairs too and find their way round to them (`buildFlow`), so a ledge with stairs is
+  a place to defend, not a safe spot.
+- Textures: `ledge: { top: floor texture, side: wall texture }` (default concrete_floor / concrete), and
+  `ledges: { char: [height, top, side] }` for other kinds in the same level (a roof, a catwalk, the stands).
+- Indoors (under a ceiling, floor `.` `:` `~`) a floor may only be raised 0.25 (the ceiling stays at 1). High ground
+  goes outdoors (`,` cells, sky above). A tall indoor hall = `,` cells with tall walls round them (`tall`), and the sky
+  shows above; a level with no `sky` set gets the default night sky.
+- Things on raised cells stand on top (zombies, items, keycards, decorations, barrels). Doors stand on the ground:
+  never raise a door cell. Up high you see over 1-tall walls (their tops are drawn) and down onto 1-tall buildings'
+  roofs (`G.roofTex`, concrete_dark).
+- Shots: `shotEnd(x, y, dx, dy, slope, z0)` stops at a ledge's side or top; from up high a shot flies over low walls.
+  Everyone's eyes are `eyeOf(p)` = `p.gz + EYE`. You can look further down up high (`pitchMax(p)`). A zombie can't bite
+  you across a ledge (more than 0.55 between your floors); spitters and throwers aim up at you (`enemyShot` gives
+  `vz`), so standing back from the edge is cover. Explosions don't reach more than 1.1 up or down.
+- Bodies: `o.gz` = the floor a body stands on (`settleZ` after every `moveBody`, `fallStep` every frame), `groundAt`,
+  `floorAt`, `solidAt(x, y, z)`, `climbOk`. `canSee` looks eye to eye and a ledge in between can hide you.
+  `zBody(z)` includes `z.gz`. A body put somewhere by a jump in position gets its floor in `moveBody`.
+- Wi-Fi: nothing new is sent. Every device works out `gz` from where things are (the map is the same everywhere).
+- Zombies walk straight at you only along a way that stays on their floor (`straightOk`: a stair at a time, not off the
+  side of a stair); charges (`chargeAI`, the bosses' `startCharge`) never start at someone on another floor and don't
+  hit across a ledge; thrown things (`enemyShot`, the Linebacker's football) aim at the floor you stand on.
+- Doorways in tall building fronts: `lintel()` in render.js finds the tall wall up to 4 cells to the side, so a wide
+  opening gets the wall drawn above its middle (no sky, no roof slab at 1.0 seen from up high).
+- Level design (from the first three levels): stairs a quarter at a time and at least 2 wide; no barrels or solid
+  decorations at the foot of stairs (the path map ignores them and zombies get wedged); keep hanging lamps off raised
+  cells; a boss must be able to get up the stairs to the high ground (stand rows rising a step at a time worked).
+- `tools/check_levels.py` checks `raised`, `ledges`, the 0.25 limit indoors, doors not raised, and reaches keys,
+  the boss and the exit only up stairs (a ledge higher than 0.3 above you is a wall).
+
+### The mounted gun and the horde (js/turret.js, Claude)
+- A decoration named `turret` (in the level's `decor` table, like `'!': 'turret'`) is a mounted machine gun on a
+  tripod. `turretFace` (degrees, 0 = east, 90 = south) is the way the level's turrets point. It turns 75 degrees
+  each way. Put it where it looks out over open ground, ideally up on a ledge or behind sandbags, with room behind it
+  (1 cell) for the player to stand.
+- E / X / USE next to it gets on it; E again, or walking backwards, gets off. It never runs out of ammo but gets hot:
+  hold fire too long and it has to cool down.
+- `horde: { spawn: [[x, y], ...], count: 40, types: { walker: 5, runner: 3, brute: 1 }, after: 'mount' }`: a big
+  rush of zombies from the spawn cells (open cells far from the turret, out of sight) over about 40 s, the first time
+  anyone gets on a turret (`after: 'mount'`) or picks up that keycard (`after: 'red'`). They're counted in the kill
+  counter from the start of the level. COMMANDER says it on the radio.
 
 ## Wi-Fi co-op (v0.8)
 Up to 4 friends on the same home Wi-Fi, each on their own computer, tablet or phone. Ported from Part 1 (Jacob's
@@ -404,6 +456,11 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   - `git push` signs in through the GitHub CLI (`gh`, account marknakasone85), set in this repo's `.git/config`. If
     GitHub says it isn't signed in: `gh auth login --hostname github.com --git-protocol https --web </dev/null` in a
     Terminal tab, and the owner enters the one-time code at github.com/login/device.
+- Version 1.0 (2026-12-13), the final Part 3, after the owner played 0.11 ("balanced overall... almost ready to call
+  this the final part 3"): the high ground and the mounted gun with a horde (see "High ground: ledges, stairs, the
+  mounted gun and the horde (1.0)"), rooftops/balconies/stands/catwalks in six levels, the sound pass ("Sounds (1.0)"),
+  and the Wi-Fi host app ("The Wi-Fi host app (1.0)"). The owner asked to keep this work local and push it all at once
+  at the end (they played from GitHub meanwhile); after 1.0 the usual sync-after-each-change rule applies again.
 - Version 0.11 (2026-12-12): every gun its own number key and box on the weapon bar (the owner found the SMG and the
   7.62 rifle sharing slot 4 and chose "each gun its own key" over fixed keys 1-9).
 - Version 0.10 (2026-12-12), after the owner played 0.9: upgrades in the shop's ARMOR AND UPGRADES tab ("it wasn't
@@ -629,3 +686,86 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   republish). artifact.html is in .gitignore. A session started in another folder can't attach files from here:
   copy artifact.html and js/ into its scratchpad first (that's how v0.1 was published).
 - Pointer lock (mouse look) is asked for only from clicks; if the frame refuses, moving the mouse over the game still turns.
+
+## The Wi-Fi host app (1.0)
+Ported from Part 1 (its "The Wi-Fi host app (2026-11-29)" notes have the longer story): a Mac, Windows and Linux "installer"
+so families can host Wi-Fi games without a terminal. Phones don't host: they join in the browser. Each release has
+`Zombie-Outbreak-<version>-Mac.zip` (`.app`, Apple chip and Intel), `-Windows.zip` (a folder with `Zombie Outbreak.exe`) and
+`-Linux.tar.gz`, each with a `READ ME FIRST.txt`, next to the plain game ZIP from `tools/make_release.py`.
+- `tools/share_server.py` was already Part 1's current one (nothing had to be ported): `start()` is shared with `main()`,
+  `ROOT` can be set, `FILE_TYPES`, exclusive port on Windows, optional `resource`, no ":" in addresses. Its `Server` header is
+  `ZombieOutbreak`, which is how the app tells "this game is already shared" from another program on the port.
+- `tools/host_app.py`: a tkinter window. Sets `share_server.ROOT` to the game packed inside the app (only index.html, css/ and
+  js/), calls `share_server.start()`, opens `http://localhost:<port>`, shows the friends' address, the latest server line and
+  when it stops; closing it (or Cmd+Q) stops sharing. Ports 8030-8039: if 8030 already runs this game it says "already being
+  shared". `--test N --report f.json [--local] [--port P]` is for tests. Without tkinter it prints to the console.
+- `tools/build_host_app.py`: PyInstaller 6.11.1 (onedir, `--windowed`) + Pillow 11.0.0 (icon from `icons/icon-512.png`); Mac zips
+  with `ditto` (a plain ZIP breaks the app); `--universal` = universal2 (needs python.org's Python). The version comes from
+  `VERSION` in js/util.js. Output in `dist/host/`; `build/` and `dist/` are gitignored.
+- `tools/test_host_app.py <download>`: unpacks it like a family would, starts the app on port 8837 for 25 s (not 8030, the family may
+  host; not 8797, Part 1's test) and runs 22 checks (right file types, refuses LICENSE, `..`, `%252e`, `::$DATA`, `C:`, .git,
+  tools/, folders, a website's name; hosting works; closes cleanly; window opened).
+- `.github/workflows/host-app.yml`: builds and tests all three on GitHub's machines (Mac on `macos-latest`: old Mac runners are
+  retired) when a release is published, and attaches them only if all three pass. By hand: Actions > Wi-Fi host app > Run
+  workflow, with a tag. Pushing a workflow needs the gh `workflow` permission.
+- Releases: raise `VERSION`, `python3 tools/make_release.py` (game, Wi-Fi share, README, LICENSE only; look inside for private
+  details), push, then `gh release create v<version> dist/....zip`; publishing starts the workflow.
+- Not signed (Apple notarizing and Windows signing cost money a year), so the first start needs Mac: Privacy & Security > Open
+  Anyway; Windows: More info > Run anyway, and Allow on private networks. The README and READ ME FIRST say so.
+- To build the Mac app here: a Python 3.13 with tk (`conda create -p <scratchpad>/py313 -c conda-forge python=3.13 tk`, then pip
+  install the two pinned tools), `python tools/build_host_app.py`, then `python tools/test_host_app.py dist/host/<zip>`. After
+  any change to `share_server.py` also run `tools/test_share_server.py` on port 8831 with `--local`: start the server, press HOST first
+  (`curl -X POST -H 'X-Zombie: 1' -H 'Content-Type: application/json' -d '{}' http://localhost:8831/net/host`), or its
+  "wrong codes" check gets 409 (no game hosted) instead of 429. 43 of 43 pass that way.
+
+## Sounds (1.0)
+The owner (2026-12-13, nearly final): "slightly different sounds"; background music "don't really need it", so it is
+there but OFF by default. Everything is still made in code in js/audio.js (no sound files, nothing from the network).
+- **Zombies: every kind sounds like itself** (`ZSND` in audio.js, by type). `Sound.zombie(z, kind)` with kind = groan,
+  screech (spots you / winds up a charge), attack, hit, die, roar (a boss wakes). It uses only `z.type`, `z.voice`, `z.x`,
+  `z.y`, so a Wi-Fi friend plays the same from the host's `zv` list (netgame.js checks the type and the six kinds; no other
+  list to keep). A `ZSND` entry = `v` (a `ZV` name or voice settings), `body` (an animal voice in `AV`, played by
+  `animal()`), `pitch`, any kind as a function `(x, f, v)` that replaces the shared one in `ZK`, and `add(x, f, v, kind)` for
+  noises on top. A type with no entry uses its ZTYPES `voice`/`body` and the shared sounds, so **a new zombie or boss works
+  at once; give it a ZSND line to make it its own.** Walker skins share the walker moan (each zombie a little higher or
+  lower, `z.voice`). Runners pant, crawlers drag along the floor, brutes snort and stamp, bloaters gurgle and swell before
+  they burst, spitters gargle and hock, bomb carriers whimper with the bomb ticking, riot zombies are muffled by the helmet
+  and bang the shield, screamers sob, mannequins are hollow plastic (creaks and knocks, no goo). Each boss has a signature:
+  the Head Nurse cackles and hushes, the Conductor's train horn and steam chuff, the Mega Mascot's squeaky toy, the Rat
+  King's swarm, Patient Zero's two voices, the Riot Captain's megaphone and siren, the Lunch Lady's ladle and pans, the
+  Linebacker's "HUT!" and a referee's whistle when he falls, the Live Wire's buzzing voice and power-down, the Baggage
+  Brute's suitcases, the General's barked orders and brass call, the Big Rig's air horn and diesel chug.
+- `voice()` options: `buzz` (a square rattle: at a slow `raspHz` it chops a voice into pants, sobs, cackles, barked
+  words), `lp`/`hp` (muffled by a helmet or a costume / squashed through a megaphone), `spare` (only if a voice is free: hurt
+  grunts never take a groan's place), `must` (the players' own oof and death, never skipped).
+- **Guns** keep their names in WEAPONS (`sound`, `hit`); each has its own character (the 9mm's slide, the .44's ringing
+  steel and cylinder, the flare's fizz, the pump, the auto shotgun's bolt, the SMG's papery brrt, the 7.62's crack, the
+  minigun's motor that winds down, the laser's charge and crackle, every melee swing and hit). `swap` plays the raise
+  sound of the gun now in your hand (`RAISE`), `dryfire` the empty click of that gun, `saberhit` the sword's sizzle,
+  `autoshotgun` the auto shotgun (until weapons.js names it, `shotgun` played by a player holding it plays it too). The
+  Laser Sword hums while it's in your hand (endFrame holds the 'hum' loop). The mounted gun (js/turret.js): `turret`
+  (11 a second: short and deep), `turretmount` (getting on/off), `overheat` (steam and a warning ping).
+- **Where a sound is:** `where()` pans, makes far sounds quieter and duller, and muffles anything behind a wall or a shut
+  door (`canSee`, a lowpass in `bus()`). Outdoors the gun echo is longer (`echoK`, checked 10 times a second).
+- **Footsteps** depend on the floor: `Sound.play('step', p)` looks up the floor texture under p (`FLOOR_KIND`: tile,
+  concrete, metal, wood, carpet, soft (grass/dirt/turf/track), gravel (rails), wet (sewer), water; raised floors use their
+  top; an unknown floor is guessed from its name) and `'splash'` is the wading step. **A new floor texture: add it to
+  FLOOR_KIND.** `Sound.play('step', p, 'metal')` forces a kind; `Sound.floor({x, y})` says what's there (testing).
+- **Ambience** (`AMB` by level id; a level may borrow another's with `amb: 'sewers'`; unknown ids get `default`): a soft
+  rumble bed, a draft/wind layer (louder outdoors when `wind: true`), a hum, and events now and then somewhere around you
+  (`AEV`: heart monitors, PA chimes, sirens, drips, trains, pipes, far moans, thunder, the school bell, flickering tubes,
+  sparks, steam, jets, klaxons, radios, a ghostly crowd, car alarms, creaks, the mall's tinny tune, bubbling tanks,
+  debris). **A new level needs an AMB line** (or it gets the default). It runs only in 'play' (fades out for the pause
+  menu, the game-over panel, win, the map, the shop and the title; quieter while you're down), started and stopped by
+  `tick()` from `Sound.endFrame()`, so game.js needs no calls. Phones: one layer, events less often. Only on this device.
+- **Music** (`save.music`, MUSIC: ON/OFF in the pause menu and the Wi-Fi menu, cleaned by cleanSave, kept by Reset
+  progress): original and made up as it plays (a drone, a bass pulse, a heartbeat, cold bell notes, a pad; D with a flat
+  second); a new variation every 8 bars, busier and a little faster in a boss fight or with 6+ zombies chasing; its own
+  bus, quieter in the pause menu, fades out when you go down, off outside levels. Only on this device.
+- **Levels (measured 2026-12-13 with `Sound.level()`):** gunshots peak 0.5-0.73 (the .44 loudest), ambience ~0.04-0.06,
+  music ~0.06 (peaks ~0.17), far events up to ~0.15. The compressor starts at 0.16: keep beds and music under it.
+- **Testing:** a real click is needed before sound starts; then `Sound.stats()` = { live mixers, voices, amb, music, notes
+  (music notes sounding), loops, floor (last step), errs/lastErr (hiccups caught inside sounds) }. A minute of bot play
+  (all guns, music on): live stays 1-10 at rest (peaks ~110 in a minigun fight on a computer, ~70 with the phone mix), no
+  errors; `Sound.event(name)` plays one ambience event. A hidden pane doesn't animate: call `step(1/60)` and
+  `Sound.endFrame()` yourself, with real waits so the sound clock moves.

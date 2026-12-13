@@ -5,6 +5,7 @@ __pycache__/
 *.zip
 *.log
 dist/
+build/
 # Notes and settings that stay on this computer
 CLAUDE.local.md
 .claude/*

@@ -132,7 +132,7 @@ function drawHUD(c, p) {
   fillRR(c, W / 2 - 74, 8, 148, 30, 10, 'rgba(8,10,14,0.62)');
   drawSkull(c, W / 2 - 52, 23, 9);
   text(c, `${G.kills} / ${G.killGoal}`, W / 2 + 10, 24, { size: 15, color: '#e8eef8' });
-  if (left === 0 && !G.allDead) { G.allDead = true; toast('EVERY ZOMBIE IS GONE!', '#7CFC4A'); }
+  if (left === 0 && !G.allDead && !(G.horde && G.horde.list.length)) { G.allDead = true; toast('EVERY ZOMBIE IS GONE!', '#7CFC4A'); }   // (not with a horde still to come)
   drawGoal(c, p);
   const coinsX = touchUI ? W - 170 : W - 20;
   drawCoin(c, coinsX - 92, 24, 11, 1);
@@ -165,7 +165,7 @@ function drawHUD(c, p) {
     c.restore(); c.globalAlpha = 1;
   }
   drawTip(c);
-  drawWeaponBar(c, p);
+  if (p.mount) drawTurretHud(c, p); else drawWeaponBar(c, p);   // on a mounted gun: its heat instead (js/turret.js)
   drawKeyGuide(c, p);
   if (touchUI) drawTouch(c);
 }
@@ -196,6 +196,7 @@ function drawMinimap(c, p, mx, my, R) {
     let col = null;
     if (k === K_WALL) col = '#8fa89a';
     else if (k === K_DOOR) { const d = M.door[i]; col = d.exit ? (G.bossAlive ? '#ff5a5a' : '#7CFC4A') : d.lock ? KEY_COLS[d.lock] : d.secret ? '#8fa89a' : '#c9a35a'; }
+    else if (M.fh[i] > 0) col = `rgba(150,170,200,${0.25 + Math.min(1, M.fh[i]) * 0.3})`;   // a ledge or a stair (lighter = higher)
     else if (M.water[i]) col = 'rgba(70,110,90,0.5)';
     else if (M.out[i]) col = 'rgba(60,70,90,0.35)';
     if (!col) continue;
@@ -228,7 +229,7 @@ function drawBigMap(c, p) {
     const i = y * M.w + x;
     if (!M.seen[i] && !(M.kind[i] && seenNear(i))) continue;
     const k = M.kind[i];
-    let col = k === K_WALL ? '#8fa89a' : M.water[i] ? '#3a5a48' : M.out[i] ? '#2a3240' : '#1c2620';
+    let col = k === K_WALL ? '#8fa89a' : M.fh[i] > 0 && k === K_OPEN ? `rgb(${60 + M.fh[i] * 40 | 0},${70 + M.fh[i] * 40 | 0},${90 + M.fh[i] * 45 | 0})` : M.water[i] ? '#3a5a48' : M.out[i] ? '#2a3240' : '#1c2620';
     if (k === K_DOOR) { const d = M.door[i]; col = d.exit ? (G.bossAlive ? '#ff5a5a' : '#7CFC4A') : d.lock ? KEY_COLS[d.lock] : d.secret ? '#8fa89a' : '#c9a35a'; }
     c.fillStyle = col; c.fillRect(ox + x * S, oy + y * S, S, S);
   }

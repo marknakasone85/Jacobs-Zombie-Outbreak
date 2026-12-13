@@ -14,7 +14,11 @@ hospital, the streets, a police station, the subway, a school, a shopping mall, 
 the airport, a drive down the highway in a pickup truck and an army bunker, down into the secret lab under the old
 army base.
 
-**Version 0.11**: every gun has its own number key, shown on the weapon bar. **Version 0.10**: upgrades in the shop (more health, armor plating, damage and a bigger ammo bag for the whole game),
+**Version 1.0, the final Part 3**: the high ground. Climb stairs onto rooftops, balconies, catwalks and the stands
+and shoot down on the zombies (they come up the stairs after you). Get on a **mounted machine gun** in the army base
+and hold off a whole horde. Every zombie and boss has its own voice, every gun its own sound, every place its own
+background sounds, and there's optional music (MUSIC in the pause menu). A double-click **Wi-Fi host app** for Mac,
+Windows and Linux. **Version 0.11**: every gun has its own number key, shown on the weapon bar. **Version 0.10**: upgrades in the shop (more health, armor plating, damage and a bigger ammo bag for the whole game),
 coins fly to you, hold Z to aim and zoom (the rifle has a scope), and the keys and your guns are shown on screen.
 **Version 0.9**: when the zombies get you, you fall, blood runs down the screen, and the camera pulls back to show them
 feeding on you. **Version 0.8**: play together on your home Wi-Fi, up to 4 friends on their own computers, tablets and phones (in The
@@ -31,11 +35,12 @@ Game by Jacob (age 9) with his Dad. Made with Claude Code.
 
 | | |
 |---|---|
+| ![The high ground: shooting down from the Downtown rooftops](screenshots/high-ground.jpg) | ![The mounted gun in the Army Bunker's tower, the horde coming through the yard](screenshots/mounted-gun.jpg) |
 | ![St. Mercy Hospital](screenshots/hospital.jpg) | ![Downtown](screenshots/downtown.jpg) |
 | ![The Subway](screenshots/subway.jpg) | ![Mega Mall](screenshots/mall.jpg) |
 | ![The Sewers](screenshots/sewers.jpg) | ![Boss fight: The Head Nurse](screenshots/boss-fight.jpg) |
 | ![Police Station](screenshots/police-station.jpg) | ![Maple Street School](screenshots/school.jpg) |
-| ![The Stadium: The Linebacker on the field](screenshots/stadium.jpg) | ![Power Plant](screenshots/power-plant.jpg) |
+| ![The Stadium: from the stands, The Linebacker on the field](screenshots/stadium.jpg) | ![Power Plant: zombies on the turbines](screenshots/power-plant.jpg) |
 | ![The Airport: the hangar of The Baggage Brute](screenshots/airport.jpg) | ![Army Bunker: The General's war room](screenshots/army-bunker.jpg) |
 | ![The journey map](screenshots/journey-map.jpg) | ![The gun shop](screenshots/gun-shop.jpg) |
 | ![Help on screen: the objective arrow, the route on the minimap, what's under the crosshair, a tip](screenshots/help.jpg) | ![The Highway: driving the pickup truck, health bars and damage numbers over the zombies](screenshots/highway.jpg) |
@@ -57,6 +62,15 @@ Your progress is saved in the web browser you play in.
 ## Play with friends on Wi-Fi
 Up to 4 players, each on their own computer, tablet or phone, all on the same home Wi-Fi (like Parts 1 and 2).
 Nothing goes over the internet: the game is shared from one computer in your home.
+**Easiest: the Wi-Fi host app.** On the [Releases page](https://github.com/marknakasone85/Jacobs-Zombie-Outbreak/releases),
+under **Assets**, download `Zombie-Outbreak-<version>-Mac.zip`, `-Windows.zip` or `-Linux.tar.gz`, unzip it and
+double-click **Zombie Outbreak**. A small window shares the game and shows the address for your friends, no terminal
+needed. Keep the window open while you play. The app isn't from the App Store or the Microsoft Store, so the first time
+the computer asks you to trust it. **Mac:** press Done, then **System Settings > Privacy & Security > Open Anyway**.
+**Windows:** extract the ZIP first, then **More info > Run anyway**, and if Windows asks about networks, tick
+**Private networks** and press **Allow**. (The **READ ME FIRST** file in the download says the same.) Then continue
+at step 2 below. Or share it by hand:
+
 1. On a Mac, download the folder (**Code** → **Download ZIP**, then unzip it) and double-click
    **`share-on-network.command`**. (The first time, macOS may ask: right-click it, **Open**, **Open**.) Its window shows
    an address like `http://192.168.x.x:8030`. Keep the window open while you play.
@@ -90,12 +104,19 @@ Nothing goes over the internet: the game is shared from one computer in your hom
 | Open a door, search | walk into it, or E | walk into it, USE | X |
 | Map | M (twice for the big map) | MAP | Y |
 | Pause | Esc or P | II | Start |
+| **Mounted gun** | E next to it to get on, click to fire, E or S to get off | USE, FIRE, USE | X, RT, X |
 | **Driving** (The Highway) | W / S drive and brake, A / D or the arrows steer, the mouse aims | left thumb drives and steers, drag on the right to aim | left stick drives and steers, right stick aims |
 
 - **Aim up and down.** Bullets go exactly where the crosshair is: aim low for crawlers, rats and dogs, up for bats and
   the spiders hanging from the ceiling. A hit on the **head** does double damage (HEADSHOT!) and goes over a riot
   zombie's shield. Your eyes are a little lower than a zombie's head, so raise your aim a bit for headshots. On
   phones and controllers the game helps your aim onto the body; AIM UP/DOWN: AUTO in the pause menu aims for you.
+- **Take the high ground.** Stairs lead up onto roofs, balconies, catwalks and the stands. Up there you see the
+  zombies coming and can shoot down on them (aim down: a level shot flies over their heads), and they can't bite you
+  from below. But they find the stairs and come up after you, and spitters still reach you: step back from the edge.
+  Jumping down is safe.
+- **The mounted gun** (Army Bunker): get on it with E. It never runs out of ammo but gets hot: shoot in bursts or it
+  has to cool down. It only turns so far, so watch the stairs behind you.
 - **COMMANDER is on the radio** during every level: what you're looking for, and where the exit leads once the boss
   is down (to the next place on the way to the cure).
 - **The keys are on screen** (left side; H hides them), and the **weapon bar** (bottom right) shows every gun you
@@ -125,19 +146,22 @@ Nothing goes over the internet: the game is shared from one computer in your hom
 
 ## The places
 1. **St. Mercy Hospital** - where it all started. Boss: THE HEAD NURSE.
-2. **Downtown** - city streets at night. Boss: THE ROAD HULK.
+2. **Downtown** - city streets at night, and up the fire escape across the rooftops. Boss: THE ROAD HULK.
 3. **Police Station** - the cells, the armory and the riot squad. Boss: THE RIOT CAPTAIN (aim over his shield).
 4. **The Subway** - under the river. Boss: THE CONDUCTOR.
 5. **Maple Street School** - lockers, classrooms, the gym and the cafeteria. Boss: THE LUNCH LADY.
-6. **Mega Mall** - watch the mannequins. Boss: THE MEGA MASCOT.
-7. **The Stadium** - the concourse, the locker rooms and the field under the floodlights. Boss: THE LINEBACKER.
+6. **Mega Mall** - watch the mannequins; the food-court balcony looks down on the atrium. Boss: THE MEGA MASCOT.
+7. **The Stadium** - the concourse, the locker rooms, the stands and the field under the floodlights. Boss: THE
+   LINEBACKER.
 8. **The Sewers** - hold your nose. Boss: THE RAT KING.
-9. **Power Plant** - the turbine hall, the flooded basement and a control building with the lights out. Boss: THE
-   LIVE WIRE.
-10. **The Airport** - check-in, security, the gates, baggage handling and the hangar. Boss: THE BAGGAGE BRUTE.
+9. **Power Plant** - catwalks over the turbine hall, the flooded basement and a control building with the lights
+   out. Boss: THE LIVE WIRE.
+10. **The Airport** - check-in, security, the gates, baggage handling, the old control tower and the hangar. Boss: THE
+    BAGGAGE BRUTE.
 11. **The Highway** - a driving level: take the pickup truck down the old military road to the army base. Run them
     over, shoot out of the window. Boss: THE BIG RIG.
-12. **Army Bunker** - barracks, the armory and the war room. Boss: THE GENERAL.
+12. **Army Bunker** - the gun tower in the yard (a horde is coming: get on the mounted gun), the barracks, the armory
+    and the war room. Boss: THE GENERAL.
 13. **The Secret Lab** - the cure is down there. Boss: PATIENT ZERO.
 
 Every boss has a tip on how to beat it, and every attack can be dodged. Grenades and rockets make bosses stagger.
@@ -180,7 +204,7 @@ Plus grenades. Every shot leaves a tracer, and bullets spark and leave holes in 
 | `js/util.js` | shared numbers and helpers; the "Pic" pictures everything is drawn with |
 | `js/render.js` | the 3D view: a raycaster that draws walls, floors, ceilings, sky and sprites pixel by pixel |
 | `js/light.js` | light and shadow: lamps, signs and windows light what they can see; fires and emergency lights flicker |
-| `js/world.js` | loading a map, doors, bumping into walls, line of sight, the zombies' path map |
+| `js/world.js` | loading a map, doors, ledges and stairs, bumping into walls, line of sight, the zombies' path map |
 | `js/levels.js`, `js/levels_a.js`, `js/levels_b.js`, `js/levels_c.js` | the thirteen maps (drawn with letters) |
 | `js/level_order.js` | the order the levels are played in |
 | `js/texart.js` | walls, floors, skies, items, decorations and effects, drawn in code |
@@ -189,6 +213,7 @@ Plus grenades. Every shot leaves a tracer, and bullets spark and leave holes in 
 | `js/zombies.js` | what each zombie can do, and the bosses |
 | `js/bosses_a.js`, `js/bosses_b.js` | the six bosses added in 0.4, how they look and fight, and four new kinds of walkers |
 | `js/bosses_c.js` | THE BIG RIG, the boss of The Highway |
+| `js/turret.js` | the mounted machine gun and the horde |
 | `js/vehicle.js`, `js/carart.js` | driving the pickup truck (running zombies over, shooting out of the window), and the dashboard you see |
 | `js/weapons.js` | weapons, ammo, tracers and bullet holes, rockets, grenades, explosions, barrels, particles |
 | `js/items.js` | pickups, coins, keycards, decorations, the ammo zombies drop |
@@ -198,10 +223,12 @@ Plus grenades. Every shot leaves a tracer, and bullets spark and leave holes in 
 | `js/net.js`, `js/netgame.js`, `js/playerart.js` | Wi-Fi games: the connection, what the host sends and checks, your friends as you see them |
 | `share-on-network.command`, `tools/share_server.py` | shares the game on your home Wi-Fi (port 8030), and passes messages between players |
 | `tools/test_share_server.py` | checks that the sharing server only shares the game and refuses tricks |
+| `tools/host_app.py`, `tools/build_host_app.py`, `tools/test_host_app.py` | the double-click Wi-Fi host app for Mac, Windows and Linux: the app, how it's built, and its test |
+| `tools/make_release.py`, `.github/workflows/host-app.yml` | the downloadable game ZIP, and GitHub building and testing the host apps for each release |
 | `js/hud.js` | health, ammo, coins, the kill counter, the minimap |
 | `js/story.js` | the journey map, COMMANDER on the radio, the ending |
 | `js/death.js` | the death scene: the fall, the blood on the screen, the camera pulling back, the zombies feeding |
-| `js/audio.js` | every sound, made in code (from Part 1) |
+| `js/audio.js` | every sound, the background sounds of each place and the music, all made in code (from Part 1) |
 | `js/game.js` | the main loop, saving, the menus and the shop |
 | `manifest.webmanifest`, `icons/`, `sw.js` | the home-screen app and playing offline (only on the public web page) |
 | `tools/make_icons.py`, `tools/icon_art.js` | draw the app icons in `icons/` with the game's own zombie (headless Chrome) |

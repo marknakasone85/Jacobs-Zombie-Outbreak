@@ -1,0 +1,94 @@
+# The Wi-Fi host app: a double-click app for Mac, Windows and Linux that shares the game on a home network
+# (tools/host_app.py). An app can only be packed on its own kind of computer, so GitHub's machines build all three,
+# test each one the way a family gets it (tools/test_host_app.py) and attach them to the release.
+#   - Runs by itself when a release is published.
+#   - Or by hand: Actions > Wi-Fi host app > Run workflow, with the release tag (like v1.0) to attach the apps to.
+#     Leave the tag empty to only build and test.
+name: Wi-Fi host app
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to attach the apps to (like v1.0). Empty = only build and test."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.kind }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: Mac, os: macos-latest, py: python3 }   # GitHub retires old Mac machines (macos-14 is gone)
+          - { kind: Windows, os: windows-2022, py: python }
+          - { kind: Linux, os: ubuntu-22.04, py: python }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # A release builds from its own tag. Run by hand, it builds from the branch it was started on (main), so it
+      # can also add the apps to a release made before this app existed.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
+          persist-credentials: false
+
+      # python.org's Mac Python runs on Apple chips and Intel, so the app does too.
+      - name: Python (Mac)
+        if: matrix.kind == 'Mac'
+        run: |
+          curl -fsSLo python.pkg https://www.python.org/ftp/python/3.13.1/python-3.13.1-macos11.pkg
+          sudo installer -pkg python.pkg -target /
+          echo "/Library/Frameworks/Python.framework/Versions/3.13/bin" >> "$GITHUB_PATH"
+      - name: Python (Windows, Linux)
+        if: matrix.kind != 'Mac'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Window toolkit and a pretend screen (Linux)
+        if: matrix.kind == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libtk8.6 xvfb
+
+      - name: Packing tools
+        run: ${{ matrix.py }} -m pip install pyinstaller==6.11.1 pillow==11.0.0
+      - name: Build the app
+        run: ${{ matrix.py }} tools/build_host_app.py ${{ matrix.kind == 'Mac' && '--universal' || '' }}
+      - name: Test it like a family would get it
+        run: |
+          if [ "${{ matrix.kind }}" = Linux ]; then
+            xvfb-run -a ${{ matrix.py }} tools/test_host_app.py dist/host/*
+          else
+            ${{ matrix.py }} tools/test_host_app.py dist/host/*
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-app-${{ matrix.kind }}
+          path: dist/host/*
+          if-no-files-found: error
+
+  attach:
+    name: Attach to the release
+    needs: build
+    if: github.event.release.tag_name || inputs.tag
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: host-app-*
+          merge-multiple: true
+          path: apps
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: gh release upload "$TAG" apps/* --clobber --repo "${{ github.repository }}"

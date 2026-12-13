@@ -2631,6 +2631,24 @@ const makeTextures = (function () {
     stripes(c, 0, 54, N, 6, '#e0b020', '#1a1a16', 10, -1); R(c, 0, 54, N, 1, '#5a5a50');
     skirting(c, '#202224');
   });
+  // 1.0, the high ground: the side of a raised steel walkway (catwalks and their stairs): the deck's edge with a
+  // yellow kick plate, then posts and cross braces with the dark under the walkway showing between them.
+  tex4('catwalk', { grain: 0.04, blot: 4, blotAmp: 0.12 }, (c, r) => {
+    R(c, 0, 0, N, N, '#0c0e10');
+    for (let y = 16; y < 56; y += 4) R(c, 0, y, N, 1, '#16191c');                      // far girders, faint
+    R(c, 0, 0, N, 3, '#2a2e32'); R(c, 0, 0, N, 1, '#6a7078');                          // the deck's edge
+    stripes(c, 0, 3, N, 6, '#d8a820', '#1a1a16', 10, 1); R(c, 0, 9, N, 1, '#3a3a30');  // the kick plate
+    R(c, 0, 10, N, 4, '#5a6068'); R(c, 0, 10, N, 1, '#8a9098'); R(c, 0, 13, N, 1, '#2a2e32');   // the top beam
+    for (const x of [0, 32]) {                                                           // posts and X braces
+      line(c, x + 4, 15, x + 31, 54, '#3e444a', 2); line(c, x + 31, 15, x + 4, 54, '#3e444a', 2);
+      line(c, x + 4, 14, x + 31, 53, '#6a7078'); line(c, x + 31, 14, x + 4, 53, '#565c64');
+      R(c, x, 14, 4, 42, '#4e545c'); R(c, x, 14, 1, 42, '#7e848c'); R(c, x + 3, 14, 1, 42, '#24282c');
+      rivet(c, x + 1, 11); rivet(c, x + 1, 57);
+    }
+    R(c, 0, 56, N, 4, '#4a5058'); R(c, 0, 56, N, 1, '#7a8088'); R(c, 0, 59, N, 1, '#22262a');   // the bottom beam
+    R(c, 0, 60, N, 4, '#121416');
+    streaks(c, r, 6, '#5a3214', 10, 60, 0.22);
+  });
 
   // ---- The airport ---------------------------------------------------------------------------------------
   const TERM = { cols: ['#b0b4b8', '#aaaeb2', '#b4b8bc'], mortar: '#6c7074', vary: 0.03, lt: 0.1, dk: 0.12 };
@@ -3144,6 +3162,36 @@ const makeTextures = (function () {
     R(c, 96, 129, 8, 135, Y); R(c, 97, 129, 2, 135, YL); R(c, 103, 129, 1, 135, YD);
     fillRR(c, 91, 190, 18, 74, 3, '#1a3470'); R(c, 93, 192, 3, 70, '#3a5aa0'); R(c, 91, 214, 18, 1, '#10244e'); R(c, 91, 238, 18, 1, '#10244e');
     poly(c, [10, 2, 24, 6, 10, 10], '#e0661a'); poly(c, [190, 2, 176, 6, 190, 10], '#e0661a');
+  });
+
+  // ==== 1.0: the high ground (stairs and ledges, js/world.js loadRaised) ==================================
+  // A ledge's side shows the bottom part of its wall texture (a stair 0.25 high: rows 48-63; 0.5: rows 32-63 ...),
+  // and seen head-on each step shows one 16-row band, so these are drawn as four bands that each read as a step.
+  // fire_escape: the black iron side of a city fire escape, the shadowed brick wall showing through the lattice.
+  tex4('fire_escape', { grain: 0.05, blot: 4, blotAmp: 0.18 }, (c, r) => {
+    blocks(c, r, 0, N, 16, 8, { cols: redBrick.map(col => hx(col, -0.55)), mortar: '#1a1412', offset: 0.5, vary: 0.1, lt: 0.06, dk: 0.06 });
+    const IRON = '#23262b', LT = '#4c525a', DK = '#121316';
+    for (let b = 0; b < 4; b++) {
+      const y = b * 16;
+      line(c, 0, y + 15, 63, y + 3, IRON, 2); line(c, 0, y + 14, 63, y + 2, LT);              // the stringer, rising to the right
+      for (let x = 3; x < N; x += 8) { R(c, x, y + 3, 1, 12, IRON); P(c, x, y + 3, LT); }       // balusters
+      R(c, 0, y, N, 3, IRON); R(c, 0, y, N, 1, LT); R(c, 0, y + 3, N, 1, DK);                   // the tread's edge (an angle iron)
+      for (let x = 1; x < N; x += 16) { P(c, x, y + 1, '#8a9098'); P(c, x + 8, y + 1, '#6a7078'); }   // bolts
+    }
+    speckle(c, r, 70, ['#5a2e1a', '#6e3a20', '#4a2616', '#7a4426'], 0, 0, N, N);                // rust
+    streaks(c, r, 6, '#3a1a0c', 0, N, 0.2);
+  });
+  // escalator: brushed aluminium steps with grooved risers and a yellow safety edge on every step.
+  tex4('escalator', { grain: 0.03, blot: 3, blotAmp: 0.1 }, (c, r) => {
+    for (let b = 0; b < 4; b++) {
+      const y = b * 16;
+      vgrad(c, 0, y, N, 16, [[0, '#a4aab0'], [1, '#6c7278']]);
+      for (let x = 0; x < N; x += 3) { R(c, x, y + 3, 1, 12, '#565c62'); R(c, x + 1, y + 3, 1, 12, '#b8bec4'); }   // the grooves
+      R(c, 0, y, N, 3, '#d8b42a'); R(c, 0, y, N, 1, '#f0d060'); R(c, 0, y + 2, N, 1, '#9a7a18');                 // the yellow edge
+      for (let x = 2; x < N; x += 4) R(c, x, y + 1, 2, 1, '#2a2a26');                                           // its comb teeth
+      R(c, 0, y + 15, N, 1, '#2a2e32');                                                                       // the shadow under the next step
+    }
+    R(c, 0, 0, 2, N, '#1a1c1e'); R(c, 62, 0, 2, N, '#1a1c1e');                                                  // the black skirt at the sides
   });
 
   // ==== makeTextures: draw everything (seeded, so the same every time) ===================================

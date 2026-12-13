@@ -45,6 +45,7 @@ function weaponPic(id) {
 // Turns the map's things into zombies, items, barrels and decorations.
 function placeThings(L, things) {
   let wpn = 0;
+  G.turrets = [];   // mounted guns (js/turret.js)
   for (const t of things) {
     const { ch, x, y } = t;
     if (own(ZLETTERS, ch)) { spawnZombie(ZLETTERS[ch], x, y); continue; }
@@ -53,15 +54,17 @@ function placeThings(L, things) {
     if (ch === '^') { const id = (L.weapons || [])[wpn++]; if (id && own(WEAPONS, id)) G.items.push({ x, y, wpn: id, pic: weaponPic(id), scale: 0.3 / 36, z: 0.05, bob: rand(6) }); continue; }
     if (ch === '0' || ch === '9') {
       const name = ch === '0' ? 'barrel' : 'barrel_toxic', info = sprInfo(name), pic = sprPic(name);
-      const b = { x, y, kind: ch === '0' ? 'boom' : 'toxic', hp: 30, r: info.r || 0.3, pic, scale: (info.h || 0.55) / pic.h };
+      const gz = floorAt(x, y), b = { x, y, z: gz, gz, kind: ch === '0' ? 'boom' : 'toxic', hp: 30, r: info.r || 0.3, pic, scale: (info.h || 0.55) / pic.h };
       G.barrels.push(b); addSolid(b);
       continue;
     }
     const name = L.decor && own(L.decor, ch) ? L.decor[ch] : null;
     if (!name) continue;
-    const info = sprInfo(name), pic = sprPic(name), h = info.h || 0.5;
-    const d = { x, y, pic, scale: h / pic.h, z: info.hang ? 1 - h : 0, r: info.r || 0, name };
+    const gun = name === 'turret' && typeof makeTurret === 'function';   // a mounted gun (js/turret.js)
+    const info = gun ? TURRET_INFO : sprInfo(name), pic = gun ? turretPic() : sprPic(name), h = info.h || 0.5;
+    const gz = floorAt(x, y), d = { x, y, pic, scale: h / pic.h, z: info.hang ? (gz > 0.3 ? gz + 1 - h : 1 - h) : gz, gz, r: info.r || 0, name };   // (gz: up on a ledge)
     G.decor.push(d);
+    if (gun) makeTurret(d, L);
     if (d.r) addSolid(d);
   }
 }
@@ -115,7 +118,7 @@ function dropCoins(x, y, value, to) {
   n = Math.ceil(n / each);
   for (let k = 0; k < n; k++) {
     const a = rand(Math.PI * 2), sp = rand(0.6, 2.2);
-    G.coins.push({ x, y, z: 0.4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: rand(1.2, 2.6), value: each, t: -k * 0.05, spin: rand(4), to: to && to.ammo ? to : null });
+    G.coins.push({ x, y, z: floorAt(x, y) + 0.4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: rand(1.2, 2.6), value: each, t: -k * 0.05, spin: rand(4), to: to && to.ammo ? to : null });
   }
 }
 function updateCoins(dt) {
@@ -127,12 +130,12 @@ function updateCoins(dt) {
       const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
       if (d < p.r + 0.2) { c.taken = true; gainCoins(p, c.value); continue; }
       const step = Math.min(d, Math.min(18, 3 + Math.max(0, c.t) * 16) * dt);
-      c.x += dx / d * step; c.y += dy / d * step; c.z += (0.42 - c.z) * Math.min(1, dt * 6);
+      c.x += dx / d * step; c.y += dy / d * step; c.z += ((p.gz || 0) + 0.42 - c.z) * Math.min(1, dt * 6);
       continue;
     }
     if (c.t < 0) continue;
     c.vz -= 9 * dt; c.z += c.vz * dt;
-    if (c.z < 0.08) { c.z = 0.08; c.vz *= -0.35; c.vx *= 0.7; c.vy *= 0.7; }
+    const cf = floorAt(c.x, c.y) + 0.08; if (c.z < cf) { c.z = cf; c.vz *= -0.35; c.vx *= 0.7; c.vy *= 0.7; }
     const ox = c.x, oy = c.y;
     c.x += c.vx * dt; if (!cellFree(cellAt(c.x, c.y))) { c.x = ox; c.vx *= -0.4; }
     c.y += c.vy * dt; if (!cellFree(cellAt(c.x, c.y))) { c.y = oy; c.vy *= -0.4; }
@@ -153,7 +156,7 @@ function attractCoins(dt) {
     if (!p || dist2(p.x, p.y, it.x, it.y) > COIN_MAGNET * COIN_MAGNET || !canSee(p.x, p.y, it.x, it.y)) continue;
     it.taken = any = true;
     const n = it.I.coins >= 20 ? 5 : 1, each = Math.round(it.I.coins / n);
-    for (let k = 0; k < n; k++) G.coins.push({ x: it.x + rand(-0.12, 0.12), y: it.y + rand(-0.12, 0.12), z: 0.15, vx: 0, vy: 0, vz: 0, value: each, t: -k * 0.07, spin: rand(4), to: p, home: true });
+    for (let k = 0; k < n; k++) G.coins.push({ x: it.x + rand(-0.12, 0.12), y: it.y + rand(-0.12, 0.12), z: (it.gz || 0) + 0.15, vx: 0, vy: 0, vz: 0, value: each, t: -k * 0.07, spin: rand(4), to: p, home: true });
   }
   if (any) G.items = G.items.filter(it => !it.taken);
 }
@@ -167,6 +170,7 @@ function gainCoins(p, n) {
 function pickUps(p) {
   for (const it of G.items) {
     if (it.taken || Math.abs(it.x - p.x) > 0.55 || Math.abs(it.y - p.y) > 0.55) continue;
+    if (G.map.anyRaised && Math.abs((it.gz ?? (it.gz = floorAt(it.x, it.y))) - (p.gz || 0)) > 0.5) continue;   // up on a ledge (or down below one)
     if (it.wpn) {
       const wp = WEAPONS[it.wpn], first = !p.owned.includes(it.wpn);
       if (first) { p.owned.push(it.wpn); switchWeapon(p, it.wpn); banner(wp.name.toUpperCase() + '!', 'YOU FOUND A NEW WEAPON'); Sound.play('levelup'); if (wp.special && p === G.me) noteSay('NEW WEAPON: ' + wp.special); }
@@ -186,6 +190,7 @@ function pickUps(p) {
       const was = G.curP; G.curP = null;   // keycards are the whole team's: everyone hears about it
       banner(I.key.toUpperCase() + ' KEYCARD!', 'IT OPENS THE ' + I.key.toUpperCase() + ' DOORS');
       Sound.play('keycard'); flashScreen(KEY_COLS[I.key], 0.35);
+      if (typeof hordeKey === 'function') hordeKey(I.key);   // some hordes come when you take the keycard (js/turret.js)
       G.curP = was;
       if (p === G.me) tip('key');
       G.guideT = 0;
@@ -199,21 +204,21 @@ function pickUps(p) {
 // ---- What the 3D view draws ----
 function buildDrawList() {
   const list = G.drawList; list.length = 0;
-  for (const d of G.decor) { if (d.flash) d.flash = Math.max(0, d.flash - 0.15); list.push(d); }
+  for (const d of G.decor) { if (d.flash) d.flash = Math.max(0, d.flash - 0.15); if (d.turret && G.me && G.me.mount === d.turret) continue; list.push(d); }   // (the gun you're on is drawn in your hands)
   for (const h of G.holes) list.push(h);
   tracerLines(list);
   for (const b of G.barrels) if (!b.gone) { b.flash = Math.max(0, (b.flash || 0) - 0.15); list.push(b); }
-  for (const g of G.decals) { const pic = sprPic('goo'); list.push({ x: g.x, y: g.y, pic, scale: g.size / pic.w, z: 0 }); }
+  for (const g of G.decals) { const pic = sprPic('goo'); list.push({ x: g.x, y: g.y, pic, scale: g.size / pic.w, z: g.z || 0 }); }
   const t = G.time;
   for (const it of G.items) {
-    it.z = 0.02 + (it.I && it.I.key ? 0.06 + Math.sin(t * 3 + it.bob) * 0.04 : 0);
+    it.z = (it.gz ?? (it.gz = floorAt(it.x, it.y))) + 0.02 + (it.I && it.I.key ? 0.06 + Math.sin(t * 3 + it.bob) * 0.04 : 0);
     if (it.I && it.I.spin) it.pic = sprPic('coin' + (Math.floor(t * 8 + it.bob) & 3));
     it.bright = !!(it.I && it.I.key) || !!it.wpn;
     list.push(it);
   }
   for (const c of G.coins) { const pic = sprPic('coin' + (Math.floor(c.spin) & 3)); list.push({ x: c.x, y: c.y, z: c.z - 0.06, pic, scale: 0.13 / pic.h, bright: true }); }
   for (const z of G.zombies) { const s = zombieSprite(z); if (s) list.push(s); }
-  for (const f of G.flares || []) { const pic = flarePic(); list.push({ x: f.x, y: f.y, z: 0.02, pic, scale: (0.07 + Math.sin(t * 30 + f.x) * 0.012) / pic.h, bright: true }); }
+  for (const f of G.flares || []) { const pic = flarePic(); list.push({ x: f.x, y: f.y, z: (f.gz ?? (f.gz = floorAt(f.x, f.y))) + 0.02, pic, scale: (0.07 + Math.sin(t * 30 + f.x) * 0.012) / pic.h, bright: true }); }
   for (const s of G.shots) {
     if (s.kind === 'flare') { const pic = flarePic(); list.push({ x: s.x, y: s.y, z: s.z - 0.05, pic, scale: 0.1 / pic.h, bright: true, near: 0.25 }); continue; }
     const name = s.kind === 'flame' ? 'flame' + (Math.floor(s.t * 12) & 1) : s.kind;
@@ -230,15 +235,17 @@ function buildDrawList() {
   // other players (Wi-Fi games later)
   // the other players in a Wi-Fi game (js/playerart.js; knocked out ones lie on the ground)
   if ((G.players.length > 1 || (G.me && G.me.dead)) && typeof playerSprite === 'function' && G.me) for (const p of G.players) {
-    if (p.dead) { const pic = bloodPic(), sz = 0.35 + 0.85 * clamp(p.deadT / 4, 0, 1); list.push({ x: p.x + 0.05, y: p.y + 0.03, z: 0, pic, scale: sz / pic.w, squash: 0.35 }); }   // a pool of blood lying flat (js/death.js)
+    if (G.ghost && p !== G.me) p.gz = groundAt(p.x, p.y, p.r);   // (a guest: the host sends where, the floor is ours to find)
+    if (p.dead) { const pic = bloodPic(), sz = 0.35 + 0.85 * clamp(p.deadT / 4, 0, 1); list.push({ x: p.x + 0.05, y: p.y + 0.03, z: p.gz || 0, pic, scale: sz / pic.w, squash: 0.35 }); }   // a pool of blood lying flat (js/death.js)
     if (p.ride || (p === G.me && !(p.dead && (G.deathDist || 0) > 0.25))) continue;   // your own body once the camera pulls back
     const s = playerSprite(p, G.me.x, G.me.y);
-    if (s && s.pic) list.push({ x: p.x, y: p.y, z: 0, pic: s.pic, scale: s.scale || 0.72 / s.pic.h, flip: !!s.flip });
+    if (s && s.pic) list.push({ x: p.x, y: p.y, z: p.gz || 0, pic: s.pic, scale: s.scale || 0.72 / s.pic.h, flip: !!s.flip });
   }
   return list;
 }
 function zombieSprite(z) {
-  const A = z.art; if (!A) return { x: z.x, y: z.y, z: z.z, pic: sprPic('?'), scale: 0.7 / 16, flash: z.flash };
+  if (G.ghost && G.map.anyRaised) z.gz = groundAt(z.x, z.y, z.T.r);   // a Wi-Fi guest works out the floor from where the host says it is
+  const A = z.art; if (!A) return { x: z.x, y: z.y, z: (z.gz || 0) + z.z, pic: sprPic('?'), scale: 0.7 / 16, flash: z.flash };
   const F = A.frames, ns = z.T.shield && z.shield <= 0 ? '_ns' : '';
   const fr = n => (ns && F[n + ns]) || F[n] || F.walk0;
   let pic, squash = 1;
@@ -256,5 +263,5 @@ function zombieSprite(z) {
   let zz = z.state === 'dead' ? 0 : z.z;
   if (z.state === 'hang' || z.state === 'drop') zz = 0.68 * (z.state === 'hang' ? 1 : Math.min(1, z.z));   // just under the ceiling, the thread going up
   const dance = z.danceT > 0 && z.state !== 'dead' ? Math.sin(G.time * 70 + z.id) * 0.035 : 0;
-  return { x: z.x + dance * Math.cos(G.time * 13), y: z.y + dance * Math.sin(G.time * 17), z: zz + Math.abs(dance) * 0.6, pic: z.danceT > 0 && F.hurt && (Math.floor(G.time * 24) & 1) ? F.hurt : pic, scale, squash, flash: z.flash * 0.8, flip: !z.T.boss && ((z.id & 1) === 1) !== (z.danceT > 0 && (Math.floor(G.time * 16) & 1) === 1) && z.state !== 'dead' };
+  return { x: z.x + dance * Math.cos(G.time * 13), y: z.y + dance * Math.sin(G.time * 17), z: (z.gz || 0) + zz + Math.abs(dance) * 0.6, pic: z.danceT > 0 && F.hurt && (Math.floor(G.time * 24) & 1) ? F.hurt : pic, scale, squash, flash: z.flash * 0.8, flip: !z.T.boss && ((z.id & 1) === 1) !== (z.danceT > 0 && (Math.floor(G.time * 16) & 1) === 1) && z.state !== 'dead' };
 }

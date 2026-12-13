@@ -6,6 +6,8 @@ const TURN = 2.7;                         // radians per second with the arrow k
 const P_RADIUS = 0.24;
 const PITCH_MAX = 0.36;                   // how far you can look up or down (radians)
 const PITCH_RATE = 1.5;                   // radians per second with a stick or Page Up / Page Down
+// Up on a ledge you can look further down (1.0, the high ground).
+const pitchMax = p => PITCH_MAX + clamp((p.gz || 0) * 0.28, 0, 0.32);
 
 function makePlayer(id, from) {
   const s = from || save.player;
@@ -29,21 +31,30 @@ function updatePlayer(p, dt) {
   if (!p.remote) {
     p.coarseAim = lastInput === 'touch' || lastInput === 'pad'; p.aimAuto = save.aimAuto;
     // looking up and down (AIM UP/DOWN: AUTO keeps you looking straight ahead and aims for you)
-    p.pitch = p.aimAuto ? 0 : clamp(p.pitch - I.lookY + I.pitch * PITCH_RATE * dt, -PITCH_MAX, PITCH_MAX);
+    p.pitch = p.aimAuto ? 0 : clamp(p.pitch - I.lookY + I.pitch * PITCH_RATE * dt, -pitchMax(p), PITCH_MAX);
     I.lookY = 0;
   }
-  if (p.car) driveTruck(p, dt);   // in a truck (js/vehicle.js)
+  if (p.mount) mountedStep(p, dt, I);   // on a mounted gun (js/turret.js)
+  else if (p.car) driveTruck(p, dt);   // in a truck (js/vehicle.js)
   else if (p.ride) rideTruck(p, dt);   // a friend in the back of the truck (js/vehicle.js)
   else if (p.remote) followFriend(p, dt);   // where the friend's device says they walked (js/netgame.js)
   else walk(p, dt, I);
+  floorStep(p, dt);
   const ci = cellAt(p.x, p.y); if (ci >= 0) G.map.seen[ci] = 1;
   markSeen(p);
   pickUps(p);
   updateSearch(p, dt);
   p.aiming = !!I.aim;
   if (p.remote) G.muteFor = p.id;   // a Wi-Fi friend's own gun: their device already played it (js/netgame.js)
-  updateWeapon(p, dt, I.fire && G.state === 'play' && !p.search && !p.menu);
+  updateWeapon(p, dt, I.fire && G.state === 'play' && !p.search && !p.menu && !p.mount);
   G.muteFor = -1;
+}
+// Ledges and stairs (1.0): falling off, and a smooth camera going up and down stairs (also a Wi-Fi guest's own player).
+function floorStep(p, dt) {
+  if (!G.map.anyRaised || p.car || p.ride) { p.viewZ = p.gz || 0; return; }
+  if (p.remote) p.gz = groundAt(p.x, p.y, p.r);
+  else if (!p.mount) { const fell = fallStep(p, p.r, dt); if (fell > 0.6) { Sound.play('thud', p); shake(Math.min(0.3, fell * 0.15)); } }
+  p.viewZ = p.viewZ === undefined ? (p.gz || 0) : p.viewZ + ((p.gz || 0) - p.viewZ) * Math.min(1, dt * 14);
 }
 // On foot: turning with the keys and the mouse, moving, bumping into doors.
 function walk(p, dt, I = INP) {

@@ -52,8 +52,9 @@ const HEADS = table({
 const HEADSHOT = 2, BOSS_HEADSHOT = 1.5;   // how much more a hit on the head does
 // How high a zombie's body is now: lo..hi above the floor, and head = where the head starts (null = no head).
 function zBody(z) {
-  if (z.state === 'hang' || z.state === 'drop') { const lo = 0.68 * (z.state === 'hang' ? 1 : Math.min(1, z.z)); return { lo, hi: lo + 0.26, head: null }; }
-  const H = z.art ? z.art.hw : 0.7, lo = z.z || 0, hd = own(HEADS, z.type) ? HEADS[z.type] : null;
+  const g = z.gz || 0;   // the floor it stands on (ledges, 1.0)
+  if (z.state === 'hang' || z.state === 'drop') { const lo = g + 0.68 * (z.state === 'hang' ? 1 : Math.min(1, z.z)); return { lo, hi: lo + 0.26, head: null }; }
+  const H = z.art ? z.art.hw : 0.7, lo = g + (z.z || 0), hd = own(HEADS, z.type) ? HEADS[z.type] : null;
   return { lo, hi: lo + H * (1 - (hd ? hd[0] : 0)), head: hd ? lo + H * (1 - hd[1]) : null };
 }
 const WAKE_SEE = 15;      // how far a zombie can spot you
@@ -78,6 +79,7 @@ function spawnZombie(type, x, y, o = {}) {
     step: rand(10), kx: 0, ky: 0, rage: 0, burn: 0, z: 0, voice: rand(0.88, 1.12), groan: rand(2, 9), think: rand(0.3),
     art: zombieArt(type, skin), skin: type === 'walker' ? skin : '', sees: false, timer: rand(1, 3),
     shield: T.shield ? Math.round(T.shield * D.hp) : 0, wander: rand(Math.PI * 2), deadT: 0, id: ++G.zid,
+    gz: G.map ? groundAt(x, y, T.r) : 0,   // the floor it stands on (ledges, 1.0)
   };
   if (T.fly) z.z = T.fly;
   if (T.drops && !o.awake) { z.state = 'hang'; z.z = 1; }
@@ -139,6 +141,7 @@ function updateZombies(dt) {
   for (const z of G.zombies) {
     const T = z.T;
     z.flash = Math.max(0, z.flash - dt * 5);
+    if (M.anyRaised) { if (T.fly) z.gz = groundAt(z.x, z.y, T.r); else fallStep(z, T.r, dt); }   // pushed off a ledge (bats just follow the floor)
     if (z.state === 'dead') { z.deadT += dt; continue; }
     z.hurtT = Math.max(0, z.hurtT - dt);
     z.atkT = Math.max(0, z.atkT - dt);
@@ -197,7 +200,8 @@ function updateZombies(dt) {
     if (T.boss) { if (bossAI(z, p, d, dt)) { separate(z, grid); continue; } }   // a boss's trick is all in bossAI
     else if (specialAI(z, p, d, dt)) { separate(z, grid); continue; }   // (calling both charged the Road Hulk's timer twice)
     // bite
-    if (d < T.r + p.r + REACH) {
+    const level = Math.abs((p.gz || 0) - (z.gz || 0)) < 0.55 || T.fly;   // a ledge too high to bite up (or down)
+    if (d < T.r + p.r + REACH && level) {
       z.a = Math.atan2(dy, dx);
       if (z.cd <= 0) {
         z.cd = T.atkCd || (T.boss ? 1.5 : 1.0); z.atkT = T.boss ? 0.5 : 0.35; z.bitPending = T.boss ? 0.4 : 0.16;   // a boss lunges slowly enough to step back from
@@ -208,7 +212,7 @@ function updateZombies(dt) {
       z.bitPending -= dt;
       if (z.bitPending <= 0) {
         z.bitPending = 0;
-        if (Math.hypot(p.x - z.x, p.y - z.y) < T.r + p.r + REACH + 0.15) {
+        if (Math.hypot(p.x - z.x, p.y - z.y) < T.r + p.r + REACH + 0.15 && (Math.abs((p.gz || 0) - (z.gz || 0)) < 0.55 || T.fly)) {
           hurtPlayer(p, T.dmg * D.dmg, z);
           if (T.boss || T.heavy) { const a = Math.atan2(p.y - z.y, p.x - z.x); p.kx += Math.cos(a) * 5; p.ky += Math.sin(a) * 5; }   // knocked back out of reach
           if (T.boss) z.atkT = 0.75;   // and the boss stops for a moment: time to get away
@@ -218,7 +222,7 @@ function updateZombies(dt) {
     if (z.atkT > 0.12) continue;   // stands still while biting
     // walk: straight at you if it can see you, else along the path map
     let tx = p.x, ty = p.y;
-    if (!(z.sees && d < 9)) {
+    if (!(z.sees && d < 9 && Math.abs((p.gz || 0) - (z.gz || 0)) <= STEP && straightOk(z, p))) {   // (to get up to you on a ledge: round by the stairs)
       const s = flowStep(z.x, z.y);
       if (s) {
         tx = s.x; ty = s.y;
@@ -251,6 +255,19 @@ function updateZombies(dt) {
   }
 }
 function angLerp(a, b, t) { return a + angDiff(a, b) * t; }
+// Ledges (1.0): walking straight at you only if the way there stays on its floor, a stair up or down at a time (not
+// off the side of a stair, not up a ledge).
+function straightOk(z, p) {
+  if (!G.map.anyRaised) return true;
+  const d = Math.hypot(p.x - z.x, p.y - z.y), n = Math.ceil(Math.min(d, 3) / 0.25);
+  let last = z.gz || 0;
+  for (let k = 1; k <= n; k++) {
+    const f = floorAt(z.x + (p.x - z.x) * k * 0.25 / d, z.y + (p.y - z.y) * k * 0.25 / d);
+    if (Math.abs(f - last) > STEP) return false;
+    last = f;
+  }
+  return true;
+}
 
 // Keep zombies from walking through each other (and through players).
 function separate(z, grid) {
@@ -259,7 +276,7 @@ function separate(z, grid) {
     if (xx < 0 || yy < 0 || xx >= M.w || yy >= M.h) continue;
     const l = grid[yy * M.w + xx]; if (!l) continue;
     for (const o of l) {
-      if (o === z || o.state === 'dead' || (o.z > 0.3) !== (z.z > 0.3)) continue;
+      if (o === z || o.state === 'dead' || (o.z > 0.3) !== (z.z > 0.3) || Math.abs((o.gz || 0) - (z.gz || 0)) > 0.5) continue;
       const ex = z.x - o.x, ey = z.y - o.y, d = Math.hypot(ex, ey), min = (z.T.r + o.T.r) * 0.85;
       if (d >= min || d < 1e-4) continue;
       const push = (min - d) * 0.5, wz = o.T.boss ? 1 : z.T.boss ? 0 : 0.5;
@@ -267,7 +284,7 @@ function separate(z, grid) {
     }
   }
   for (const p of G.players) {
-    if (p.dead) continue;
+    if (p.dead || Math.abs((p.gz || 0) - (z.gz || 0)) > 0.5) continue;
     const ex = z.x - p.x, ey = z.y - p.y, d = Math.hypot(ex, ey), min = z.T.r + p.r;
     if (d < min && d > 1e-4) moveBody(z, ex / d * (min - d), ey / d * (min - d), z.T.r);
   }
@@ -310,7 +327,7 @@ function chargeAI(z, p, d, dt, C) {
     z.step += dt * 9;
     const moved = Math.hypot(z.x - ox, z.y - oy);
     for (const q of G.players) {
-      if (q.dead || z.chargeHit === q) continue;
+      if (q.dead || z.chargeHit === q || Math.abs((q.gz || 0) - (z.gz || 0)) > 0.55) continue;   // (up on a ledge: it runs past below)
       if (Math.hypot(q.x - z.x, q.y - z.y) < z.T.r + q.r + 0.15) {
         z.chargeHit = q;
         hurtPlayer(q, z.T.dmg * 1.3 * diff().dmg, z);
@@ -325,7 +342,7 @@ function chargeAI(z, p, d, dt, C) {
     return true;
   }
   z.timer -= dt;
-  if (z.sees && z.timer <= 0 && d > C[0] && d < C[1]) {
+  if (z.sees && z.timer <= 0 && d > C[0] && d < C[1] && Math.abs((p.gz || 0) - (z.gz || 0)) <= STEP && straightOk(z, p)) {
     z.timer = C[4] * rand(0.8, 1.2);
     z.charging = C[3]; z.chargeHit = null; z.chargeA = Math.atan2(p.y - z.y, p.x - z.x); z.a = z.chargeA;
     z.spec = 0.4;
@@ -491,7 +508,7 @@ function killZombie(z, o = {}) {
   dropLoot(z);
   if (!z.T.boss && (o.gib || o.dust)) {
     z.gone = true;
-    if (o.gib) { goo(z.x, z.y, 0.4, 26); for (let k = 0; k < 10; k++) addPart(z.x, z.y, rand(0.2, 0.6), rand(-3, 3), rand(-3, 3), rand(1, 3), rand(0.05, 0.1), pick([0xff2a8a3a, 0xff1a6a2a, 0xff4ac05a]), 0.9); }
+    if (o.gib) { goo(z.x, z.y, (z.gz || 0) + 0.4, 26); for (let k = 0; k < 10; k++) addPart(z.x, z.y, (z.gz || 0) + rand(0.2, 0.6), rand(-3, 3), rand(-3, 3), rand(1, 3), rand(0.05, 0.1), pick([0xff2a8a3a, 0xff1a6a2a, 0xff4ac05a]), 0.9); }
     else for (let k = 0; k < 30; k++) addPart(z.x + rand(-0.2, 0.2), z.y + rand(-0.2, 0.2), rand(0.05, (z.art ? z.art.hw : 0.7)), rand(-0.3, 0.3), rand(-0.3, 0.3), rand(0.2, 0.8), rand(0.02, 0.04), pick([0xffd0f8ff, 0xff60e0ff, 0xffffffff, 0xff3ab0ff]), -0.05, true);
   }
   const T = z.T;
@@ -523,7 +540,8 @@ function enemyShot(z, p, kind, dmg, speed, spread = 0, lead = 0.6) {
   const d = Math.hypot(p.x - z.x, p.y - z.y), ahead = d / speed * lead;
   const tx = p.x + (p.vx || 0) * ahead, ty = p.y + (p.vy || 0) * ahead;
   const a = Math.atan2(ty - z.y, tx - z.x) + spread;
-  const s = { kind, x: z.x + Math.cos(a) * (z.T.r + 0.1), y: z.y + Math.sin(a) * (z.T.r + 0.1), z: z.T.boss ? 0.55 : 0.45, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz: 0, dmg, enemy: true, life: 4, r: 0.15 };
+  const z0 = (z.gz || 0) + (z.T.boss ? 0.55 : 0.45), vz = G.map.anyRaised ? ((p.gz || 0) + 0.4 - z0) / Math.max(0.3, d / speed) : 0;   // up at you on a ledge
+  const s = { kind, x: z.x + Math.cos(a) * (z.T.r + 0.1), y: z.y + Math.sin(a) * (z.T.r + 0.1), z: z0, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz, dmg, enemy: true, life: 4, r: 0.15 };
   G.shots.push(s);
   return s;
 }

@@ -82,12 +82,13 @@ function propLoot(x, y, ammoOnly, by) {
   else addItem('n', x, y);
 }
 // Bullets, melee and blasts: the nearest breakable thing along a shot (for hitscan), or everything in reach.
-function propsOnRay(px, py, dx, dy, maxT, s = 0) {
+function propsOnRay(px, py, dx, dy, maxT, s = 0, z0 = EYE) {
   let best = null, bt = maxT;
   for (const d of G.decor) {
     if (!d.hp || d.broken) continue;
     const rx = d.x - px, ry = d.y - py, t = rx * dx + ry * dy;
-    if (t <= 0 || t >= bt || EYE + s * t > d.pic.h * d.scale + 0.03) continue;   // over the top of it
+    const dz = z0 + s * t - (d.gz || 0);
+    if (t <= 0 || t >= bt || dz > d.pic.h * d.scale + 0.03 || dz < -0.05) continue;   // over the top of it (or under it)
     if (Math.abs(rx * dy - ry * dx) < d.hitR) { best = d; bt = t; }
   }
   return best ? { d: best, t: bt } : null;
@@ -151,6 +152,13 @@ function lookAt(p) {
     if (P.hp && t < 5) take(t, { kind: 'break', d, name: P.name, what: 'HIT IT OR SHOOT IT TO BREAK IT', col: '#ffd23f' });
     else if (P.search && t < SEARCH_REACH + r + 1.2) take(t, d.searched ? { kind: 'searched', d, name: P.name, what: 'ALREADY SEARCHED', col: '#9aa4b8' }
       : { kind: 'search', d, name: P.name, what: (t < SEARCH_REACH + r ? '' : 'GO CLOSER, THEN ') + useKey() + ' TO SEARCH IT', col: '#7CFC4A', near: t < SEARCH_REACH + r });
+  }
+  if (!p.mount) for (const tu of G.turrets || []) {   // a mounted gun (js/turret.js)
+    const rx = tu.x - p.x, ry = tu.y - p.y, t = rx * dx + ry * dy;
+    if (t <= 0 || t > 7 || Math.abs(rx * dy - ry * dx) > 0.4) continue;
+    const near = Math.hypot(rx, ry) < TURRET.reach;
+    take(t, tu.user >= 0 ? { kind: 'turret', name: 'MOUNTED GUN', what: 'A FRIEND IS ON IT', col: '#9aa4b8' }
+      : { kind: 'turret', name: 'MOUNTED GUN', what: (near ? '' : 'GO CLOSER, THEN ') + useKey() + ' TO GET ON IT', col: '#7CFC4A', near });
   }
   for (const b of G.barrels) {
     if (b.gone) continue;

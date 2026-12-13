@@ -175,7 +175,8 @@ const NetGame = {
       Object.keys(AMMO).map(k => p.ammo[k] | 0), WEAPON_ORDER.reduce((m, id, i) => m | (p.owned.includes(id) ? 1 << i : 0), 0),
       r2(p.hurtT), r2(p.hitFrom || 0), r2(p.hitT), p.tp || 0, p.car ? [r3(p.car.a), r2(p.car.v), r2(p.car.steer), r2(p.car.look)] : 0, p.ride ? 1 : 0,
       p.search ? r2(p.search.t / SEARCH_TIME) : -1, [r2(p.hm || 0), p.hk ? 1 : 0, p.hh ? 1 : 0, p.hpop || 0], r2(p.spinV || 0),
-      (p.inp ? p.inp.fire : INP.fire) && !p.dead ? 1 : 0, r2(p.kx), r2(p.ky), r2(p.vx), r2(p.vy)]);
+      (p.inp ? p.inp.fire : INP.fire) && !p.dead ? 1 : 0, r2(p.kx), r2(p.ky), r2(p.vx), r2(p.vy),
+      p.mount ? [p.mount.i, r2(p.mount.heat), p.mount.over ? 1 : 0] : 0]);   // 35: on a mounted gun (js/turret.js)
     for (const p of G.players) p.hm = Math.max(0, (p.hm || 0) - 0.05);
     // zombies: only the ones that changed (all of them once a second)
     const zs = [];
@@ -312,6 +313,9 @@ const NetGame = {
       p.car = car ? { a: nNum(car[0], -10, 10), v: nNum(car[1], -20, 20), steer: nNum(car[2], -1, 1), look: nNum(car[3], -4, 4) } : null;
       p.firing = !!a[30];
       p.hvx = nNum(a[33], -30, 30); p.hvy = nNum(a[34], -30, 30); p.snapT = G.time;
+      const mt = Array.isArray(a[35]) ? a[35] : null, tu = mt && G.turrets ? G.turrets[nInt(mt[0], 0, G.turrets.length - 1)] : null;   // a mounted gun
+      if (tu) { if (p.mount && p.mount !== tu) p.mount.user = -1; p.mount = tu; tu.user = p.id; if (mine) { tu.heat = nNum(mt[1], 0, 1); tu.over = !!mt[2]; } }
+      else if (p.mount) { p.mount.user = -1; p.mount = null; p.offAsked = false; }
       if (mine) {
         // where I am: my own device moves me; the host's word counts when it puts me somewhere (a new level,
         // coming back after being knocked out), when I ride in the truck, or when we disagree by a lot
@@ -488,19 +492,23 @@ const NetGame = {
     if (!playing) { for (const m of G.toasts) m.t += dt; G.toasts = G.toasts.filter(m => m.t < 3); return; }
     if (!me.dead && !this.menu) {
       me.coarseAim = lastInput === 'touch' || lastInput === 'pad'; me.aimAuto = save.aimAuto;
-      me.pitch = me.aimAuto ? 0 : clamp(me.pitch - INP.lookY + INP.pitch * PITCH_RATE * dt, -PITCH_MAX, PITCH_MAX);
+      me.pitch = me.aimAuto ? 0 : clamp(me.pitch - INP.lookY + INP.pitch * PITCH_RATE * dt, -pitchMax(me), PITCH_MAX);
       if (me.ride) {   // in the back of the truck: look all round, the truck takes me along
         me.a = (me.a + INP.look + (INP.turn + (INP.padTurn || 0)) * TURN * dt + Math.PI * 4) % (Math.PI * 2); INP.look = 0;
         me.tx = (me.tx ?? me.x) + (me.hvx || 0) * dt; me.ty = (me.ty ?? me.y) + (me.hvy || 0) * dt;   // where the truck will be by now
         const g = Math.min(1, dt * 12); me.x += (me.tx - me.x) * g; me.y += (me.ty - me.y) * g;
         me.bobAmt = approach(me.bobAmt, 0.3, dt * 4); me.bob += dt * 8;
+      } else if (me.mount) {   // on a mounted gun: turn and shoot it here; walking back asks the host to let me off
+        if (INP.fwd < -0.5 && !me.offAsked && this.acts.length < 8) { this.acts.push('use'); me.offAsked = true; }
+        G.ghost = true; try { mountedStep(me, dt, INP, true); } finally { G.ghost = false; }
       } else { G.ghost = true; try { walk(me, dt, INP); } finally { G.ghost = false; } }
+      floorStep(me, dt);
       const ci = cellAt(me.x, me.y); if (ci >= 0) G.map.seen[ci] = 1;
       markSeen(me);
       if (INP.fire) this.fireLatch = true;
       me.aiming = INP.aim;
       G.ghost = true;
-      try { updateWeapon(me, dt, INP.fire && !me.search); } finally { G.ghost = false; }
+      try { updateWeapon(me, dt, INP.fire && !me.search && !me.mount); } finally { G.ghost = false; }
     } else { INP.look = 0; INP.lookY = 0; if (me.dead) me.deadT += dt; }
     INP.lookY = 0;
     me.hurtT = Math.max(0, me.hurtT - dt); me.hitT = Math.max(0, me.hitT - dt); me.coinFlash = Math.max(0, me.coinFlash - dt * 2);
@@ -598,7 +606,7 @@ function followFriend(p, dt) {
 }
 // Put player p on a free spot next to `near` (never inside a wall or a solid thing).
 function placeNear(p, near) {
-  const free = (x, y) => { const o = { x, y }; pushOut(o, p.r); return Math.hypot(o.x - x, o.y - y) < 0.02 && cellFree(cellAt(x, y)) && !G.players.some(q => q !== p && Math.hypot(q.x - x, q.y - y) < 0.7); };
+  const free = (x, y) => { const o = { x, y, gz: near.gz || 0 }; pushOut(o, p.r); return Math.hypot(o.x - x, o.y - y) < 0.02 && cellFree(cellAt(x, y)) && Math.abs(floorAt(x, y) - (near.gz || 0)) < 0.3 && !G.players.some(q => q !== p && Math.hypot(q.x - x, q.y - y) < 0.7); };
   for (const d of [0.9, 1.4, 0.6, 2]) for (let k = 0; k < 12; k++) {
     const a = (near.a || 0) + Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5, x = near.x + Math.cos(a) * d, y = near.y + Math.sin(a) * d;
     if (free(x, y) && canSee(near.x, near.y, x, y)) { p.x = x; p.y = y; p.a = near.a || 0; return; }

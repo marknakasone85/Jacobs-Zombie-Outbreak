@@ -35,6 +35,7 @@ function guideField(target, p, allowSolid) {
     const i = q[h++], x = i % M.w, y = (i / M.w) | 0, d = dist[i] + 1;
     for (const j of [x > 0 ? i - 1 : -1, x < M.w - 1 ? i + 1 : -1, y > 0 ? i - M.w : -1, y < M.h - 1 ? i + M.w : -1]) {
       if (j < 0 || dist[j] >= 0 || !walkable(j, p, allowSolid)) continue;
+      if (M.anyRaised && M.fh[i] > M.fh[j] + STEP) continue;   // (from j you'd have to climb a ledge to get to i)
       dist[j] = d; q[t++] = j;
     }
   }
@@ -88,7 +89,8 @@ function updateGuide(dt) {
   for (let k = 0; k < 400 && i >= 0 && field[i] > 0; k++) {
     const x = i % M.w, y = (i / M.w) | 0;
     let nx = -1;
-    for (const j of [i - 1, i + 1, i - M.w, i + M.w]) if (j >= 0 && j < field.length && field[j] >= 0 && field[j] < field[i] && (nx < 0 || field[j] < field[nx])) nx = j;
+    for (const j of [i - 1, i + 1, i - M.w, i + M.w]) if (j >= 0 && j < field.length && field[j] >= 0 && field[j] < field[i] && (nx < 0 || field[j] < field[nx])
+      && (!M.anyRaised || M.fh[j] <= M.fh[i] + STEP)) nx = j;   // (not up the side of a ledge: a roof next to you is near the goal but only by the stairs)
     if (nx < 0) break;
     route.push(nx);
     i = nx;
@@ -112,8 +114,10 @@ function updateGuide(dt) {
 function clearWalk(p, x, y) {
   if (!canSee(p.x, p.y, x, y)) return false;
   const d = Math.hypot(x - p.x, y - p.y), n = Math.ceil(d / 0.2), here = cellAt(p.x, p.y);
+  let lastF = p.gz || 0;
   for (let k = 1; k <= n; k++) {
     const f = k / n, cx = p.x + (x - p.x) * f, cy = p.y + (y - p.y) * f;
+    if (G.map.anyRaised) { const fl = floorAt(cx, cy); if (fl > lastF + STEP) return false; lastF = fl; }   // a ledge in the way
     for (const [ox, oy] of [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) {   // your body is that wide
       const c = cellAt(cx + ox, cy + oy);
       if (c !== here && !walkable(c, p, false)) return false;

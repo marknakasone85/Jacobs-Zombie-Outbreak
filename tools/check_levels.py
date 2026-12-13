@@ -43,9 +43,10 @@ wall_light vent_wall poster_wall crack_wall pipe_wall window_dark fusebox exit_s
 police_wall police_stripe cell_bars lockers notice_board police_glass records
 school_wall school_brick chalkboard bulletin trophy_case gym_mat cafeteria_wall
 stadium_seats stadium_wall scoreboard concession
-plant_wall turbine plant_pipes control_panel high_voltage generator_wall
+plant_wall turbine plant_pipes control_panel high_voltage generator_wall catwalk
 terminal_wall terminal_glass departures baggage_belt hangar_wall plane_side
-bunker_wall blast_door bunker_panel ammo_rack bunker_stripe map_board'''.split())
+bunker_wall blast_door bunker_panel ammo_rack bunker_stripe map_board
+fire_escape escalator'''.split())
 FLOOR_TEX = set('''hosp_floor floor_tile concrete_floor asphalt sidewalk grass dirt carpet carpet_red mall_floor platform
 rails sewer_floor metal_floor lab_floor wood_floor water water0 water1 water2 water3
 police_floor school_floor gym_floor turf track plant_floor airport_carpet tarmac runway bunker_floor'''.split())
@@ -55,7 +56,7 @@ DECOR = set('''barrel barrel_toxic crate trashcan plant lamp_hang chair desk ven
 car_blue police hydrant streetlamp cone tree dumpster turnstile column cart fountain palm kiosk cafe_table slime_puddle
 tank specimen pumptank computer sandbags jeep
 ceil_lamp emergency_light fire_barrel floodlight locker school_desk water_cooler luggage luggage_cart plane_stairs
-generator transformer ammo_crate bunk_bed filing_cabinet barrier forklift goalpost'''.split())
+generator transformer ammo_crate bunk_bed filing_cabinet barrier forklift goalpost turret'''.split())
 WALK_THROUGH_DECOR = {'lamp_hang', 'slime_puddle', 'ceil_lamp', 'emergency_light'}   # hang from the ceiling / lie flat: everything else blocks
 SKINS = set('civilian patient doctor nurse cop worker shopper soldier scientist hazmat sewerman athlete janitor pilot firefighter'.split())
 BOSSES = set('nurse roadhulk conductor mascot ratking patientzero captain lunchlady linebacker livewire baggage general trucker'.split())
@@ -235,6 +236,18 @@ class Level:
         self.walls = lv.get('walls') or {}
         self.problems = []
         self.notes = []
+        # raised floors (1.0): '1'..'8' = quarters of a wall; lv.ledges adds kinds { char: [height, top, side] }
+        self.raised = lv.get('raised') or []
+        self.ledges = lv.get('ledges') or {}
+
+    def fh(self, x, y):
+        if not self.raised or not (0 <= y < len(self.raised)) or not (0 <= x < len(self.raised[y])):
+            return 0.0
+        c = self.raised[y][x]
+        if '1' <= c <= '8':
+            return (ord(c) - 48) * 0.25
+        k = self.ledges.get(c)
+        return float(k[0]) if k else 0.0
 
     def at(self, x, y):
         if 0 <= y < self.h and 0 <= x < len(self.rows[y]):
@@ -243,6 +256,23 @@ class Level:
 
     def is_wall(self, c):
         return c in WALL_CHARS
+
+    def floor_under(self, x, y):
+        """The floor char of a cell: its own, or what most of its neighbours have (a few passes, like world.js)."""
+        c = self.at(x, y)
+        if c in FLOORS:
+            return c
+        seen, q = {(x, y)}, deque([(x, y)])
+        while q:
+            cx, cy = q.popleft()
+            cnt = Counter(self.at(cx + dx, cy + dy) for dx, dy in N4 if self.at(cx + dx, cy + dy) in FLOORS)
+            if cnt:
+                return max(sorted(cnt), key=lambda f: (cnt[f], f == '.'))
+            for dx, dy in N4:
+                n = (cx + dx, cy + dy)
+                if n not in seen and not self.is_wall(self.at(*n)) and len(seen) < 50:
+                    seen.add(n); q.append(n)
+        return '.'
 
     def solid_decor(self, c):
         if c in BARRELS:
@@ -273,6 +303,8 @@ class Level:
                     continue
                 c = self.at(nx, ny)
                 if self.is_wall(c):
+                    continue
+                if self.fh(nx, ny) > self.fh(x, y) + 0.3:   # a ledge too high to step up (stairs are 0.25 a step)
                     continue
                 if c in LOCKS and LOCKS[c] not in keys:
                     continue
@@ -318,6 +350,47 @@ class Level:
             for x, c in enumerate(r):
                 if (x in (0, self.w - 1) or y in (0, self.h - 1)) and not self.is_wall(c):
                     self.bad('border cell (%d,%d) is %r, not a wall' % (x, y, c))
+        # -- raised floors (1.0, the high ground)
+        if self.raised:
+            if len(self.raised) != self.h or any(len(r) != self.w for r in self.raised):
+                self.bad('raised is not the same size as the map')
+            for k, v in self.ledges.items():
+                if len(k) != 1 or '1' <= k <= '8' or k in ' .':
+                    self.bad('ledges key %r must be one character, not a digit 1-8, space or dot' % k)
+                if not isinstance(v, list) or len(v) < 1 or not (0 < float(v[0]) <= 2):
+                    self.bad('ledges %r: [height 0.25..2, top texture, side texture]' % k)
+                for t in (v[1:3] if isinstance(v, list) else []):
+                    if t not in FLOOR_TEX and t not in WALL_TEX:
+                        self.bad('ledges %r: texture %r does not exist' % (k, t))
+            lg = lv.get('ledge') or {}
+            for t in (lg.get('top'), lg.get('side')):
+                if t is not None and t not in FLOOR_TEX and t not in WALL_TEX:
+                    self.bad('ledge texture %r does not exist' % t)
+            for y, r in enumerate(self.raised):
+                for x, c in enumerate(r):
+                    if c in ' .':
+                        continue
+                    if not ('1' <= c <= '8') and c not in self.ledges:
+                        self.bad('raised (%d,%d) is %r: use 1-8, a ledges key, space or dot' % (x, y, c))
+                        continue
+                    m = self.at(x, y)
+                    if self.is_wall(m):
+                        self.bad('raised (%d,%d) is on a wall' % (x, y))
+                    elif m in DOORS:
+                        self.bad('raised (%d,%d) is on a door (doors stand on the ground)' % (x, y))
+                    elif self.fh(x, y) > 0.25 and self.floor_under(x, y) != ',':
+                        self.bad('raised (%d,%d) is %.2f high indoors (under a ceiling: 0.25 at most)' % (x, y, self.fh(x, y)))
+        hd = lv.get('horde')
+        if hd is not None:
+            if 'turret' not in self.decor.values():
+                self.notes.append('a horde with no mounted gun')
+            for xy in hd.get('spawn') or []:
+                if not (isinstance(xy, list) and len(xy) == 2) or self.is_wall(self.at(int(xy[0]), int(xy[1]))):
+                    self.bad('horde spawn %r is not an open cell' % (xy,))
+            if not (1 <= int(hd.get('count', 0)) <= 80):
+                self.bad('horde count must be 1..80')
+            if hd.get('after', 'mount') not in ('mount', 'red', 'blue', 'yellow'):
+                self.bad("horde after must be 'mount', 'red', 'blue' or 'yellow'")
         # -- tables and names
         for k, name in self.walls.items():
             if len(k) != 1 or k not in WALL_CHARS:

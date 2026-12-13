@@ -34,13 +34,14 @@ function migrateLevels(s) {
 }
 function cleanSave(s) {
   s = migrateLevels(s);
-  const o = { v: 1, lvv: LEVEL_LAYOUT, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, aimAuto: false, bars: true, keysOff: false, tips: {}, player: newPlayerSave(), best: {} };
+  const o = { v: 1, lvv: LEVEL_LAYOUT, unlocked: 1, beaten: [], diff: 'normal', muted: false, sens: 1, showMap: 1, guide: true, tipsOff: false, aimAuto: false, bars: true, keysOff: false, music: false, tips: {}, player: newPlayerSave(), best: {} };
   if (!s || typeof s !== 'object') return o;
   o.unlocked = clamp(int(s.unlocked, 1), 1, LEVELS.length);
   o.beaten = Array.isArray(s.beaten) ? [...new Set(s.beaten.filter(i => Number.isInteger(i) && i >= 0 && i < LEVELS.length))] : [];
   o.diff = typeof s.diff === 'string' && own(DIFFS, s.diff) ? s.diff : 'normal';
   o.muted = !!s.muted; o.sens = clamp(+s.sens || 1, 0.3, 3); o.showMap = s.showMap === 0 ? 0 : 1;
   o.guide = s.guide !== false; o.tipsOff = s.tipsOff === true; o.aimAuto = s.aimAuto === true; o.bars = s.bars !== false; o.keysOff = s.keysOff === true;
+  o.music = s.music === true;   // background music (js/audio.js), off unless switched on in the pause menu
   if (s.tips && typeof s.tips === 'object') for (const id in TIPS) if (own(s.tips, id) && s.tips[id]) o.tips[id] = 1;
   const P = s.player && typeof s.player === 'object' ? s.player : {};
   if (Array.isArray(P.owned)) o.player.owned = [...new Set([...STARTER, ...P.owned.filter(id => typeof id === 'string' && own(WEAPONS, id))])];
@@ -140,6 +141,7 @@ function updatePlay(dt) {
   if (G.state !== 'play') return;
   updateDoors(dt);
   updateZombies(dt);
+  updateTurrets(dt);   // mounted guns and the horde (js/turret.js)
   updateShots(dt);
   updateTracers(dt);
   updateFlares(dt);
@@ -168,12 +170,12 @@ function playerAction(p, a) {
   if (a === 'nade') startThrow(p);
   else if (a === 'next') cycleWeapon(p, 1);
   else if (a === 'prev') cycleWeapon(p, -1);
-  else if (a === 'use') { if (!useThing(p)) p.wantUse = true; }
+  else if (a === 'use') { if (!turretUse(p) && !useThing(p)) p.wantUse = true; }   // (a mounted gun: js/turret.js)
   else if (/^slot([1-9]|10)$/.test(a)) slotWeapon(p, +a.slice(4));
 }
 // Is a zombie right under the crosshair? 'head', 'body' or false.
 function onTarget(p) {
-  const dx = Math.cos(p.a), dy = Math.sin(p.a), sl = Math.tan(p.pitch || 0), end = shotEnd(p.x, p.y, dx, dy, sl).t;
+  const EYE = eyeOf(p), dx = Math.cos(p.a), dy = Math.sin(p.a), sl = Math.tan(p.pitch || 0), end = shotEnd(p.x, p.y, dx, dy, sl, EYE).t;
   let best = null, bt = end;
   for (const z of G.zombies) {
     if (z.state === 'dead') continue;
@@ -200,9 +202,9 @@ function render() {
   const sh = G.shake;
   G.zoomNow = !title && !p.dead ? zoomOf(p) : 1;   // aiming zooms in (js/weapons.js ZOOM)
   const dc = !title && p.dead ? deathCam(p) : null;   // the death scene (js/death.js)
-  const cam = dc ? { x: dc.x, y: dc.y, a: dc.a + (sh ? rand(-1, 1) * sh * 0.01 : 0), hz: dc.hz, eye: dc.eye, flash: 0 } : title
+  const cam = dc ? { x: dc.x, y: dc.y, a: dc.a + (sh ? rand(-1, 1) * sh * 0.01 : 0), hz: dc.hz, eye: dc.eye + (p.gz || 0), flash: 0 } : title
     ? { x: G.attract.x, y: G.attract.y, a: G.attract.a, hz: RH / 2, flash: 0 }
-    : { x: p.x, y: p.y, a: p.a + (sh ? rand(-1, 1) * sh * 0.015 : 0), zoom: G.zoomNow, hz: RH / 2 + Math.tan(p.pitch || 0) * FOCAL * G.zoomNow + (Math.sin(p.bob * 2) * 1.6 * p.bobAmt + (sh ? rand(-1, 1) * sh * 5 : 0) - (p.dead ? Math.min(1, p.deadT * 1.5) * 50 : 0)) * VS, flash: G.light };
+    : { x: p.x, y: p.y, a: p.a + (sh ? rand(-1, 1) * sh * 0.015 : 0), zoom: G.zoomNow, eye: (p.viewZ ?? p.gz ?? 0) + EYE, hz: RH / 2 + Math.tan(p.pitch || 0) * FOCAL * G.zoomNow + (Math.sin(p.bob * 2) * 1.6 * p.bobAmt + (sh ? rand(-1, 1) * sh * 5 : 0) - (p.dead ? Math.min(1, p.deadT * 1.5) * 50 : 0)) * VS, flash: G.light };
   buildDrawList();
   View.draw(cam);
   if (dc && Math.abs(dc.roll) > 0.002) {   // tipped over on the floor
@@ -216,7 +218,7 @@ function render() {
   const gl = gunLayer();
   gl.clearRect(0, 0, 480, 270);
   if (p.car && !p.dead && typeof drawCarView === 'function') { try { drawCarView(gl, { t: G.time, speed: p.car.v, steer: p.car.steer, hp: p.hp / p.maxHp, flash: p.flash, look: p.car.look, hand: !TWO_HANDED.has(p.weapon) }); } catch (e) { /* no dashboard */ } }
-  drawHands(gl, p);
+  if (p.mount) drawTurretView(gl, p); else drawHands(gl, p);   // on a mounted gun (js/turret.js)
   shadeHands(gl, p);
   c.drawImage(gl.canvas, 0, 0, W, H);
   drawHUD(c, p);
@@ -275,7 +277,7 @@ function startLevel(i) {
   const { L, things, start } = buildWorld(i);
   G.attract = null;
   const p = makePlayer(0);
-  p.x = start.x; p.y = start.y; p.a = start.a;
+  p.x = start.x; p.y = start.y; p.a = start.a; p.gz = p.viewZ = groundAt(p.x, p.y, p.r);
   p.ammo.bullets = Math.max(p.ammo.bullets, PISTOL_MIN);   // never start a level with an empty pistol
   const wp = WEAPONS[p.weapon];
   if (wp.ammo && !p.ammo[wp.ammo]) p.weapon = 'pistol';
@@ -289,6 +291,7 @@ function startLevel(i) {
   buildLights(L);
   G.levelKeys = keyOrder(p);
   G.killGoal = G.zombies.reduce((n, z) => n + brood(z.type), 0);
+  setupHorde(L);   // a horde that comes later is counted now (js/turret.js)
   buildFlow();
   G.state = 'play';
   banner(L.name.toUpperCase(), L.sub || '');
@@ -376,7 +379,7 @@ function setupMenus() {
   $('resetBtn').onclick = () => {
     const b = $('resetBtn');
     if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Press again to wipe ALL progress'; setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Reset progress'; }, 3500); return; }
-    save = cleanSave({ diff: save.diff, muted: save.muted, sens: save.sens }); writeSave();
+    save = cleanSave({ diff: save.diff, muted: save.muted, sens: save.sens, music: save.music }); writeSave();
     b.classList.remove('armed'); b.textContent = 'Reset progress';
     renderTitle();
   };
@@ -388,6 +391,9 @@ function setupMenus() {
   $('pauseSound').onclick = () => { Sound.init(); Sound.setMuted(!save.muted); renderPause(); };
   $('aimBtn').onclick = () => { save.aimAuto = !save.aimAuto; writeSave(); renderPause(); Sound.play('click'); };   // AUTO: like the old games, it aims up and down for you (no headshots)
   $('keysBtn').onclick = () => { save.keysOff = !save.keysOff; writeSave(); renderPause(); Sound.play('click'); };
+  // MUSIC: ON/OFF in the pause menu and the Wi-Fi menu (each device plays its own; js/audio.js starts and stops it)
+  $('musicBtn').onclick = $('nmMusic').onclick = () => { Sound.init(); save.music = !save.music; writeSave(); musicLabels(); Sound.play('click'); };
+  musicLabels();
   $('barsBtn').onclick = () => { save.bars = !save.bars; writeSave(); renderPause(); Sound.play('click'); };
   $('guideBtn').onclick = () => { save.guide = !save.guide; writeSave(); renderPause(); Sound.play('click'); };
   $('tipsBtn').onclick = () => { save.tipsOff = !save.tipsOff; if (!save.tipsOff) save.tips = {}; writeSave(); renderPause(); Sound.play('click'); };   // back on = every tip shows again
@@ -444,7 +450,9 @@ function renderPause() {
   $('aimBtn').textContent = save.aimAuto ? 'AIM UP/DOWN: AUTO' : 'AIM UP/DOWN: YOU';
   $('barsBtn').textContent = save.bars ? 'HEALTH BARS: ON' : 'HEALTH BARS: OFF';
   $('keysBtn').textContent = save.keysOff ? 'KEYS ON SCREEN: OFF' : 'KEYS ON SCREEN: ON';
+  musicLabels();
 }
+function musicLabels() { for (const id of ['musicBtn', 'nmMusic']) $(id).textContent = save.music ? 'MUSIC: ON' : 'MUSIC: OFF'; }
 function showWin(final) {
   G.winFinal = final;
   const i = G.lv, L = LEVELS[i];

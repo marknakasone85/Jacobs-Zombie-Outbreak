@@ -145,12 +145,12 @@ function updateDeaths(dt) {
 function chooseFeeders(p) {
   const net = isNet(), max = net ? 2 : DEATH.feeders, reach = net ? 4 : 12;
   const ok = z => z.state !== 'dead' && z.state !== 'hang' && z.state !== 'drop' && !z.T.boss && !z.T.fly && !z.feed && !z.gone;
-  const near = G.zombies.filter(z => ok(z) && dist2(z.x, z.y, p.x, p.y) < reach * reach).sort((u, v) => dist2(u.x, u.y, p.x, p.y) - dist2(v.x, v.y, p.x, p.y)).slice(0, max);
+  const near = G.zombies.filter(z => ok(z) && dist2(z.x, z.y, p.x, p.y) < reach * reach && Math.abs((z.gz || 0) - (p.gz || 0)) < 0.55)   // (not from below a ledge).sort((u, v) => dist2(u.x, u.y, p.x, p.y) - dist2(v.x, v.y, p.x, p.y)).slice(0, max);
   if (!net && near.length < 2) {   // nobody near (a spitter or a blast got you): some come out of the dark
     for (let k = 0; k < 24 && near.length < 2; k++) {
       const a = rand(Math.PI * 2), d = rand(2.5, 4.5), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
-      const o = { x, y }; pushOut(o, 0.3);
-      if (Math.hypot(o.x - x, o.y - y) > 0.01 || !cellFree(cellAt(x, y)) || !canSee(p.x, p.y, x, y)) continue;
+      const o = { x, y, gz: p.gz || 0 }; pushOut(o, 0.3);
+      if (Math.hypot(o.x - x, o.y - y) > 0.01 || !cellFree(cellAt(x, y)) || Math.abs(floorAt(x, y) - (p.gz || 0)) > 0.3 || !canSee(p.x, p.y, x, y)) continue;
       const z = spawnZombie('walker', x, y, { awake: true });
       if (z) near.push(z);
     }
