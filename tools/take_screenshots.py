@@ -7,8 +7,10 @@ Nothing is installed and your saved game isn't touched: Chrome uses a fresh, tem
 
     python3 tools/take_screenshots.py              # all the pictures
     python3 tools/take_screenshots.py lab mall     # just these scenes
+    python3 tools/take_screenshots.py hero@3 hero@4 --out /some/folder   # try other moments, somewhere else
 
-Look at the new pictures before saving them: zombies move a little differently every time.
+Look at the new pictures before saving them: zombies move a little differently every time. scene@N starts the
+game's dice from N, so the same N gives the same picture; SEEDS keeps the N picked for each action picture.
 """
 import pathlib
 import re
@@ -27,7 +29,12 @@ SCENES = {
     'help': 'help', 'police': 'police-station', 'school': 'school', 'stadium': 'stadium', 'power': 'power-plant',
     'airport': 'airport', 'bunker': 'army-bunker', 'highway': 'highway',
     'highground': 'high-ground', 'turret': 'mounted-gun',
+    # the action pictures at the top of the README (2026-12-14)
+    'hero': 'action-horde', 'chaingun': 'action-chain-gun', 'inferno': 'action-flamethrower', 'kaboom': 'action-rocket',
+    'laststand': 'action-last-stand', 'finalboss': 'action-patient-zero', 'saber': 'action-laser-sword',
+    'gotyou': 'action-the-zombies-got-you',
 }
+SEEDS = {'hero': 3, 'chaingun': 3, 'inferno': 2, 'kaboom': 6, 'laststand': 2, 'finalboss': 2, 'saber': 2, 'gotyou': 2}   # scene -> the N for the picture in screenshots/
 
 
 def make_page(tmp, script='tools/screenshot_scenes.js'):
@@ -43,24 +50,31 @@ def make_page(tmp, script='tools/screenshot_scenes.js'):
 
 
 def main():
-    wanted = sys.argv[1:] or list(SCENES)
-    OUT.mkdir(exist_ok=True)
+    args = sys.argv[1:]
+    out = OUT
+    if '--out' in args:
+        k = args.index('--out'); out = pathlib.Path(args[k + 1]).resolve(); del args[k:k + 2]
+    wanted = args or list(SCENES)
+    out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as t:
         tmp = pathlib.Path(t)
         page = make_page(tmp)
-        for scene in wanted:
+        for want in wanted:
+            scene, _, seed = want.partition('@')
             if scene not in SCENES:
                 sys.exit(f'No scene called {scene!r}. Scenes: {", ".join(SCENES)}')
-            png, jpg = tmp / f'{SCENES[scene]}.png', OUT / f'{SCENES[scene]}.jpg'
+            name = SCENES[scene] + (f'@{seed}' if seed and out != OUT else '')
+            seed = seed or str(SEEDS.get(scene, ''))
+            png, jpg = tmp / f'{name}.png', out / f'{name}.jpg'
             subprocess.run([CHROME, '--headless=new', f'--user-data-dir={tmp / "profile"}', '--no-first-run',
                             '--allow-file-access-from-files', '--window-size=960,540', '--force-device-scale-factor=2',
                             '--hide-scrollbars', '--mute-audio', '--virtual-time-budget=6000',
-                            f'--screenshot={png}', f'{page.as_uri()}#{scene}'], capture_output=True, timeout=120)
+                            f'--screenshot={png}', f'{page.as_uri()}#{scene}' + (f'@{seed}' if seed else '')], capture_output=True, timeout=120)
             if not png.exists():
                 sys.exit(f'Chrome made no picture for {scene}')
             subprocess.run(['sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '74', '-z', '720', '1280',
                             str(png), '--out', str(jpg)], capture_output=True, check=True)
-            print(f'{jpg.relative_to(ROOT)}  {jpg.stat().st_size // 1024} KB')
+            print(f'{jpg}  {jpg.stat().st_size // 1024} KB')
 
 
 if __name__ == '__main__':

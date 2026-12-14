@@ -36,11 +36,20 @@ emergency lights), a sharper picture on computers, and better maps for the first
 
 Game by Jacob (age 9) with his Dad. Made with Claude Code.
 
-![The secret lab: a rocket blast in the army base yard](screenshots/secret-lab.jpg)
+![The Secret Lab: the minigun into a horde in the army base yard, a barrel going up behind them](screenshots/action-horde.jpg)
 
 | | |
 |---|---|
-| ![The high ground: shooting down from the Downtown rooftops](screenshots/high-ground.jpg) | ![The mounted gun in the Army Bunker's tower, the horde coming through the yard](screenshots/mounted-gun.jpg) |
+| ![The chain gun dance: a crowd held in place and shot full of holes, the first ones falling](screenshots/action-chain-gun.jpg) | ![The flamethrower: a wall of fire into the crowd in the subway](screenshots/action-flamethrower.jpg) |
+| ![A rocket into the crowd in the dark streets of Downtown](screenshots/action-rocket.jpg) | ![The last stand: 14 health, the screen going red, the shotgun in a brute's face](screenshots/action-last-stand.jpg) |
+| ![PATIENT ZERO, the last boss, taking the minigun](screenshots/action-patient-zero.jpg) | ![The Laser Sword through a crowd in the Mega Mall](screenshots/action-laser-sword.jpg) |
+| ![The mounted gun in the Army Bunker's tower, the horde coming through the yard](screenshots/mounted-gun.jpg) | ![THE ZOMBIES GOT YOU! The camera pulls back while they feed](screenshots/action-the-zombies-got-you.jpg) |
+
+**Every place:**
+
+| | |
+|---|---|
+| ![The high ground: shooting down from the Downtown rooftops](screenshots/high-ground.jpg) | ![The Secret Lab: a rocket blast in the army base yard](screenshots/secret-lab.jpg) |
 | ![St. Mercy Hospital](screenshots/hospital.jpg) | ![Downtown](screenshots/downtown.jpg) |
 | ![The Subway](screenshots/subway.jpg) | ![Mega Mall](screenshots/mall.jpg) |
 | ![The Sewers](screenshots/sewers.jpg) | ![Boss fight: The Head Nurse](screenshots/boss-fight.jpg) |
@@ -244,7 +253,7 @@ Plus grenades. Every shot leaves a tracer, and bullets spark and leave holes in 
 | `tools/dev_server.py` | a test server for this computer only |
 | `tools/check_levels.py` | checks every map (keys before their doors, the exit reachable...) |
 | `tools/make_artifact.py` | makes the Claude Artifact version of the page |
-| `tools/take_screenshots.py`, `tools/screenshot_scenes.js` | retake the pictures in `screenshots/` (headless Chrome) |
+| `tools/take_screenshots.py`, `tools/screenshot_scenes.js` | retake the pictures in `screenshots/` (headless Chrome); `scene@N` gives the same moment every time |
 | `tools/test_helpers.js` | test helpers for the browser console: bots that play a whole level (one finds its way only by the arrow, one lives on the ammo it finds) |
 
 ## License

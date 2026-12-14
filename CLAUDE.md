@@ -738,6 +738,18 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   Rerun both after any change to levels, weapons, ammo or the guide.
 - `python3 tools/take_screenshots.py [scene ...]` retakes the README pictures (scenes in tools/screenshot_scenes.js;
   `help` shows the objective arrow, the minimap route, the crosshair label and a tip).
+  - The action pictures at the top of the README (2026-12-14, the owner: "badass and hardcore screenshots"): `hero`
+    (the minigun into a horde, the big top picture), `chaingun`, `inferno`, `kaboom`, `laststand`, `finalboss`,
+    `saber`, `gotyou` (the death scene), plus the old `turret`. Under them, "Every place" has one picture per level.
+  - `scene@N` starts the game's dice (Math.random) from N, so the same N gives the same moment; `SEEDS` in
+    take_screenshots.py keeps the N picked for each action picture. Try others with
+    `take_screenshots.py hero@4 hero@5 --out <scratch folder>` and look at them before replacing one.
+  - Traps found making them (a still picture keeps what a moving game shows for a tenth of a second):
+    the white hit flash and the light of a shot or blast bleach zombies into white "ghosts" (`freeze()` clears
+    `z.flash` and turns `G.light` down, every frame, because a barrel or bomb hit by a blast goes off a moment later
+    on a timer); places under floodlights (the lab yard, the airport hangar, light 400-700 where 256 is normal) look
+    white too (`glare()`, and `bestSpot(outdoors, maxLight)` for the action scenes); runners reach the camera in a
+    second, so placed crowds shuffle at 15% speed (`rows()`), except in `gotyou`, where they have to come and feed.
 - `python3 tools/dev_server.py 8801` (or `outbreak` in .claude/launch.json when the session starts in this folder),
   then http://127.0.0.1:8801/. It shows the whole folder, so it only listens on this computer. Stop it afterwards.
 - A hidden pane doesn't animate: drive the game from the page with `step(1/60)` and `render()`.
