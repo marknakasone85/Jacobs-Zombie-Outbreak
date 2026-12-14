@@ -19,7 +19,7 @@ const ITEMS = table({
   Y: { spr: 'key_yellow', key: 'yellow' },
 });
 const MAX_HP = 100, MAX_ARMOR = 100;
-// Upgrades (UPGRADES in js/game.js) on a player or a saved player: P.up = { hp, plate, dmg, bag } (levels).
+// Upgrades (UPGRADES in js/game.js) on a player or a saved player: P.up = { hp, plate, dmg, bag, sensor } (levels).
 const upLevel = (P, id) => (P && P.up && Number.isInteger(P.up[id]) ? P.up[id] : 0);
 const ammoMax = (P, k) => Math.round(AMMO[k].max * (1 + 0.25 * upLevel(P, 'bag')));   // the Ammo Bag: +25% a level
 const nadeMax = P => GRENADE.max + 3 * upLevel(P, 'bag');

@@ -1402,6 +1402,19 @@ const makeTextures = (function () {
     R(c, 17, 16, 6, 10, '#2fd060'); R(c, 15, 18, 10, 6, '#2fd060'); R(c, 17, 16, 2, 2, '#b4ffca');
     R(c, 5, 16, 6, 9, '#d4d8d2'); R(c, 29, 16, 6, 9, '#d4d8d2');
   });
+  // The Zombie Sensor (1.0.4, only in the shop): a hand-held radar, its sweep, zombie dots and a keycard.
+  spr('sensor', 40, 32, {}, (c) => {
+    fillRR(c, 3, 2, 34, 29, 5, '#2a3036'); fillRR(c, 4, 3, 32, 3, 2, '#4a525a'); R(c, 30, 0, 3, 4, '#4a525a');
+    c.fillStyle = '#062a14'; c.beginPath(); c.arc(20, 17, 12, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(80,255,120,0.28)'; c.beginPath(); c.moveTo(20, 17); c.arc(20, 17, 12, -1.9, -0.9); c.closePath(); c.fill();
+    c.strokeStyle = '#2fd060'; c.lineWidth = 1; c.beginPath(); c.arc(20, 17, 11.5, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.arc(20, 17, 6, 0, Math.PI * 2); c.stroke();
+    R(c, 19, 5, 1, 24, '#1a7a3a'); R(c, 8, 16, 24, 1, '#1a7a3a');
+    c.strokeStyle = '#b4ffca'; c.beginPath(); c.moveTo(20, 17); c.lineTo(20 + Math.cos(-0.9) * 11, 17 + Math.sin(-0.9) * 11); c.stroke();
+    for (const [x, y] of [[13, 11], [26, 22], [15, 23]]) { R(c, x - 1, y - 1, 3, 3, '#ff4a3a'); P(c, x, y - 1, '#ffb0a0'); }
+    R(c, 24, 10, 4, 3, '#ffd23f'); R(c, 28, 11, 3, 1, '#ffd23f'); P(c, 25, 11, '#2a3036');   // a little key
+    R(c, 20, 17, 1, 1, '#ffffff');
+  });
   spr('armor', 34, 36, {}, (c) => {
     const B = '#2f6fd8', L = '#6aa8ff', D = '#1b3f8a';
     poly(c, [7, 2, 13, 2, 14, 9, 20, 9, 21, 2, 27, 2, 28, 11, 32, 14, 32, 34, 2, 34, 2, 14, 6, 11], B);

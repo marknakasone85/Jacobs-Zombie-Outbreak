@@ -3,7 +3,7 @@
 // know what the objective is, where to go"). Three parts:
 //   1. The objective (`G.goal`): find the next keycard you can reach, then beat the boss, then get to the exit.
 //      Shown at the top under the kill counter, with an arrow that points along the way to it (not straight
-//      through walls), and as a dotted route on the minimap and the big map. HELP ARROW in the pause menu hides it.
+//      through walls), and as a route (a line) on the minimap and the big map. HELP ARROW in the pause menu hides it.
 //   2. Tips (`tip(id)`): short help that pops up the first time something happens (`TIPS`), in the words of the
 //      controls you're using (keys, touch or controller). Each shows once per browser; TIPS in the pause menu turns
 //      them off, and turning them back on shows them all again.
@@ -165,14 +165,12 @@ function drawGoalOnMinimap(c, p, mx, my, R, S) {
   c.save();
   c.beginPath(); c.arc(mx, my, R, 0, Math.PI * 2); c.clip();
   c.translate(mx, my); c.rotate(-p.a - Math.PI / 2);
-  c.fillStyle = g.col;
-  if (g.route) g.route.forEach((i, k) => {
-    if (k % 2) return;
-    const x = (i % M.w) + 0.5, y = ((i / M.w) | 0) + 0.5;
-    if (Math.abs(x - p.x) * S > R + 4 || Math.abs(y - p.y) * S > R + 4) return;
-    c.globalAlpha = 0.85; c.fillRect((x - p.x) * S - 1.5, (y - p.y) * S - 1.5, 3, 3);
-  });
-  c.globalAlpha = 1;
+  // the route: a thin line (1.0.4; it was dots, which looked like zombies when the goal was the red keycard)
+  if (g.route && g.route.length) {
+    c.strokeStyle = g.col; c.globalAlpha = 0.8; c.lineWidth = 1.6; c.lineJoin = 'round'; c.beginPath(); c.moveTo(0, 0);
+    for (const i of g.route) c.lineTo(((i % M.w) + 0.5 - p.x) * S, (((i / M.w) | 0) + 0.5 - p.y) * S);
+    c.stroke(); c.globalAlpha = 1;
+  }
   const gx = (g.x - p.x) * S, gy = (g.y - p.y) * S, d = Math.hypot(gx, gy);
   if (d < R - 6) {
     c.strokeStyle = g.col; c.lineWidth = 2.5;
@@ -190,8 +188,11 @@ function drawGoalOnMinimap(c, p, mx, my, R, S) {
 function drawGoalOnBigMap(c, ox, oy, S) {
   const g = G.goal, M = G.map;
   if (!g || save.guide === false || g.cell < 0) return;
-  c.fillStyle = g.col;
-  if (g.route) for (const i of g.route) c.fillRect(ox + ((i % M.w) + 0.5) * S - 1.5, oy + (((i / M.w) | 0) + 0.5) * S - 1.5, 3, 3);
+  if (g.route && g.route.length) {   // a line, as on the minimap
+    c.strokeStyle = g.col; c.globalAlpha = 0.85; c.lineWidth = 2; c.lineJoin = 'round'; c.beginPath();
+    g.route.forEach((i, k) => { const x = ox + ((i % M.w) + 0.5) * S, y = oy + (((i / M.w) | 0) + 0.5) * S; if (k) c.lineTo(x, y); else c.moveTo(x, y); });
+    c.stroke(); c.globalAlpha = 1;
+  }
   c.strokeStyle = g.col; c.lineWidth = 3;
   c.beginPath(); c.arc(ox + g.x * S, oy + g.y * S, S * 0.9 + Math.sin(G.time * 6) * 2, 0, Math.PI * 2); c.stroke();
   text(c, g.text, W / 2, oy + M.h * S + 22, { size: 13, color: g.col });
@@ -210,16 +211,17 @@ const TIPS = table({
   crate: 'CRATES AND TRASH CANS BREAK: HIT OR SHOOT THEM. SOME HAVE AMMO INSIDE',
   search: { keys: 'STAND NEXT TO DESKS, CARS AND MACHINES AND PRESS E TO SEARCH THEM', touch: 'STAND NEXT TO DESKS, CARS AND MACHINES AND TAP USE TO SEARCH THEM', pad: 'STAND NEXT TO DESKS, CARS AND MACHINES AND PRESS X TO SEARCH THEM' },
   barrel: 'RED BARRELS BLOW UP WHEN YOU SHOOT THEM: WAIT FOR ZOMBIES TO GET CLOSE. GREEN ONES LET OUT ZOMBIE GAS',
-  nade: { keys: 'LOTS OF ZOMBIES! PRESS G (OR RIGHT-CLICK) TO THROW A GRENADE', touch: 'LOTS OF ZOMBIES! TAP NADE TO THROW A GRENADE', pad: 'LOTS OF ZOMBIES! LT OR B THROWS A GRENADE' },
+  nade: { keys: 'LOTS OF ZOMBIES! PRESS G (OR RIGHT-CLICK) TO THROW A GRENADE', touch: 'LOTS OF ZOMBIES! TAP NADE TO THROW A GRENADE', pad: 'LOTS OF ZOMBIES! LT THROWS A GRENADE' },
   weapons: { keys: 'CHANGE WEAPONS WITH Q, THE MOUSE WHEEL OR THE NUMBERS ON THE WEAPON BAR (BOTTOM RIGHT)', touch: 'TAP A GUN ON THE WEAPON BAR, OR GUN, TO CHANGE WEAPONS', pad: 'LB / RB CHANGE WEAPONS' },
   run: { keys: 'HOLD SHIFT TO RUN', touch: null, pad: 'PRESS THE LEFT STICK IN TO RUN' },
-  map: { keys: 'PRESS M FOR THE BIG MAP (THE DOTS SHOW THE WAY)', touch: 'TAP MAP FOR THE BIG MAP (THE DOTS SHOW THE WAY)', pad: 'Y SHOWS THE BIG MAP (THE DOTS SHOW THE WAY)' },
+  map: { keys: 'PRESS M FOR THE BIG MAP (THE LINE SHOWS THE WAY)', touch: 'TAP MAP FOR THE BIG MAP (THE LINE SHOWS THE WAY)', pad: 'Y SHOWS THE BIG MAP (THE LINE SHOWS THE WAY)' },
   boss: 'A BOSS! KEEP MOVING AND KEEP SHOOTING. GRENADES AND BARRELS HELP',
   exit: 'THE EXIT IS OPEN! FOLLOW THE ARROW TO IT',
   health: 'LOW HEALTH! THE GREEN-CROSS PACKS HEAL YOU. THE MAP SHOWS WHERE YOU\'VE BEEN',
   coins: 'COINS BUY GUNS, AMMO AND ARMOR IN THE SHOP BETWEEN LEVELS. YOU CAN SELL THINGS BACK THERE TOO',
   secret: 'A SECRET! SOME WALLS THAT LOOK A LITTLE DIFFERENT SLIDE OPEN WHEN YOU WALK INTO THEM',
   melee: 'MELEE HITS EVERY ZOMBIE IN FRONT OF YOU. GET CLOSE, HIT, STEP BACK',
+  sensor: { keys: 'YOUR ZOMBIE SENSOR: THE MAP SHOWS EVERYTHING NEAR YOU, EVEN BEHIND WALLS. PRESS M TO SEE WHAT THE MARKS MEAN', touch: 'YOUR ZOMBIE SENSOR: THE MAP SHOWS EVERYTHING NEAR YOU, EVEN BEHIND WALLS. TAP MAP TO SEE WHAT THE MARKS MEAN', pad: 'YOUR ZOMBIE SENSOR: THE MAP SHOWS EVERYTHING NEAR YOU, EVEN BEHIND WALLS. Y SHOWS WHAT THE MARKS MEAN' },
   aim: { keys: 'MOVE THE MOUSE UP AND DOWN TO AIM. HIT THE HEAD FOR DOUBLE DAMAGE, AND AIM LOW FOR CRAWLERS AND RATS', touch: 'DRAG UP AND DOWN TO AIM. HIT THE HEAD FOR DOUBLE DAMAGE', pad: 'THE RIGHT STICK AIMS UP AND DOWN TOO. HIT THE HEAD FOR DOUBLE DAMAGE' },
 });
 const TIP_SEEN_BY = table({ broke: 'crate', searched: 'search' });   // doing it yourself means you know it

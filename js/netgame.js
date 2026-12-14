@@ -19,7 +19,7 @@
 const NET_RESPAWN = 6;          // seconds before a knocked-out friend comes back next to a teammate
 const NET_SEND = 0.04;          // snapshot every 40 ms in a level (200 ms in the menus)
 const NET_IN = 1 / 30;          // a friend sends their moves 30 times a second
-const NET_ACTS = new Set(['nade', 'next', 'prev', 'use', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6', 'slot7', 'slot8', 'slot9', 'slot10']);
+const NET_ACTS = new Set(['nade', 'next', 'prev', 'use', 'punch', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6', 'slot7', 'slot8', 'slot9', 'slot10']);
 const Z_STATES = ['idle', 'chase', 'dead', 'hang', 'drop'];
 const NET_STATES = new Set(['lobby', 'play', 'win', 'over', 'map', 'shop', 'ending']);
 const TAKEN_OVER = 'Another window on this computer started hosting, so this window stopped. Use the newest window (only one window can host).';
@@ -439,9 +439,9 @@ const NetGame = {
       try { Sound.play(nStr(a[0], 24), at); } catch (e) { /* a sound that can't play is skipped */ }
     }
     for (const a of nList(s.zv, 40)) {
-      const type = nStr(a[0], 16), kind = nStr(a[4], 10);
+      const type = nStr(a[0], 16), kind = nStr(a[4], 10), sk = nStr(a[5], 16), skin = own(Sound.skins, sk) ? sk : '';   // a walker's outfit: only a known one
       if (!own(ZTYPES, type) || !['groan', 'screech', 'attack', 'die', 'hit', 'roar'].includes(kind)) continue;
-      try { Sound.zombie({ type, voice: nNum(a[1], 0.5, 2, 1), x: nNum(a[2], -1e3, 1e3), y: nNum(a[3], -1e3, 1e3) }, kind); } catch (e) { /* skipped */ }
+      try { Sound.zombie({ type, voice: nNum(a[1], 0.5, 2, 1), x: nNum(a[2], -1e3, 1e3), y: nNum(a[3], -1e3, 1e3), skin }, kind); } catch (e) { /* skipped */ }
     }
   },
   // Messages: for everyone (target -1) or just for me.
@@ -499,7 +499,10 @@ const NetGame = {
       if (this.acts.length < 8) this.acts.push(a);
       // my own gun answers at once (the host does the real thing)
       G.ghost = true;
-      try { if (a === 'next') cycleWeapon(me, 1); else if (a === 'prev') cycleWeapon(me, -1); else if (a.startsWith('slot')) slotWeapon(me, +a.slice(4)); else if (a === 'nade') startThrow(me); }
+      try {
+        if (a === 'next') cycleWeapon(me, 1); else if (a === 'prev') cycleWeapon(me, -1); else if (a.startsWith('slot')) slotWeapon(me, +a.slice(4)); else if (a === 'nade') startThrow(me);
+        else if (a === 'punch' || (a === 'use' && usePunches(me))) quickPunch(me);   // the quick punch (1.0.4): my fist goes out, the host hits
+      }
       finally { G.ghost = false; }
     }
     if (G.state === 'map') { G.mapT += dt; return; }
@@ -801,7 +804,7 @@ const LOCAL = {};
   };
   const zombie = Sound.zombie;
   Sound.zombie = function (z, kind) {
-    if (Net.isHost && z && typeof z.type === 'string') { const r = NetGame.record(); if (r.zv.length < 40) r.zv.push([z.type, r2(z.voice || 1), r2(z.x), r2(z.y), kind]); }
+    if (Net.isHost && z && typeof z.type === 'string') { const r = NetGame.record(); if (r.zv.length < 40) r.zv.push([z.type, r2(z.voice || 1), r2(z.x), r2(z.y), kind, z.skin || '']); }
     return zombie.call(this, z, kind);
   };
   const light = window.addTempLight;

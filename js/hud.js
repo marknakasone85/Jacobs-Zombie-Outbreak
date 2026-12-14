@@ -20,6 +20,14 @@ function drawHands(vc, p) {
   const bx = Math.sin(p.bob) * 7 * p.bobAmt, by = Math.abs(Math.cos(p.bob)) * 6 * p.bobAmt;
   vc.save();
   vc.imageSmoothingEnabled = false;
+  if (p.jabT >= 0 && typeof drawGunView === 'function') {   // the quick punch: the gun dips, the brass-knuckle fist goes out
+    vc.translate(bx, by + 80 * Math.sin(Math.min(1, p.jabT) * Math.PI));
+    gunView(vc, p);
+    vc.restore(); vc.save();
+    try { drawGunView(vc, 'knuckles', { t: G.time, swing: p.jabT }); } catch (e) { /* no fist */ }
+    vc.restore();
+    return;
+  }
   if (p.throwT >= 0) {
     vc.translate(bx, by + 90 * Math.min(1, p.throwT * 4));
     gunView(vc, p);
@@ -99,12 +107,6 @@ function drawHUD(c, p) {
   drawShieldIcon(c, bx + 128, by + 21, 13);
   text(c, Math.ceil(p.armor), bx + 176, by + 22, { size: 24, color: p.armor > 0 ? '#9fd0ff' : '#6a7890' });
   bar(c, bx + 152, by + 38, 48, 6, p.armor / MAX_ARMOR, '#5ab0ff');
-  // keycards
-  let kx = bx + 214;
-  for (const k of ['red', 'blue', 'yellow']) {
-    if (!p.keys[k]) continue;
-    fillRR(c, kx, by + 8 + (k === 'blue' ? 13 : k === 'yellow' ? 26 : 0), 22, 11, 3, KEY_COLS[k]);
-  }
 
   // weapon and ammo (bottom right)
   const wp = WEAPONS[p.nextWeapon || p.weapon];
@@ -126,8 +128,10 @@ function drawHUD(c, p) {
   text(c, 'G', gx + 28, ry + 42, { size: 9, color: '#8a94aa' });
   }
 
-  // level name, kill counter, coins (top)
-  text(c, L.name.toUpperCase(), touchUI ? 70 : 18, 22, { size: 13, align: 'left', color: '#d8e0f0', stroke: 'rgba(0,0,0,0.7)', lw: 4 });
+  // level name, your keycards, kill counter, coins (top)
+  const nx = touchUI ? 70 : 18;
+  text(c, L.name.toUpperCase(), nx, 22, { size: 13, align: 'left', color: '#d8e0f0', stroke: 'rgba(0,0,0,0.7)', lw: 4 });
+  drawKeycards(c, p, nx + c.measureText(L.name.toUpperCase()).width + 16, 22);
   const left = G.zombies.filter(z => z.state !== 'dead').length;
   fillRR(c, W / 2 - 74, 8, 148, 30, 10, 'rgba(8,10,14,0.62)');
   drawSkull(c, W / 2 - 52, 23, 9);
@@ -169,6 +173,25 @@ function drawHUD(c, p) {
   drawKeyGuide(c, p);
   if (touchUI) drawTouch(c);
 }
+// Your keycards, next to the place's name (1.0.4, the owner: "some indicator of what color keys you have, maybe in the
+// top left, just so you know"): the ones you have in their colour, the ones still to find in this level as outlines.
+function drawKeycards(c, p, x, y) {
+  const want = ['red', 'blue', 'yellow'].filter(k => p.keys[k] || (G.levelKeys || []).includes(k));
+  for (const k of want) {
+    const has = !!p.keys[k], col = KEY_COLS[k];
+    fillRR(c, x - 1, y - 9, 28, 18, 4, 'rgba(0,0,0,0.6)');
+    if (has) {
+      fillRR(c, x, y - 8, 26, 16, 3, col);
+      c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x + 3, y - 4, 20, 3);   // the stripe
+      c.fillStyle = 'rgba(255,255,255,0.75)'; c.fillRect(x + 4, y + 2, 7, 3);   // the chip
+    } else {
+      c.strokeStyle = col; c.globalAlpha = 0.75; c.lineWidth = 1.5; c.setLineDash([3, 2]);
+      c.beginPath(); c.roundRect ? c.roundRect(x + 0.75, y - 7.25, 24.5, 14.5, 3) : c.rect(x + 0.75, y - 7.25, 24.5, 14.5); c.stroke();
+      c.setLineDash([]); c.globalAlpha = 1;
+    }
+    x += 32;
+  }
+}
 function bar(c, x, y, w, h, f, col) { fillRR(c, x, y, w, h, h / 2, 'rgba(255,255,255,0.12)'); if (f > 0) fillRR(c, x, y, Math.max(h, w * clamp(f, 0, 1)), h, h / 2, col); }
 function drawShieldIcon(c, x, y, s) {
   c.fillStyle = '#5ab0ff';
@@ -182,16 +205,19 @@ function drawSkull(c, x, y, r) {
 }
 
 // A small round map that turns with you (forward = up).
+// The minimap, turned so that up is the way you face. Zombies are red dots (awake ones only, unless you have the
+// sensor). Keycards are little keys (1.0.4: a red keycard used to be a red dot, like the zombies, and confused people).
 function drawMinimap(c, p, mx, my, R) {
-  const M = G.map, S = 7;
+  const M = G.map, sens = hasSensor(), S = sens ? 5.5 : 7;   // the sensor sees further: a little zoomed out
   c.save();
-  c.beginPath(); c.arc(mx, my, R, 0, Math.PI * 2); c.fillStyle = 'rgba(6,10,8,0.7)'; c.fill(); c.clip();
+  c.beginPath(); c.arc(mx, my, R, 0, Math.PI * 2); c.fillStyle = sens ? 'rgba(4,14,8,0.74)' : 'rgba(6,10,8,0.7)'; c.fill(); c.clip();
   c.translate(mx, my); c.rotate(-p.a - Math.PI / 2);
   const span = Math.ceil(R / S) + 1, pcx = p.x | 0, pcy = p.y | 0;
   for (let y = pcy - span; y <= pcy + span; y++) for (let x = pcx - span; x <= pcx + span; x++) {
     if (x < 0 || y < 0 || x >= M.w || y >= M.h) continue;
     const i = y * M.w + x;
-    if (!M.seen[i] && !(M.kind[i] && seenNear(i))) continue;
+    let dim = false;   // the sensor shows the walls near you that you haven't seen yet, fainter
+    if (!M.seen[i] && !(M.kind[i] && seenNear(i))) { if (!sens || !M.kind[i]) continue; dim = true; }
     const k = M.kind[i];
     let col = null;
     if (k === K_WALL) col = '#8fa89a';
@@ -200,13 +226,20 @@ function drawMinimap(c, p, mx, my, R) {
     else if (M.water[i]) col = 'rgba(70,110,90,0.5)';
     else if (M.out[i]) col = 'rgba(60,70,90,0.35)';
     if (!col) continue;
+    if (dim) c.globalAlpha = 0.38;
     c.fillStyle = col; c.fillRect((x - p.x) * S, (y - p.y) * S, S + 0.5, S + 0.5);
+    if (dim) c.globalAlpha = 1;
   }
-  for (const it of G.items) if (it.I && it.I.key && M.seen[cellAt(it.x, it.y)]) circle(c, (it.x - p.x) * S, (it.y - p.y) * S, 3.5, KEY_COLS[it.I.key]);
+  if (sens) {   // the sweep going round (it doesn't move anything: the sensor sees everything all the time)
+    const a = G.time * 2.4;
+    c.fillStyle = 'rgba(80,255,120,0.07)'; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R * 1.5, a - 0.7, a); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(120,255,150,0.3)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * R * 1.5, Math.sin(a) * R * 1.5); c.stroke();
+  }
   for (const z of G.zombies) {
-    if (z.state === 'dead' || z.state === 'idle' || z.state === 'hang') continue;
-    if (Math.abs(z.x - p.x) > span || Math.abs(z.y - p.y) > span) continue;
-    circle(c, (z.x - p.x) * S, (z.y - p.y) * S, z.T.boss ? 4 : 2, z.T.boss ? '#ff2a2a' : '#ff6a5a');
+    if (z.state === 'dead' || z.gone || Math.abs(z.x - p.x) > span || Math.abs(z.y - p.y) > span) continue;
+    const awake = z.state !== 'idle' && z.state !== 'hang';
+    if (!awake && !sens) continue;
+    mapZombie(c, (z.x - p.x) * S, (z.y - p.y) * S, z, awake, sens);
   }
   // Wi-Fi friends: a dot in their colour (P2 blue, P3 yellow, P4 purple)
   for (const q of G.players) {
@@ -214,32 +247,125 @@ function drawMinimap(c, p, mx, my, R) {
     circle(c, (q.x - p.x) * S, (q.y - p.y) * S, 4.5, '#000'); circle(c, (q.x - p.x) * S, (q.y - p.y) * S, 3.2, ['#ff7a59', '#5ab0ff', '#ffd23f', '#c78bff'][q.id & 3]);
   }
   c.restore();
+  // things drawn upright (keys, the sensor's icons): placed where the turned map puts them
+  const rot = -p.a - Math.PI / 2, cr = Math.cos(rot), sr = Math.sin(rot);
+  const at = (x, y) => { const dx = (x - p.x) * S, dy = (y - p.y) * S; return [mx + dx * cr - dy * sr, my + dx * sr + dy * cr]; };
+  const inside = (q, r = 0) => Math.hypot(q[0] - mx, q[1] - my) < R - 3 - r;
+  c.save(); c.beginPath(); c.arc(mx, my, R, 0, Math.PI * 2); c.clip();
+  if (sens) sensorMarks(c, p, at, q => inside(q));
+  for (const it of G.items) if (it.I && it.I.key && (sens || M.seen[cellAt(it.x, it.y)])) { const q = at(it.x, it.y); if (inside(q, 4)) mapKey(c, q[0], q[1], KEY_COLS[it.I.key]); }
+  c.restore();
   drawGoalOnMinimap(c, p, mx, my, R, S);
   // you: an arrow pointing up
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(mx, my - 6); c.lineTo(mx + 4.5, my + 5); c.lineTo(mx, my + 2.5); c.lineTo(mx - 4.5, my + 5); c.closePath(); c.fill();
-  c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 2; c.beginPath(); c.arc(mx, my, R, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = sens ? 'rgba(90,255,130,0.5)' : 'rgba(255,255,255,0.25)'; c.lineWidth = 2; c.beginPath(); c.arc(mx, my, R, 0, Math.PI * 2); c.stroke();
+  if (sens) { text(c, 'SENSOR', mx, my + R - 8, { size: 9, color: 'rgba(140,255,170,0.85)', stroke: '#000', lw: 3 }); if (!save.tips.sensor) tip('sensor'); }
+}
+
+// ---- The Zombie Sensor (1.0.4; the upgrade is in UPGRADES, js/game.js; bought in the shop from level 3) ----
+// The map shows everything near you, where it really is, even behind walls and in rooms you haven't been to: every
+// zombie (asleep ones as rings), keycards, health, armor, ammo, grenades, coins, guns (a hidden gun too), things you
+// can still search, and secret walls (a gold ?). Only on this device: a Wi-Fi friend's sensor is their own upgrade,
+// drawn from the zombies and items the host sends anyway.
+const hasSensor = () => upLevel(save.player, 'sensor') > 0;
+const SENSOR_BIG = 15;   // how far it reaches on the big map (cells)
+// A zombie's dot: bigger for big ones and bosses (a pulsing ring), a ring when it's asleep (only the sensor shows those).
+function mapZombie(c, x, y, z, awake, sens) {
+  const r = z.T.boss ? 4.2 : z.T.heavy ? 3 : z.T.small ? 1.6 : 2.2;
+  if (z.T.boss) { c.strokeStyle = `rgba(255,60,60,${0.5 + 0.4 * Math.sin(G.time * 7)})`; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, r + 3.5, 0, Math.PI * 2); c.stroke(); }
+  if (!awake) { c.strokeStyle = 'rgba(255,110,95,0.85)'; c.lineWidth = 1.2; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke(); return; }
+  if (sens) circle(c, x, y, r + 0.9, 'rgba(0,0,0,0.75)');
+  circle(c, x, y, r, z.T.boss ? '#ff2a2a' : '#ff6a5a');
+}
+// A keycard on the map: a little key in its colour with a black edge, never a plain dot.
+function mapKey(c, x, y, col) {
+  c.save(); c.translate(Math.round(x), Math.round(y));
+  c.fillStyle = '#000'; c.beginPath(); c.arc(-3, 0, 4.4, 0, Math.PI * 2); c.fill(); c.fillRect(-1, -2.4, 10, 6.4);
+  c.fillStyle = col; c.beginPath(); c.arc(-3, 0, 3.1, 0, Math.PI * 2); c.fill();
+  c.fillRect(-0.5, -1.1, 8.4, 2.2); c.fillRect(4.6, 1, 1.6, 2.4); c.fillRect(6.9, 1, 1.6, 1.8);
+  c.fillStyle = '#000'; c.beginPath(); c.arc(-3, 0, 1.15, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
+// The sensor's icons, upright, at at(x, y) (screen), if ok(spot).
+function sensorMarks(c, p, at, ok, k = 1) {
+  const M = G.map;
+  for (const d of G.decor) {   // things you can still search (desks, cars, lockers...): a brown box
+    if (!d.prop || !d.prop.search || d.searched) continue;
+    const q = at(d.x, d.y); if (!ok(q)) continue;
+    c.strokeStyle = '#000'; c.lineWidth = 3; c.strokeRect(q[0] - 2.5 * k, q[1] - 2.5 * k, 5 * k, 5 * k);
+    c.strokeStyle = '#c99a5a'; c.lineWidth = 1.4; c.strokeRect(q[0] - 2.5 * k, q[1] - 2.5 * k, 5 * k, 5 * k);
+  }
+  for (const d of G.doors) {   // secret walls not found yet: a gold ?
+    if (!d.secret || d.found || d.open > 0.5) continue;
+    const q = at(d.x + 0.5, d.y + 0.5); if (!ok(q)) continue;
+    text(c, '?', q[0], q[1], { size: 11 * k, color: '#ffd23f', stroke: '#000', lw: 3 });
+  }
+  for (const it of G.items) {
+    const I = it.I || {}; if (I.key) continue;   // (keys: mapKey)
+    const q = at(it.x, it.y); if (!ok(q)) continue;
+    const x = q[0], y = q[1];
+    if (it.wpn) { star(c, x, y, 4.2 * k, '#000'); star(c, x, y, 3 * k, '#ffffff'); }   // a gun
+    else if (I.heal) { c.fillStyle = '#000'; c.fillRect(x - 3.5 * k, y - 1.6 * k, 7 * k, 3.2 * k); c.fillRect(x - 1.6 * k, y - 3.5 * k, 3.2 * k, 7 * k); c.fillStyle = '#3aff6a'; c.fillRect(x - 2.6 * k, y - 0.8 * k, 5.2 * k, 1.6 * k); c.fillRect(x - 0.8 * k, y - 2.6 * k, 1.6 * k, 5.2 * k); }
+    else if (I.armor) box(c, x, y, 2.2 * k, '#4aa8ff');
+    else if (I.ammo) box(c, x, y, 1.8 * k, '#ffd23f');
+    else if (I.nades) box(c, x, y, 1.8 * k, '#8aa83a');
+    else if (I.coins) box(c, x, y, I.coins >= 25 ? 1.8 * k : 1.1 * k, '#ffb020');
+  }
+}
+function box(c, x, y, r, col) { c.fillStyle = '#000'; c.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); c.fillStyle = col; c.fillRect(x - r, y - r, r * 2, r * 2); }
+function star(c, x, y, r, col) {
+  c.fillStyle = col; c.beginPath();
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 - Math.PI / 2, rr = i & 1 ? r * 0.42 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  c.closePath(); c.fill();
 }
 // walls next to a seen floor count as seen
 function seenNear(i) { const M = G.map, w = M.w; return M.seen[i - 1] || M.seen[i + 1] || M.seen[i - w] || M.seen[i + w]; }
 // The big map (press M twice): the whole level you've explored, north up.
 function drawBigMap(c, p) {
   const M = G.map, S = Math.floor(Math.min(480 / M.h, 760 / M.w)), ox = (W - M.w * S) / 2, oy = (H - M.h * S) / 2;
+  const sens = hasSensor(), near = q => Math.hypot(q[0] - (ox + p.x * S), q[1] - (oy + p.y * S)) < SENSOR_BIG * S;
   c.fillStyle = 'rgba(4,8,6,0.82)'; c.fillRect(ox - 10, oy - 10, M.w * S + 20, M.h * S + 20);
   for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) {
     const i = y * M.w + x;
-    if (!M.seen[i] && !(M.kind[i] && seenNear(i))) continue;
+    let dim = false;   // the sensor: walls near you that you haven't seen yet, fainter
+    if (!M.seen[i] && !(M.kind[i] && seenNear(i))) { if (!sens || !M.kind[i] || (x + 0.5 - p.x) ** 2 + (y + 0.5 - p.y) ** 2 > SENSOR_BIG * SENSOR_BIG) continue; dim = true; }
     const k = M.kind[i];
     let col = k === K_WALL ? '#8fa89a' : M.fh[i] > 0 && k === K_OPEN ? `rgb(${60 + M.fh[i] * 40 | 0},${70 + M.fh[i] * 40 | 0},${90 + M.fh[i] * 45 | 0})` : M.water[i] ? '#3a5a48' : M.out[i] ? '#2a3240' : '#1c2620';
     if (k === K_DOOR) { const d = M.door[i]; col = d.exit ? (G.bossAlive ? '#ff5a5a' : '#7CFC4A') : d.lock ? KEY_COLS[d.lock] : d.secret ? '#8fa89a' : '#c9a35a'; }
+    if (dim) c.globalAlpha = 0.38;
     c.fillStyle = col; c.fillRect(ox + x * S, oy + y * S, S, S);
+    if (dim) c.globalAlpha = 1;
   }
-  for (const it of G.items) if (it.I && it.I.key && M.seen[cellAt(it.x, it.y)]) circle(c, ox + it.x * S, oy + it.y * S, S * 0.6, KEY_COLS[it.I.key]);
+  if (sens) {   // the sensor: everything within SENSOR_BIG cells (the green ring)
+    c.strokeStyle = 'rgba(90,255,130,0.45)'; c.lineWidth = 1.5; c.beginPath(); c.arc(ox + p.x * S, oy + p.y * S, SENSOR_BIG * S, 0, Math.PI * 2); c.stroke();
+    sensorMarks(c, p, (x, y) => [ox + x * S, oy + y * S], near, Math.min(1.4, Math.max(0.9, S / 8)));
+  }
   drawGoalOnBigMap(c, ox, oy, S);
+  if (sens) for (const z of G.zombies) {
+    if (z.state === 'dead' || z.gone) continue;
+    const q = [ox + z.x * S, oy + z.y * S]; if (!near(q)) continue;
+    mapZombie(c, q[0], q[1], z, z.state !== 'idle' && z.state !== 'hang', true);
+  }
+  for (const it of G.items) if (it.I && it.I.key && (M.seen[cellAt(it.x, it.y)] || (sens && near([ox + it.x * S, oy + it.y * S])))) mapKey(c, ox + it.x * S, oy + it.y * S, KEY_COLS[it.I.key]);
   for (const q of G.players) if (q !== p && !q.dead) { circle(c, ox + q.x * S, oy + q.y * S, S * 0.85, '#000'); circle(c, ox + q.x * S, oy + q.y * S, S * 0.6, ['#ff7a59', '#5ab0ff', '#ffd23f', '#c78bff'][q.id & 3]); }   // Wi-Fi friends
   c.save(); c.translate(ox + p.x * S, oy + p.y * S); c.rotate(p.a + Math.PI / 2);
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, -S * 1.1); c.lineTo(S * 0.8, S * 0.9); c.lineTo(0, S * 0.4); c.lineTo(-S * 0.8, S * 0.9); c.closePath(); c.fill();
   c.restore();
-  text(c, 'MAP  (M to close)', W / 2, oy - 22, { size: 13, color: '#b8c8bc' });
+  text(c, 'MAP  (M to close)', ox - 10, oy - 22, { size: 13, color: '#b8c8bc', align: 'left' });   // (left: the zombie counter is in the middle)
+  if (sens) sensorLegend(c, W / 2, oy + 4);
+}
+// What the sensor's marks mean (under the big map).
+function sensorLegend(c, cx, y) {
+  const parts = [['zombie', (x) => circle(c, x, y, 3, '#ff6a5a')], ['asleep', (x) => { c.strokeStyle = '#ff6e5f'; c.lineWidth = 1.2; c.beginPath(); c.arc(x, y, 3, 0, Math.PI * 2); c.stroke(); }],
+    ['keycard', (x) => mapKey(c, x + 2, y, KEY_COLS.red)], ['health', (x) => { c.fillStyle = '#3aff6a'; c.fillRect(x - 3, y - 1, 6, 2); c.fillRect(x - 1, y - 3, 2, 6); }],
+    ['ammo', (x) => box(c, x, y, 2, '#ffd23f')], ['armor', (x) => box(c, x, y, 2.2, '#4aa8ff')], ['gun', (x) => star(c, x, y, 4, '#fff')],
+    ['search me', (x) => { c.strokeStyle = '#c99a5a'; c.lineWidth = 1.4; c.strokeRect(x - 2.5, y - 2.5, 5, 5); }], ['secret wall', (x) => text(c, '?', x, y, { size: 11, color: '#ffd23f', stroke: '#000', lw: 3 })]];
+  c.font = '11px ' + FONT;
+  const ws = parts.map(([t]) => c.measureText(t).width + 24), total = ws.reduce((a, b) => a + b, 0);
+  let x = cx - total / 2 + 26;
+  c.fillStyle = 'rgba(0,0,0,0.72)'; c.fillRect(x - 70, y - 10, total + 80, 20);
+  text(c, 'SENSOR:', x - 34, y, { size: 11, color: '#8cffaa' });
+  parts.forEach(([t, draw], i) => { draw(x + 6); text(c, t, x + 14, y, { size: 11, color: '#b8c8bc', align: 'left' }); x += ws[i]; });
 }
 
 function drawTouch(c) {
@@ -413,12 +539,12 @@ function weaponBarHit(x, y) {
 function keyGuide(p) {
   if (lastInput === 'pad') return [
     [['LEFT STICK'], p.car ? 'drive and steer' : 'move'], [['RIGHT STICK'], 'look and aim'], [['RT'], 'shoot'], [['R STICK CLICK'], 'zoom in and aim'],
-    [['LB', 'RB'], 'change gun'], [['LT'], 'grenade'], [['X'], 'open, search'], [['L STICK CLICK'], 'run'], [['Y'], 'map'], [['START'], 'menu'],
+    [['LB', 'RB'], 'change gun'], [['LT'], 'grenade'], [['B'], 'punch'], [['X'], 'open, search'], [['L STICK CLICK'], 'run'], [['Y'], 'map'], [['START'], 'menu'],
   ];
   return [
     ...(p.car ? [[['W', 'S'], 'drive, brake'], [['A', 'D'], 'steer']] : [[['W', 'A', 'S', 'D'], 'move']]),
     [['MOUSE'], 'look and aim'], [['CLICK'], 'shoot'], [['Z'], 'hold: zoom in and aim'], [['Q', 'WHEEL'], 'next gun'], [['1-9', '0'], 'the gun with that number'],
-    [['G', 'RIGHT-CLICK'], 'grenade'], [['E'], 'open, search'], ...(p.car ? [] : [[['SHIFT'], 'run']]), [['M'], 'map'], [['ESC'], 'menu'], [['H'], 'hide these keys'],
+    [['G', 'RIGHT-CLICK'], 'grenade'], [['F'], 'punch'], [['E'], 'open, search, punch'], ...(p.car ? [] : [[['SHIFT'], 'run']]), [['M'], 'map'], [['ESC'], 'menu'], [['H'], 'hide these keys'],
   ];
 }
 function drawKeyGuide(c, p) {

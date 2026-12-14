@@ -462,6 +462,16 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   mounted gun and the horde (1.0)"), rooftops/balconies/stands/catwalks in six levels, the sound pass ("Sounds (1.0)"),
   and the Wi-Fi host app ("The Wi-Fi host app (1.0)"). The owner asked to keep this work local and push it all at once
   at the end (they played from GitHub meanwhile); after 1.0 the usual sync-after-each-change rule applies again.
+- Version 1.0.4 (2026-12-14): the owner, after playing 1.0.3 ("the game's good overall... it's worth it to search and
+  shoot objects"): music that changes "when you're getting around harder parts", "more different zombie sounds for
+  different zombies", and "an upgraded sensor... when you get to level 3, and it shouldn't cost that much... you can
+  really detect everything around you", because "the zombies are red and there's the red key, sometimes the dots are
+  confusing... make sure that would be accurate"; then "some indicator of what color keys you have, maybe in the top
+  left", and a quick punch button ("so you know you have brass knuckles on... when there's a mouse at your foot and you
+  can't really shoot it, that attack also gets it"). See "The map and the Zombie Sensor (1.0.4)" and "Sounds (1.0)".
+  Tested together: all 13 levels win `guidePlay` with the sensor on, check_levels passes, and Wi-Fi host + friend on
+  8831 (the friend's sensor drew 201 marks from what the host sends, their punch showed at once and the host killed
+  the rat, their E punched, walker voices arrived with their outfits, the host kept the friend's sensor).
 - Version 1.0.3 (2026-12-13): the owner: "if you're accumulating weapons and ammo, you should definitely hold on to
   those... find more smaller weapons as levels go up... every weapon available should be findable somehow. Could be
   a hidden area". See "Hidden guns and keeping your gear (1.0.3)".
@@ -586,6 +596,50 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   moving the mouse over the game still turns). Touch buttons are `TBTN` (HUD pixels).
 - Sounds: js/audio.js is Part 1's sound engine; positions are `{x, y}` in the world (`where()` pans by angle and
   fades with distance). New sounds go in `FX` (door, locked, pickup, keycard, secret, armor, step were added here).
+
+## The map and the Zombie Sensor (1.0.4)
+- **Keys are keys:** on the minimap and the big map a keycard is a little key in its colour with a black edge
+  (`mapKey`, js/hud.js), never a dot, and the route to the goal is a thin line, not dots (`drawGoalOnMinimap` /
+  `drawGoalOnBigMap`, js/guide.js). Red dots are zombies after you (bigger for big ones, a pulsing ring on a boss:
+  `mapZombie`). Things drawn upright on the turned minimap go through `at(x, y)` in `drawMinimap`.
+- **The Zombie Sensor** = upgrade `sensor` in `UPGRADES` (js/game.js): one level, 80 coins, `from: 2` = for sale once
+  `save.unlocked > 2` (level 3, the Police Station, is open; `upOpen(u)`; the card says "LEVEL 3" until then). Sells
+  back like the others. `hasSensor()` reads `save.player` (this device's own profile), so it works the same for the
+  host and for a Wi-Fi friend, from the zombies, items, doors and props the host sends anyway; nothing new on the
+  network. `makePlayer` copies every upgrade (`up` from `UPGRADES`), or a Wi-Fi save (`profileOf` -> `cleanProfile`)
+  would drop it.
+- With it the minimap zooms out a little (7 -> 5.5 px a cell), turns green with a sweep and a SENSOR label, and shows
+  everything in range, where it really is, through walls and in rooms you haven't seen: every zombie (asleep/hanging
+  ones as rings), keycards, health (green +), armor (blue), ammo (yellow), grenades (olive), coins (gold), guns (white
+  star, the level's hidden gun too), props you can still search (brown box: `d.prop.search && !d.searched`), secret
+  walls not found yet (gold ?) and the walls near you you haven't seen (faint). The big map does the same within
+  `SENSOR_BIG` (15) cells (a green ring) and lists what the marks mean (`sensorLegend`). The first time, tip `sensor`.
+  A new kind of item needs a line in `sensorMarks`.
+- **Your keycards** (the owner: "some indicator of what color keys you have, maybe in the top left"): `drawKeycards`
+  (js/hud.js) next to the place's name: a card in its colour for each one you have, a dashed outline for each one
+  still in this level (`G.levelKeys`, which a Wi-Fi friend has too). The tiny bars in the health box went.
+- **The quick punch** (the owner: "a button... so you know you have brass knuckles on... if you're shooting and you
+  want to punch... or to break the crate", and "when there's a mouse at your foot and you can't really shoot it, that
+  attack also gets it"): action `punch` = F, B on a controller (LT alone throws grenades now), PUNCH on a touch screen
+  (in USE's place when there's nothing to use). `quickPunch(p)` (js/weapons.js) runs `p.jabT` 0..1 over `JAB.time`
+  and hits at `JAB.hitAt` with `JAB_WP` (the brass knuckles, reach 1.05, arc 0.75); the gun can't fire meanwhile and
+  dips while the fist goes out (`drawHands` draws `drawGunView(vc, 'knuckles', {swing: jabT})` on top). With the
+  knuckles in hand it's their ordinary punch. Not in the truck, on a mounted gun or while searching.
+  E/X/USE = `useOrPunch(p)` (js/game.js): punches when `usePunches(p)` (a zombie within reach in front, or nothing to
+  get on, search or open), else the old use (mounted gun, search, door). Every melee hit reaches wider for small things
+  at your feet (`SMALL_ARC`, `T.small`: rats, spiders, blobs, crawlers, dogs). `useThing` now uses `lookAt(p)` for a
+  Wi-Fi friend (it used the host's own `G.look`). Wi-Fi: `punch` is in `NET_ACTS`; the friend's device starts its own
+  jab (`G.ghost`, no hit) for `punch` or a `use` that would punch, the host does the hit.
+  Tested: a rat 0.55 away at 50 degrees off to the side dies to one punch (a plain punch's arc was 34 degrees), the
+  gun doesn't fire during it, E breaks a crate, searches a desk, opens a door, gets on and off the mounted gun, F with
+  the knuckles in hand is their own swing, no punch on the mounted gun, B = punch and LT = grenade on a pretend
+  controller, the touch PUNCH button, pictures of the jab with the shotgun and the minigun.
+- Music: 1.0.4 switches music on once for every save (`save.musicV` 2; MUSIC: OFF in the pause menu still sticks).
+- Tested 2026-12-14: the marks in a level (pictures), the shop card (not for sale / BUY 80 / YOU HAVE IT), buying
+  refused before level 3, buy/sell +-80, the save keeps it (bad values -> 0/1), `makePlayer` and the Wi-Fi profile
+  keep it, the music switch (old save -> on, musicV 2 + off -> off, Reset keeps it), the bot won Police Station,
+  Subway and School with the sensor on and the HUD drawn every 5 steps (2,641 frames, 265 with the big map, no
+  errors), and the sensor costs well under 0.1 ms a frame in the Lab (137 items, 143 props, 199 zombies).
 
 ## Hidden guns and keeping your gear (1.0.3)
 - `L.secretGun` (one per level, not the highway: it has no secret walls): `placeSecretGun(L, start)` (js/items.js,
@@ -815,15 +869,16 @@ so families can host Wi-Fi games without a terminal. Phones don't host: they joi
 
 ## Sounds (1.0)
 The owner (2026-12-13, nearly final): "slightly different sounds"; background music "don't really need it", so it is
-there but OFF by default. Everything is still made in code in js/audio.js (no sound files, nothing from the network).
+there but OFF by default (1.0.4: the owner asked for music that changes with the danger, so it changes now and is
+switched on once for every save). Everything is still made in code in js/audio.js (no sound files, nothing from the network).
 - **Zombies: every kind sounds like itself** (`ZSND` in audio.js, by type). `Sound.zombie(z, kind)` with kind = groan,
   screech (spots you / winds up a charge), attack, hit, die, roar (a boss wakes). It uses only `z.type`, `z.voice`, `z.x`,
   `z.y`, so a Wi-Fi friend plays the same from the host's `zv` list (netgame.js checks the type and the six kinds; no other
   list to keep). A `ZSND` entry = `v` (a `ZV` name or voice settings), `body` (an animal voice in `AV`, played by
   `animal()`), `pitch`, any kind as a function `(x, f, v)` that replaces the shared one in `ZK`, and `add(x, f, v, kind)` for
   noises on top. A type with no entry uses its ZTYPES `voice`/`body` and the shared sounds, so **a new zombie or boss works
-  at once; give it a ZSND line to make it its own.** Walker skins share the walker moan (each zombie a little higher or
-  lower, `z.voice`). Runners pant, crawlers drag along the floor, brutes snort and stamp, bloaters gurgle and swell before
+  at once; give it a ZSND line to make it its own.** Walkers sound like their outfit (1.0.4, see "Walkers sound like
+  their outfit" below; each zombie also a little higher or lower, `z.voice`). Runners pant, crawlers drag along the floor, brutes snort and stamp, bloaters gurgle and swell before
   they burst, spitters gargle and hock, bomb carriers whimper with the bomb ticking, riot zombies are muffled by the helmet
   and bang the shield, screamers sob, mannequins are hollow plastic (creaks and knocks, no goo). Each boss has a signature:
   the Head Nurse cackles and hushes, the Conductor's train horn and steam chuff, the Mega Mascot's squeaky toy, the Rat
@@ -854,11 +909,41 @@ there but OFF by default. Everything is still made in code in js/audio.js (no so
   menu, the game-over panel, win, the map, the shop and the title; quieter while you're down), started and stopped by
   `tick()` from `Sound.endFrame()`, so game.js needs no calls. Phones: one layer, events less often. Only on this device.
 - **Music** (`save.music`, MUSIC: ON/OFF in the pause menu and the Wi-Fi menu, cleaned by cleanSave, kept by Reset
-  progress): original and made up as it plays (a drone, a bass pulse, a heartbeat, cold bell notes, a pad; D with a flat
-  second); a new variation every 8 bars, busier and a little faster in a boss fight or with 6+ zombies chasing; its own
-  bus, quieter in the pause menu, fades out when you go down, off outside levels. Only on this device.
+  progress; on by default since 1.0.4, `save.musicV` 2): original and made up as it plays (a drone, a bass pulse, a
+  heartbeat, cold bell notes, a pad; D with a flat second); a new variation every 8 bars; its own bus, quieter in the
+  pause menu, fades out when you go down, off outside levels. Only on this device. It doesn't run while sound is muted.
+- **Music changes with the danger** (1.0.4, the owner: "background music that changes, like when you're getting around
+  harder parts"; built by a helper agent, checked here). `musMood()` gives 0 EXPLORE (drone, soft pad, cold bells, no
+  beat, 84 bpm), 1 DANGER (1-5 chasing within 12 cells, an enemy shot within 12, or under 30% health: bass pulse, a
+  heartbeat racing at 3+, a clock tick, 90 bpm), 2 FIGHT (6+ chasing, or under 30% health with something on you: kick,
+  snare, hats, busy bass, a rising riff, swells, 100 bpm), 3 BOSS (any boss in G.zombies not idle or dead, so it works on
+  a friend's device: driving drums, tom fills, a distorted power-chord riff `chug`/`RIFFS`, a tolling bell, 112 bpm; a
+  stinger the first time each boss wakes: a hit, a hush with a swell, the theme at the next bar line). It rises at the
+  next beat and falls only `MOOD_HOLD` (7) s after the danger is gone, at a bar line, with a sweep. After a fight, once
+  safe, an "all clear" D major chord. Low health alone is DANGER, not FIGHT (or a hurt player in an empty corridor gets
+  the fight beat until healed). Phones: no pad, lead riff or toms, off-beat hats, a one-note riff, lower drums
+  (`DRUMS`). `Sound.stats().mood` shows the mood. Measured in real time (2026-12-14, sound sent into a silent gain in
+  the pane): EXPLORE -> DANGER 0.8 s after 2 zombies chase, -> FIGHT 0.3 s after 8, -> BOSS 0.3 s after the boss wakes,
+  back to EXPLORE 7 s after it's gone; no errors. (Headless Chrome's `--virtual-time-budget` runs the timers faster than
+  the audio clock, so the moods lag there: test music in real time.)
+- **Walkers sound like their outfit** (1.0.4, the owner: "more different zombie sounds for like different zombies"):
+  `SKV` in audio.js, by `z.skin`, the same shape as ZSND (`v` voice settings, kinds as functions). Each skin has its own
+  pitch range and throat, plus, only some of the time (`often(p)`, less on phones), a noise that goes with the clothes.
+  patient: high wavering moan, shuffling feet. doctor: low mutter, wheezy cough. nurse: sobbing, sniffles. cop: gruff
+  bark, belt radio (`walkie`). worker: grunts, a tool clank. shopper: whiny moan, a crinkly bag. soldier: gruff growl,
+  barked HUP, gear, helmet clank. scientist: wheezy mutter or mad giggle, test tubes. hazmat: muffled (lp 750),
+  breathing through the mask (`respire`), air hissing out at death. sewerman: gurgling, splashy steps (`slosh`).
+  firefighter: muffled (lp 950), the air tank's hiss, the motion alarm when they fall (`passAlarm`). pilot: thin drawl
+  (hp 300), the cabin chime. janitor: jangling keys. athlete: fast panting, squeaky sneakers. civilian: the shared moan.
+  **A new skin needs an SKV line** (or it keeps the shared moan). Wi-Fi: `zv` carries the skin as its 6th item; a
+  friend's device takes only a name in `Sound.skins` (own()). Tested: all 15 skins x 5 kinds play with no errors, junk
+  names (`__proto__`, a 5,000-letter string, numbers, null, HTML) are ignored, and over Wi-Fi a friend heard worker,
+  civilian and cop walkers with their own voices.
 - **Levels (measured 2026-12-13 with `Sound.level()`):** gunshots peak 0.5-0.73 (the .44 loudest), ambience ~0.04-0.06,
   music ~0.06 (peaks ~0.17), far events up to ~0.15. The compressor starts at 0.16: keep beds and music under it.
+  1.0.4 music alone (pause, then /0.45): means ~0.06 in every mood; desktop peaks EXPLORE 0.10, DANGER 0.14-0.18, FIGHT
+  0.14-0.16, BOSS 0.13-0.17; phone peaks 0.16-0.24 (the old phone music 0.20-0.25). `Sound.level()` reads after the
+  compressor, whose makeup gain makes quiet sounds read ~1.8x louder; before it the music peaks at 0.05-0.10.
 - **Testing:** a real click is needed before sound starts; then `Sound.stats()` = { live mixers, voices, amb, music, notes
   (music notes sounding), loops, floor (last step), errs/lastErr (hiccups caught inside sounds) }. A minute of bot play
   (all guns, music on): live stays 1-10 at rest (peaks ~110 in a minigun fight on a computer, ~70 with the phone mix), no

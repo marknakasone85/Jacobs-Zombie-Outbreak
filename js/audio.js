@@ -6,11 +6,12 @@
 // echo off the buildings that is longer outdoors. Every gun and melee weapon has its own character (v1.0).
 // Zombie voices use "formant" filters (the way a throat and mouth shape a vowel sound) fed by a gritty buzz, with a
 // fast rattle on top that makes it raspy and gross. Every kind of zombie and every boss has its own voice and noises
-// (ZSND, by type: see "Sounds (1.0)" in CLAUDE.md).
+// (ZSND, by type), and walkers one for each outfit (SKV, by skin): see "Sounds (1.0)" in CLAUDE.md.
 // Sounds come out of the left or right speaker depending on where they happen around you, get quieter and duller with
 // distance, and are muffled behind walls (Part 3: positions are {x, y} in the 3D world; from Part 1's js/audio.js).
-// Footsteps depend on the floor (STEPS). Each place has a quiet bed of background sound (AMB), and there is optional
-// music (save.music, made up as it plays). Ambience and music are only on this device, never sent over Wi-Fi.
+// Footsteps depend on the floor (STEPS). Each place has a quiet bed of background sound (AMB), and there is music
+// (save.music, made up as it plays, changing with the danger). Ambience and music are only on this device, never sent
+// over Wi-Fi.
 
 const Sound = (() => {
   let ac = null, master = null, comp = null, revIn = null, echoIn = null, meter = null, noiseBuf = null, brownBuf = null, punch = null, grit = null, warmed = false;
@@ -758,10 +759,11 @@ const Sound = (() => {
   // ---- Every zombie its own sound ----------------------------------------------
   // Sound.zombie(z, kind): kind = 'groan' (now and then), 'screech' (it spots you, or winds up a charge), 'attack' (a
   // bite or a blow), 'hit' (it's hurt), 'die', 'roar' (a boss wakes up). Only z.type, z.voice (its own pitch, about 1),
-  // z.x and z.y are used, so a Wi-Fi friend's device plays exactly the same from the host's list (netgame.js `zv`).
+  // z.x, z.y and z.skin (a walker's outfit, SKV below) are used, so a Wi-Fi friend's device plays exactly the same from
+  // the host's list (netgame.js `zv`).
   // ZK = the shared zombie voice. ZSND[type] = { v: its voice (a ZV name or settings), body: an animal voice (AV),
   // pitch, any kind as a function (x, f, v) that replaces the shared one, add(x, f, v, kind) = extra noises on top }.
-  // A type with no line here uses its ZTYPES `voice` (or `body`) and the shared sounds.
+  // A type with no line here uses its ZTYPES `voice` (or `body`) and the shared sounds. Walkers use SKV[z.skin] (same form).
   const MOANS = [['oo', 'uh'], ['uh', 'ah'], ['er', 'uh'], ['ah', 'oo']];
   const ZK = {
     groan: (x, f, v) => { const [from, to] = pick(MOANS); V(x, v, { f0: f, f1: f * 0.78, dur: rand(0.9, 1.6), from, to, atk: 0.15, vol: v.vol * 0.6 }); },
@@ -772,7 +774,7 @@ const Sound = (() => {
     roar: (x, f, v) => { V(x, v, { f0: f, f1: f * 0.7, dur: 2.2, from: 'uh', to: 'aa', atk: 0.2, wet: 0.5, echo: 0.3 }); rumble(x, 0, 2); },
   };
   const ZSND = table({
-    walker: {},   // the shared moan (ZV.walker): every walker skin sounds like this, each one a little higher or lower
+    walker: {},   // the shared moan (ZV.walker), each one a little higher or lower; a walker's outfit gives it its own voice (SKV)
     runner: {   // fast, breathy: panting, a shriek, a snarl
       v: { f0: [190, 245], shift: 1.12, rasp: 0.5, raspHz: 40, breath: 0.6, vol: 0.38 },
       groan: (x, f, v) => V(x, v, { f0: f * 1.15, f1: f, dur: rand(0.7, 1), from: 'ah', to: 'uh', rasp: 1, raspHz: rand(5, 6.5), buzz: true, breath: 1.4, atk: 0.02, vol: v.vol * 0.75 }),
@@ -945,12 +947,134 @@ const Sound = (() => {
       roar: (x, f, v) => { ZK.roar(x, f, v); horn(x, 0.3, 1.6, 0.6, AIRHORN); },
     },
   });
+  // ---- Walkers: a voice for each outfit (z.skin) ----------------------------------------
+  // Most zombies are walkers, so every outfit sounds like who they were: its own pitch range and throat (SKV[skin].v) and,
+  // only some of the time (mostly on a groan, a screech or the end), a noise that goes with the clothes. A skin with no
+  // line here keeps the shared walker moan (civilian does on purpose). Skins come over Wi-Fi too, so look-ups use own().
+  const often = p => Math.random() < (PHONE ? p * 0.6 : p);   // phones: fewer extra noises
+  function cough(x, at, vol, n = 2) { const b = bus(x, vol, 0.2); for (let i = 0; i < n; i++) { const a = at + i * rand(0.2, 0.28), k = 1 - i * 0.25; nz(b, { at: a, dur: 0.13, type: 'bandpass', f0: 1500, f1: 700, q: 0.9, vol: 0.9 * k, atk: 0.006 }); osc(b, { at: a, dur: 0.09, f0: 170, f1: 90, vol: 0.35 * k }); } }   // khh-khh
+  function wheeze(x, at, dur, vol) { const b = bus(x, vol, 0.25); nz(b, { at, dur, type: 'bandpass', f0: 2300, f1: 2800, q: 7, vol: 0.9, atk: dur * 0.5 }); osc(b, { at, dur, f0: 1850, f1: 2050, vol: 0.02, atk: dur * 0.5 }); }   // a thin whistle in the chest
+  function sniff(x, at, vol) { const b = bus(x, vol, 0.15); for (let i = 0; i < 2; i++) nz(b, { at: at + i * 0.16, dur: 0.12, type: 'bandpass', f0: 2600, f1: 3600, q: 1.2, vol: 0.7, atk: 0.06 }); }   // sniffling
+  function walkie(x, at) {   // the radio on a cop's belt: static, a voice you can't make out, the squelch
+    const b = bus(x, 0.3, 0.1); nz(b, { at, dur: 0.14, type: 'bandpass', f0: 2400, q: 0.8, vol: 0.6 });
+    let a = at + 0.15; for (let i = randi(3, 5); i > 0; i--) { const d = rand(0.07, 0.16); nz(b, { at: a, dur: d, type: 'bandpass', f0: rand(900, 1800), q: 4, vol: 0.55, atk: 0.02 }); a += d + rand(0.02, 0.08); }
+    nz(b, { at: a, dur: 0.1, type: 'bandpass', f0: 2400, q: 0.8, vol: 0.45 }); osc(b, { type: 'square', at: a + 0.1, dur: 0.05, f0: 1250, vol: 0.05 });
+  }
+  function jangle(x, at, n, vol) { const b = bus(x, vol, 0.25); for (let i = 0; i < n; i++) { const a = at + Math.random() * 0.35, f = rand(2800, 6200); osc(b, { type: 'triangle', at: a, dur: rand(0.05, 0.12), f0: f, f1: f * 0.98, vol: 0.12 }); nz(b, { at: a, dur: 0.012, type: 'highpass', f0: 5000, vol: 0.35 }); } }   // a bunch of keys
+  function rustle(x, at, n, vol) { const b = bus(x, vol, 0.1); for (let i = 0; i < n; i++) nz(b, { at: at + Math.random() * 0.45, dur: rand(0.03, 0.07), type: 'bandpass', f0: rand(2500, 6000), q: 1.6, vol: 0.6 }); }   // a crinkly bag (or a plastic suit)
+  function tubes(x, at) { const b = bus(x, 0.25, 0.3); for (let i = 0; i < 3; i++) osc(b, { type: 'triangle', at: at + i * rand(0.06, 0.12), dur: 0.12, f0: rand(2500, 4200), vol: 0.15 }); }   // test tubes clinking in a pocket
+  function respire(x, at, vol, tank) {   // breathing through a mask: in, then out; tank = a firefighter's air tank (a click and a sharp hiss)
+    const b = bus(x, vol, 0.2);
+    if (tank) { click(b, at, 2200, 0.8, 6); nz(b, { at: at + 0.02, dur: 0.45, type: 'highpass', f0: 3200, f1: 4200, vol: 1, atk: 0.12, sus: 0.6 }); }
+    else nz(b, { at, dur: 0.6, type: 'bandpass', f0: 1500, f1: 2400, q: 1.6, vol: 1.6, atk: 0.3 });
+    nz(b, { at: at + (tank ? 0.6 : 0.75), dur: 0.7, type: 'bandpass', f0: 1300, f1: 750, q: 1.2, vol: 1.4, atk: 0.08 });
+  }
+  function passAlarm(x, at) { const b = bus(x, 0.3, 0.3, 0.15); for (let i = 0; i < 3; i++) osc(b, { type: 'square', at: at + i * 0.3, dur: 0.24, f0: 2100, f1: 3300, vol: 0.05, sus: 0.7 }); }   // a firefighter's alarm shrieks when they stop moving
+  function slosh(x, at, vol) { const b = bus(x, vol, 0.25); nz(b, { at, dur: 0.32, f0: 1900, f1: 350, vol: 0.85, atk: 0.02 }); nz(b, { at: at + 0.03, dur: 0.18, type: 'highpass', f0: 3400, vol: 0.22 }); osc(b, { at: at + 0.05, dur: 0.06, f0: 420, f1: 900, vol: 0.08 }); }   // a step in the muck
+  function chime(x, at) { const b = bus(x, 0.3, 0.5, 0.15); osc(b, { type: 'triangle', at, dur: 0.7, f0: 1319, vol: 0.22 }); osc(b, { type: 'triangle', at: at + 0.4, dur: 1, f0: 1047, vol: 0.22 }); }   // the cabin chime: bing-bong
+  function sneaker(x, at, vol) { const b = bus(x, vol, 0.2), f = rand(2400, 3000); osc(b, { type: 'triangle', at, dur: 0.08, f0: f, f1: f * 1.3, vol: 0.25 }); nz(b, { at, dur: 0.06, type: 'bandpass', f0: f * 1.2, q: 4, vol: 0.4 }); }   // squeak on the gym floor
+  //                 pitch (Hz)      mouth size   rattle, rattle speed   breathiness    loudness (lp = muffled by a mask, hp = thin)
+  const SKV = table({
+    civilian: {},   // the shared walker moan
+    patient: {   // weak and sick: a high, wavering moan, bare feet shuffling
+      v: { f0: [118, 140], shift: 1.04, rasp: 0.5, raspHz: 34, breath: 0.6, wobble: 0.1, vol: 0.36 },
+      groan: (x, f, v) => { V(x, v, { f0: f, f1: f * 0.8, dur: rand(1.3, 1.9), from: 'oo', to: 'uh', wobble: 0.14, atk: 0.25, vol: v.vol * 0.65 }); if (often(0.4)) scrape(x, rand(0.3, 0.9), 0.4, 0.22); },
+      screech: (x, f, v) => V(x, v, { f0: f * 1.6, f1: f * 1.9, dur: 0.6, from: 'oo', to: 'eh', breath: 1, atk: 0.04, vol: v.vol * 1.15 }),
+      die: (x, f, v) => { V(x, v, { f0: f * 1.2, f1: f * 0.5, dur: 1.2, from: 'ah', to: 'oo', wobble: 0.12, rasp: 0.8, raspHz: 9, atk: 0.04 }); splat(x); fall(x, 0.7, 0.5); },   // a long sigh
+    },
+    doctor: {   // low muttering, a wheezy cough
+      v: { f0: [70, 84], shift: 0.85, rasp: 0.6, raspHz: 20, breath: 0.35, vol: 0.42 },
+      groan: (x, f, v) => { V(x, v, { f0: f * 1.1, f1: f * 0.95, dur: rand(1, 1.5), from: 'er', to: 'eh', rasp: 1, raspHz: rand(7, 9), buzz: true, atk: 0.05, vol: v.vol * 0.5 }); if (often(0.45)) cough(x, rand(1.1, 1.5), 0.4); },
+      die: (x, f, v) => { ZK.die(x, f, v); if (often(0.5)) wheeze(x, 0.2, 0.9, 0.3); },
+    },
+    nurse: {   // high, sobbing, sniffling
+      v: { f0: [150, 178], shift: 1.15, rasp: 0.45, raspHz: 40, breath: 0.55, vol: 0.36 },
+      groan: (x, f, v) => { V(x, v, { f0: f, f1: f * 0.85, dur: rand(1, 1.4), from: 'eh', to: 'oo', rasp: 1, raspHz: rand(4.5, 5.5), buzz: true, wobble: 0.1, breath: 1, atk: 0.06, vol: v.vol * 0.6 }); if (often(0.4)) sniff(x, rand(1.2, 1.6), 0.35); },
+      screech: (x, f, v) => V(x, v, { f0: f * 1.7, f1: f * 1.45, dur: 0.5, from: 'eh', to: 'aa', rasp: 0.5, atk: 0.02, vol: v.vol * 1.2 }),
+      die: (x, f, v) => { V(x, v, { f0: f * 1.5, f1: f * 0.6, dur: 1.1, from: 'ah', to: 'oo', wobble: 0.1, atk: 0.02 }); splat(x); fall(x, 0.6, 0.5); },   // a wail
+    },
+    cop: {   // a gruff bark, the radio on the belt crackling now and then
+      v: { f0: [82, 98], shift: 0.9, rasp: 0.8, raspHz: 26, breath: 0.2, vol: 0.42 },
+      groan: (x, f, v) => { ZK.groan(x, f, v); if (often(0.35)) walkie(x, rand(0.4, 1)); },
+      screech: (x, f, v) => { V(x, v, { f0: f * 1.6, f1: f * 1.2, dur: 0.35, from: 'eh', to: 'ah', atk: 0.01, vol: v.vol * 1.25 }); if (often(0.3)) radioStatic(x, 0.3, 0.15); },   // "HEY!"
+      attack: (x, f, v) => { ZK.attack(x, f, v); if (often(0.3)) gear(x, 0.05); },   // the belt and the cuffs rattling
+      die: (x, f, v) => { ZK.die(x, f, v); if (often(0.5)) walkie(x, 0.9); },   // the radio goes on talking
+    },
+    worker: {   // grunting, and a tool clanking at the belt
+      v: { f0: [98, 118], shift: 0.95, rasp: 0.85, raspHz: 32, breath: 0.3, vol: 0.4 },
+      groan: (x, f, v) => { V(x, v, { f0: f, f1: f * 0.9, dur: rand(0.8, 1.1), from: 'uh', to: 'ah', rasp: 1, raspHz: rand(2.2, 2.8), buzz: true, breath: 0.5, atk: 0.02, vol: v.vol * 0.65 }); if (often(0.35)) clank(x, rand(0.5, 1), 0.3, rand(800, 1100)); },   // "uh... uhh"
+      attack: (x, f, v) => { V(x, v, { f0: f * 1.3, f1: f * 0.95, dur: 0.25, from: 'uh', to: 'ah', atk: 0.005, vol: v.vol * 1.2 }); bite(x); if (often(0.3)) clank(x, 0.1, 0.3, 950); },
+      die: (x, f, v) => { ZK.die(x, f, v); if (often(0.4)) clank(x, rand(0.3, 0.5), 0.4, rand(700, 1000)); },   // something drops
+    },
+    shopper: {   // a whiny moan, the shopping bag crinkling
+      v: { f0: [128, 150], shift: 1.1, rasp: 0.55, raspHz: 30, breath: 0.45, vol: 0.38 },
+      groan: (x, f, v) => { V(x, v, { f0: f * 1.1, f1: f * 0.8, dur: rand(1, 1.4), from: 'eh', to: 'ah', atk: 0.12, vol: v.vol * 0.6 }); if (often(0.4)) rustle(x, rand(0.2, 0.7), 6, 0.3); },
+      screech: (x, f, v) => { V(x, v, { f0: f * 1.7, f1: f * 2, dur: 0.45, from: 'ah', to: 'eh', rasp: 0.5, atk: 0.02, vol: v.vol * 1.2 }); if (often(0.5)) rustle(x, 0, 5, 0.35); },
+      die: (x, f, v) => { ZK.die(x, f, v); if (often(0.5)) rustle(x, 0.4, 7, 0.35); },   // the bag drops
+    },
+    soldier: {   // a gruff growl, a barked HUP, gear rattling, the helmet clanking down
+      v: { f0: [64, 76], shift: 0.8, rasp: 0.9, raspHz: 22, breath: 0.2, vol: 0.46 },
+      groan: (x, f, v) => { V(x, v, { f0: f, f1: f * 0.8, dur: rand(1, 1.4), from: 'uh', to: 'oo', atk: 0.15, vol: v.vol * 0.6 }); if (often(0.5)) gear(x, rand(0.3, 0.9)); },
+      screech: (x, f, v) => { V(x, v, { f0: f * 1.7, f1: f * 1.3, dur: 0.4, from: 'aa', to: 'ah', rasp: 1, raspHz: 5, buzz: true, atk: 0.01, vol: v.vol * 1.3 }); gear(x, 0.1); },
+      attack: (x, f, v) => { ZK.attack(x, f, v); gear(x, 0.05); },
+      die: (x, f, v) => { ZK.die(x, f, v); clank(x, rand(0.4, 0.55), 0.4, 720); if (often(0.5)) gear(x, 0.3); },
+    },
+    scientist: {   // wheezing and muttering, a mad giggle, test tubes clinking
+      v: { f0: [100, 120], shift: 0.98, rasp: 0.45, raspHz: 18, breath: 0.75, wobble: 0.1, vol: 0.38 },
+      groan: (x, f, v) => {
+        if (Math.random() < 0.5) { V(x, v, { f0: f, f1: f * 0.9, dur: rand(1, 1.3), from: 'eh', to: 'er', rasp: 1, raspHz: rand(7.5, 9), buzz: true, atk: 0.05, vol: v.vol * 0.5 }); if (often(0.5)) wheeze(x, rand(1.1, 1.4), 0.7, 0.3); }
+        else V(x, v, { f0: f * 1.5, f1: f * 1.25, dur: 0.7, from: 'eh', to: 'ah', rasp: 1, raspHz: rand(7, 8.5), buzz: true, breath: 0.9, atk: 0.02, vol: v.vol * 0.6 });   // hee-hee-hee
+        if (often(0.3)) tubes(x, rand(0.2, 0.8));
+      },
+      die: (x, f, v) => { ZK.die(x, f, v); if (often(0.5)) glass(x, 0.4, 3); },   // the test tubes break
+    },
+    hazmat: {   // muffled behind the mask, breathing through the filter, the suit crinkling; air hissing out at the end
+      v: { f0: [76, 94], shift: 0.85, rasp: 0.8, raspHz: 24, breath: 0.3, vol: 0.5, lp: 750 },
+      groan: (x, f, v) => { if (Math.random() < 0.5) respire(x, 0, 0.45); else { ZK.groan(x, f, v); if (often(0.3)) rustle(x, rand(0.2, 0.8), 4, 0.2); } },
+      screech: (x, f, v) => { ZK.screech(x, f, v); if (often(0.5)) rustle(x, 0, 5, 0.25); },
+      die: (x, f, v) => { ZK.die(x, f, v); if (often(0.6)) fizz(x, 0.2, 1, 0.22); },
+    },
+    sewerman: {   // wet and gurgling, splashing through the muck
+      v: { f0: [78, 96], shift: 0.86, rasp: 1, raspHz: 11, breath: 0.6, vol: 0.42 },
+      groan: (x, f, v) => { V(x, v, { f0: f, f1: f * 0.8, dur: rand(1, 1.5), from: 'oo', to: 'uh', raspHz: rand(8, 11), atk: 0.15, vol: v.vol * 0.6 }); if (often(0.4)) bubbles(x, rand(0.2, 0.7), 4, f * 3, 0.3); if (often(0.5)) { const a = rand(0, 0.5); slosh(x, a, 0.28); slosh(x, a + 0.45, 0.24); } },
+      screech: (x, f, v) => { V(x, v, { f0: f * 1.4, f1: f * 1.1, dur: 0.55, from: 'uh', to: 'aa', breath: 1, atk: 0.03, vol: v.vol * 1.15 }); if (often(0.5)) slosh(x, 0.05, 0.35); },
+      attack: (x, f, v) => { ZK.attack(x, f, v); squelch(x, 0.5); },
+      die: (x, f, v) => { ZK.die(x, f, v); slosh(x, rand(0.35, 0.5), 0.45); },   // down into the muck
+    },
+    firefighter: {   // muffled behind the mask, the air tank hissing; the alarm on the coat shrieks when they fall
+      v: { f0: [68, 82], shift: 0.82, rasp: 0.85, raspHz: 22, breath: 0.35, vol: 0.5, lp: 950 },
+      groan: (x, f, v) => { if (Math.random() < 0.5) respire(x, 0, 0.45, true); else { ZK.groan(x, f, v); if (often(0.3)) clank(x, rand(0.4, 0.9), 0.25, 1050); } },
+      screech: (x, f, v) => { ZK.screech(x, f, v); if (often(0.4)) respire(x, 0.6, 0.35, true); },
+      attack: (x, f, v) => { ZK.attack(x, f, v); if (often(0.3)) clank(x, 0.05, 0.3, 900); },   // the axe
+      die: (x, f, v) => { ZK.die(x, f, v); if (often(0.7)) passAlarm(x, 0.8); },
+    },
+    pilot: {   // a thin, tired drawl; the cabin chime now and then
+      v: { f0: [92, 110], shift: 0.93, rasp: 0.6, raspHz: 30, breath: 0.3, vol: 0.42, hp: 300 },
+      groan: (x, f, v) => { V(x, v, { f0: f, f1: f * 0.85, dur: rand(1.3, 1.8), from: 'ah', to: 'er', wobble: 0.03, atk: 0.2, vol: v.vol * 0.6 }); if (often(0.2)) chime(x, rand(0.8, 1.4)); },
+      screech: (x, f, v) => { ZK.screech(x, f, v); if (often(0.3)) chime(x, 0.5); },
+      die: (x, f, v) => { ZK.die(x, f, v); if (often(0.4)) chime(x, 0.9); },
+    },
+    janitor: {   // an old mumble, a big bunch of keys jangling
+      v: { f0: [72, 88], shift: 0.84, rasp: 0.9, raspHz: 19, breath: 0.4, vol: 0.42 },
+      groan: (x, f, v) => { ZK.groan(x, f, v); if (often(0.5)) jangle(x, rand(0.1, 0.6), 6, 0.3); },
+      screech: (x, f, v) => { ZK.screech(x, f, v); if (often(0.5)) jangle(x, 0, 7, 0.35); },
+      attack: (x, f, v) => { ZK.attack(x, f, v); if (often(0.4)) jangle(x, 0, 3, 0.3); },
+      die: (x, f, v) => { ZK.die(x, f, v); jangle(x, rand(0.4, 0.55), 8, 0.4); },   // the keys hit the floor
+    },
+    athlete: {   // panting hard and fast, sneakers squeaking
+      v: { f0: [108, 128], shift: 1, rasp: 0.6, raspHz: 36, breath: 0.9, vol: 0.38 },
+      groan: (x, f, v) => { V(x, v, { f0: f * 1.1, f1: f, dur: rand(0.9, 1.2), from: 'ah', to: 'uh', rasp: 1, raspHz: rand(7, 8.5), buzz: true, breath: 1.6, atk: 0.02, vol: v.vol * 0.7 }); if (often(0.35)) { sneaker(x, rand(0.1, 0.5), 0.3); sneaker(x, rand(0.6, 1), 0.25); } },   // huh-huh-huh
+      screech: (x, f, v) => { V(x, v, { f0: f * 1.6, f1: f * 1.3, dur: 0.45, from: 'ah', to: 'aa', breath: 1.2, atk: 0.01, vol: v.vol * 1.2 }); sneaker(x, 0, 0.35); },
+      attack: (x, f, v) => { ZK.attack(x, f, v); if (often(0.3)) sneaker(x, 0, 0.3); },
+    },
+  });
   const NONE = {};
   function zombie(z, kind) {
     if (!ready() || !z || typeof z.type !== 'string' || !own(ZK, kind)) return;
     if ((kind === 'attack' && limited('zatk', 60)) || (kind === 'die' && limited('zdie', 40)) || (kind === 'hit' && limited('zhit', 45))) return;
     if (busy(kind === 'roar')) return;
-    const T = own(ZTYPES, z.type) ? ZTYPES[z.type] : null, S = own(ZSND, z.type) ? ZSND[z.type] : NONE;
+    const T = own(ZTYPES, z.type) ? ZTYPES[z.type] : null;
+    const S = z.type === 'walker' && own(SKV, z.skin) ? SKV[z.skin] : own(ZSND, z.type) ? ZSND[z.type] : NONE;   // walkers: by outfit
     const body = S.body || (T && T.body) || '';
     const vk = typeof S.v === 'string' ? S.v : T && T.voice;
     const v = own(AV, body) ? AV[body] : (S.v && typeof S.v === 'object' ? S.v : own(ZV, vk) ? ZV[vk] : ZV.walker);
@@ -1227,16 +1351,34 @@ const Sound = (() => {
     }
   }
 
-  // ---- Music (save.music: off unless you switch it on in the pause menu) ----
-  // Original and made up as it plays, so it never quite repeats: a low drone, a pulsing bass line, a heartbeat and now
-  // and then a cold bell note, in D with a flat second (dark and tense). Every 8 bars it picks a new variation (chords,
-  // bass rhythm, which parts play, sometimes another key the drone slides to); a boss fight or a crowd chasing you
-  // makes it busier and a little faster. Its own quiet bus; quieter in the pause menu, and it fades away when you go down.
-  const MUS_VOL = PHONE ? 0.3 : 0.22, MUS_BPM = 90;
+  // ---- Music (save.music) ---------------------------------------------------------------------------------------------
+  // Original and made up as it plays, so it never quite repeats: D with a flat second (dark and tense). It follows the
+  // danger around you in four moods (the owner: "background music that changes, like when you're getting around harder
+  // parts"); musMood() works out which:
+  //   0 EXPLORE  nothing awake near you: the drone, a soft pad, now and then a cold bell. No beat.
+  //   1 DANGER   1-5 zombies chasing you (within 12 cells), something spat or thrown at you, or you're badly hurt: the bass
+  //              pulse and a heartbeat (it races when 3 or more come), a clock ticking.
+  //   2 FIGHT    6+ chasing, or badly hurt (under 30%) with zombies on you: a full beat (kick, snare, hats), a busier bass,
+  //              faster, a riff rising up the chord and swells into the next part.
+  //   3 BOSS     a boss awake: its own heavier theme at 112 bpm (driving drums, a low distorted power-chord riff, a tolling
+  //              bell), and a stinger the moment each boss wakes (a hit, a hush with a swell, then the theme at a bar line).
+  // It rises at the next beat and falls slowly (MOOD_HOLD seconds after the danger has gone, at a bar line), so it never
+  // flips back and forth. When a fight is over and you're safe, an "all clear" major chord. Every 8 bars a new variation.
+  // It reads only the zombie list, things flying at you and your own health (a boss from the zombie list, not G.boss), so
+  // a Wi-Fi friend's device works it out the same. Its own bus; quieter in the pause menu, fades away when you go down,
+  // only on this device. Phones get fewer layers (no pad, no lead riff, no toms, hats on the off-beats, one-note riff).
+  const MUS_VOL = PHONE ? 0.3 : 0.22, MOOD_HOLD = 7;
+  const BPM = [84, 90, 100, 112];                                         // EXPLORE, DANGER, FIGHT, BOSS
+  const BASS_LP = PHONE ? [900, 900, 1200, 1100] : [380, 380, 900, 650];  // the bass filter opens up as it gets hotter
+  const DRUMS = PHONE ? [1, 0.85, 0.6, 0.4] : [1, 1, 0.8, 0.56], DRONE = [0.1, 0.1, 0.09, 0.08];   // a little lower when there's more going on (peaks)
   const SEMI = n => 73.42 * Math.pow(2, n / 12);   // 0 = a low D
   const PROGS = [[0, 0, 1, 0], [0, -2, -4, -5], [0, 3, 1, 0], [0, 5, 1, -5], [0, -4, 1, -5], [0, 1, 0, -5]];
+  const BOSS_PROGS = [[0, 0, 1, 0], [0, 1, 0, -2], [0, 0, -4, -5], [0, -2, 1, 0]];
   const CHORD = { 0: [0, 3, 7], 1: [1, 5, 8], 3: [3, 7, 10], 5: [5, 8, 12], '-2': [-2, 2, 5], '-4': [-4, 0, 3], '-5': [-5, -1, 2] };
-  const PATS = [[1, 0, 1, 0, 1, 0, 1, 0], [1, 0, 0, 1, 0, 0, 1, 0], [1, 0, 0, 0, 1, 0, 0, 0], [1, 0, 1, 1, 0, 1, 1, 0], [1, 1, 0, 1, 1, 0, 1, 1]];
+  const PATS = [[1, 0, 1, 0, 1, 0, 1, 0], [1, 0, 0, 1, 0, 0, 1, 0], [1, 0, 0, 0, 1, 0, 0, 0], [1, 0, 1, 1, 0, 1, 1, 0], [1, 1, 0, 1, 1, 0, 1, 1]];   // bass rhythms (eighths): 0-2 DANGER, 3-4 FIGHT
+  const KICKS = [[1, 0, 0, 0, 1, 0, 0, 0], [1, 0, 0, 1, 1, 0, 0, 0], [1, 0, 0, 1, 0, 0, 1, 0], [1, 0, 1, 0, 1, 0, 0, 1]];                         // FIGHT kick drum
+  const RIFFS = [[0, 0, 1, 0, 0, null, 7, 6], [0, null, 0, 0, 1, null, 0, -2], [0, 0, 12, 0, 0, 1, 0, 6], [0, 0, 0, 3, 0, 0, 1, 0]];          // BOSS riff over the bar's root (null = a rest)
+  const EXTRA = [[], [3], [7], [3, 7]];   // BOSS: kicks between the beats
   let mus = null, musNotes = 0;
   // One note on the music's bus; it unplugs itself when it ends.
   function mTone(t, f, dur, type, vol, dst, atk = 0.01, sus = 0, f1 = 0) {
@@ -1248,15 +1390,28 @@ const Sound = (() => {
     o.connect(g); g.connect(dst); o.start(t); o.stop(t + dur + 0.05);
     musNotes++; o.onended = () => { musNotes--; o.disconnect(); g.disconnect(); };
   }
-  function mNoise(t, dur, dst, vol, f0, f1, type) {
+  // Noise: a hit (no f1), a swell that grows into the next part (f1), or with fall a sweep that dies away.
+  function mNoise(t, dur, dst, vol, f0, f1, type, fall) {
     const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-    s.buffer = noiseBuf; f.type = type; f.frequency.setValueAtTime(f0, t); if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    s.buffer = noiseBuf; s.loop = dur > 1.8; f.type = type; f.frequency.setValueAtTime(f0, t); if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
     g.gain.setValueAtTime(0.0001, t);
-    if (f1) g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.95); else { g.gain.exponentialRampToValueAtTime(vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
-    s.connect(f); f.connect(g); g.connect(dst); s.start(t, Math.random() * Math.max(0, 1.8 - dur), dur + 0.02);
+    if (f1 && !fall) g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.95);
+    else { g.gain.exponentialRampToValueAtTime(vol, t + (fall ? 0.08 : 0.002)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+    s.connect(f); f.connect(g); g.connect(dst); s.start(t, s.loop ? 0 : Math.random() * Math.max(0, 1.8 - dur), dur + 0.02);
     musNotes++; s.onended = () => { musNotes--; s.disconnect(); f.disconnect(); g.disconnect(); };
   }
-  const kick = (t, v) => (PHONE ? mTone(t, 150, 0.2, 'triangle', 0.3 * v, mus.fade, 0.004, 0, 85) : mTone(t, 64, 0.32, 'sine', 0.5 * v, mus.fade, 0.004, 0, 34));
+  // The drums and the parts (mus = the music now playing).
+  const kick = (t, v) => (PHONE ? mTone(t, 150, 0.2, 'triangle', 0.3 * v, mus.dr, 0.004, 0, 85) : mTone(t, 64, 0.32, 'sine', 0.5 * v, mus.dr, 0.004, 0, 34));
+  const snare = (t, v) => { mNoise(t, 0.16, mus.dr, 0.16 * v, 1800, 0, 'bandpass'); if (!PHONE) mTone(t, 190, 0.1, 'triangle', 0.12 * v, mus.dr, 0.002, 0, 140); };
+  const hat = (t, v) => mNoise(t, 0.05, mus.hh, v, 7000, 0, 'highpass');
+  const tom = (t, f) => mTone(t, f, 0.25, 'sine', 0.3, mus.dr, 0.003, 0, f * 0.6);
+  const crash = (t, v) => mNoise(t, 1.5, mus.bell, v, 3500, 0, 'highpass');   // a cymbal washing out (into the reverb)
+  const bass = (t, n, v) => mTone(t, SEMI(n + (PHONE ? 12 : 0)), mus.d8 * 0.85, 'sawtooth', v, mus.bl, 0.004);
+  function chug(t, n) {   // the boss riff: a power chord through distortion, like a guitar, with the bass under it (phones: one note)
+    const M = mus;
+    mTone(t, SEMI(n + 12), M.d8 * 0.75, 'sawtooth', 0.3, M.rf, 0.004, 0.4);
+    if (!PHONE) { mTone(t, SEMI(n + 19), M.d8 * 0.75, 'sawtooth', 0.22, M.rf, 0.004, 0.4); mTone(t, SEMI(n), M.d8 * 0.9, 'sawtooth', 0.26, M.bl, 0.004); }
+  }
   function musOn() {
     const t = ac.currentTime, nodes = [];
     const node = n => { nodes.push(n); return n; };
@@ -1270,10 +1425,16 @@ const Sound = (() => {
     for (const [n, type, det] of PHONE ? [[12, 'sawtooth', 0]] : [[0, 'sawtooth', -6], [0, 'sawtooth', 6], [7, 'sawtooth', 0], [-12, 'sine', 0]]) {
       const o = node(ac.createOscillator()); o.type = type; o.frequency.value = SEMI(n); o.detune.value = det; o.connect(dl); o.start(t); drone.push([o, n]);
     }
-    const bl = filt('lowpass', PHONE ? 900 : 380, 4), bg = gain(0.5); bl.connect(bg); bg.connect(fade);
+    const bl = filt('lowpass', BASS_LP[0], 4), bg = gain(0.5); bl.connect(bg); bg.connect(fade);
     const hh = filt('highpass', 7000, 0.7); hh.connect(fade);
+    const dr = gain(1); dr.connect(fade);                                                           // the drums
     const bell = gain(1); bell.connect(fade); const bs = gain(0.4); bell.connect(bs); bs.connect(revIn);
-    mus = { fade, duck, duckV: 1, nodes, drone, dl, bl, hh, bell, next: t + 0.2, step: 0, prog: PROGS[0], pat: PATS[2], trans: 0, bass: true, pad: false, hats: false, bellP: 0.25, hot: false };
+    const rf = node(ac.createWaveShaper()); rf.curve = punch; rf.oversample = PHONE ? 'none' : '2x';   // the boss riff's distortion
+    const rl = filt('lowpass', PHONE ? 1800 : 1300, 0.9), rg = gain(0.14); rf.connect(rl); rl.connect(rg); rg.connect(fade);
+    const ld = filt('lowpass', 2200, 1.5); ld.connect(fade);                                       // the FIGHT riff and the risers
+    mus = { fade, duck, duckV: 1, nodes, drone, dl, dg, bl, hh, dr, bell, rf, ld, next: t + 0.2, step: 0, bar: 0, d8: 60 / BPM[0] / 2,
+      mood: 0, want: 0, hotT: t, hush: -1, sting: false, stung: new Set(), fought: false, chasing: 0, trans: 0,
+      prog: PROGS[0], pat: PATS[2], fpat: PATS[3], kick: KICKS[0], riff: RIFFS[0], extra: EXTRA[0], pad: false, tick: false, bellP: 0.25 };
     musSection(t);
   }
   function musOff() {
@@ -1283,41 +1444,117 @@ const Sound = (() => {
     for (const [o] of M.drone) o.stop(t + 1.3);
     setTimeout(() => M.nodes.forEach(n => n.disconnect()), 1700);
   }
-  function musSection(t) {   // a new variation every 8 bars
+  // How dangerous it is right now (the moods above). Only the zombie list, enemy shots and my own health, so it works the
+  // same on a Wi-Fi friend's device. A boss seen awake for the first time asks for the stinger (M.sting).
+  function musMood(M) {
+    const me = G.me;
+    if (!me || me.dead) return M.mood;
+    let chasing = 0, boss = false, shot = false;
+    for (const z of G.zombies || []) {
+      const T = z.T, st = z.state;
+      if (!T || st === 'dead' || st === 'idle') continue;
+      if (T.boss) { boss = true; if (!M.stung.has(z.id)) { M.stung.add(z.id); M.sting = true; } }
+      else if ((st === 'chase' || st === 'drop') && dist2(z.x, z.y, me.x, me.y) < 144) chasing++;
+    }
+    for (const s of G.shots || []) if (s.enemy && dist2(s.x, s.y, me.x, me.y) < 144) { shot = true; break; }
+    M.chasing = chasing;
+    const hurt = me.maxHp > 0 && me.hp / me.maxHp < 0.3;   // badly hurt: a fight if they're on you, else the heartbeat
+    return boss ? 3 : chasing >= 6 || (hurt && (chasing || shot)) ? 2 : chasing || shot || hurt ? 1 : 0;
+  }
+  function musSection(t) {   // a new variation every 8 bars (and when the mood comes down)
     const M = mus;
-    M.prog = pick(PROGS); M.pat = pick(PATS); M.bass = Math.random() < 0.85; M.pad = !PHONE && Math.random() < 0.55;
-    M.hats = Math.random() < 0.3; M.bellP = rand(0.12, 0.4);
-    const tr = Math.random() < 0.22 ? pick([3, -2, 5]) : 0;
+    M.prog = pick(M.mood === 3 ? BOSS_PROGS : PROGS); M.pat = PATS[randi(0, 2)]; M.fpat = PATS[randi(3, 4)];
+    M.kick = pick(KICKS); M.riff = pick(RIFFS); M.extra = pick(EXTRA);
+    M.pad = !PHONE && Math.random() < 0.75; M.tick = !PHONE && Math.random() < 0.5; M.bellP = rand(0.15, 0.4);
+    const tr = M.mood >= 2 ? M.trans : Math.random() < 0.22 ? pick([3, -2, 5]) : 0;   // sometimes another key (not in a fight)
     if (tr !== M.trans) { M.trans = tr; for (const [o, n] of M.drone) o.frequency.setTargetAtTime(SEMI(n + tr), t, 1.5); }   // the drone slides to the new key
   }
-  function musBar(t, bar, d8) {
-    const M = mus, me = G.me;
-    let chasing = 0;   // how hot it is: a boss fight, or a crowd chasing you
-    if (me) for (const z of G.zombies) if (z.state === 'chase' && Math.abs(z.x - me.x) + Math.abs(z.y - me.y) < 12 && ++chasing >= 6) break;
-    M.hot = !!(G.boss && G.boss.state !== 'dead') || chasing >= 6;
-    M.bl.frequency.setTargetAtTime(M.hot ? (PHONE ? 1400 : 900) : (PHONE ? 900 : 380), t, 0.5);
-    M.dl.frequency.setTargetAtTime(PHONE ? rand(450, 800) : rand(170, 420), t, 2.5);
-    const c = M.prog[bar % 4], root = M.trans + c;
-    if (M.pad) for (const n of CHORD[c]) mTone(t, SEMI(n + M.trans + 24), d8 * 8, 'sine', 0.035, M.fade, 1.1, 0.75);
-    if (Math.random() < M.bellP * (M.hot ? 1.5 : 1)) {   // a cold bell note
+  // The mood changes: going up at a beat (a crash and a kick for a fight), coming down at a bar line (the beat sweeps away).
+  function musShift(t, to) {
+    const M = mus, up = to > M.mood;
+    M.mood = to; M.d8 = 60 / BPM[to] / 2;
+    M.bl.frequency.setTargetAtTime(BASS_LP[to], t, up ? 0.1 : 1.5);
+    M.dg.gain.setTargetAtTime(DRONE[to], t, 1); M.dr.gain.setTargetAtTime(DRUMS[to], t, 0.03);
+    if (to >= 2) M.fought = true;
+    if (up) { if (to >= 2) { crash(t, 0.06); kick(t, 1.1); } return; }
+    mNoise(t, M.d8 * 8, M.fade, 0.035, 4500, 500, 'bandpass', true);
+    if (to === 0 && M.fought) { M.fought = false; allClear(t); }
+    M.bar = 0; musSection(t);
+  }
+  function musSting(t, s) {   // a boss wakes: a heavy, clashing hit, then a hush with a swell, and the boss theme at a bar line
+    const M = mus, r = M.trans;
+    kick(t, 1.3); crash(t, 0.08);
+    for (const n of PHONE ? [12, 18] : [0, 1, 6, 12]) mTone(t, SEMI(r + n + 12), 1.1, 'sawtooth', 0.2, M.rf, 0.005, 0.2);
+    M.fought = true;
+    if (M.mood === 3) return;   // already in a boss fight: just the hit
+    let rem = 8 - s; if (rem < 4) rem += 8;   // to a bar line at least half a bar away
+    M.mood = 3; M.d8 = 60 / BPM[3] / 2; M.hush = M.step + rem;
+    M.bl.frequency.setTargetAtTime(BASS_LP[3], t, 0.3); M.dg.gain.setTargetAtTime(DRONE[3], t, 1); M.dr.gain.setTargetAtTime(DRUMS[3], t + 0.5, 0.03);
+    const dur = rem * M.d8 - 0.25;
+    mNoise(t + 0.25, dur, M.fade, 0.05, 300, 5000, 'bandpass');
+    if (!PHONE) mTone(t + 0.25, SEMI(r + 12), dur, 'sawtooth', 0.025, M.ld, dur * 0.9, 0, SEMI(r + 24));
+  }
+  function allClear(t) {   // safe again: the only bright chord (D major), slow and soft, with a high bell
+    const M = mus, r = M.trans + (PHONE ? 24 : 12);
+    for (const n of [0, 4, 7, 12]) mTone(t, SEMI(r + n), 4.5, 'triangle', 0.03, M.fade, 0.8, 0.3);
+    mTone(t + 0.4, SEMI(M.trans + 36), 3, 'triangle', 0.05, M.bell, 0.004);
+  }
+  function musBar(t) {   // once a bar: the drone breathes, the pad, the bells, the swells
+    const M = mus, md = M.mood, d8 = M.d8, c = M.prog[M.bar % 4], root = M.trans + c;
+    M.dl.frequency.setTargetAtTime(md === 3 ? (PHONE ? rand(600, 850) : rand(260, 400)) : PHONE ? rand(450, 800) : rand(170, 420), t, 2.5);   // (no darker than this for a boss: it gets loud)
+    if (M.pad && md <= 1) for (const n of CHORD[c]) mTone(t, SEMI(n + M.trans + 24), d8 * 8, 'sine', md ? 0.024 : 0.035, M.fade, 1.1, 0.75);
+    if (md <= 1 && Math.random() < M.bellP * (md ? 0.6 : 1)) {   // a cold bell note
       const at = t + pick([0, 2, 3, 4, 6]) * d8, f = SEMI(root + pick([24, 25, 27, 31, 36]));
       mTone(at, f, 2.6, 'triangle', 0.07, M.bell, 0.004); if (!PHONE) mTone(at, f * 2.76, 1.2, 'sine', 0.02, M.bell, 0.004);
     }
-    if (bar % 8 === 7 && !PHONE && Math.random() < 0.5) mNoise(t, d8 * 8, M.fade, 0.05, 800, 5000, 'bandpass');   // a rising swish into the next part
+    if (md === 0 && M.bar % 8 === 7 && !PHONE && Math.random() < 0.5) mNoise(t, d8 * 8, M.fade, 0.04, 800, 5000, 'bandpass');   // a swish into the next part
+    if (md === 2 && M.bar % 4 === 3 && (!PHONE || Math.random() < 0.5)) {   // a swell up into the next 4 bars
+      mNoise(t, d8 * 8, M.fade, 0.045, 600, 6000, 'bandpass');
+      if (!PHONE) mTone(t, SEMI(root + 24), d8 * 8, 'sawtooth', 0.02, M.ld, d8 * 7, 0, SEMI(root + 36));
+    }
+    if (md === 3) {
+      if (M.bar % 2 === 0) { const f = SEMI(root + (PHONE ? 24 : 12)); mTone(t, f, 3, 'triangle', 0.06, M.bell, 0.004); if (!PHONE) { mTone(t, f * 2.76, 1.5, 'sine', 0.018, M.bell, 0.004); mTone(t, f * 5.4, 0.8, 'sine', 0.008, M.bell, 0.004); } }   // a low bell tolling
+      if (M.bar % 4 === 0 && M.bar) crash(t, 0.05);
+    }
   }
-  function musStep(t, d8) {
-    const M = mus, s = M.step % 8, bar = Math.floor(M.step / 8);
-    if (s === 0) { if (bar && bar % 8 === 0) musSection(t); musBar(t, bar, d8); }
-    const root = M.trans + M.prog[bar % 4], pat = M.hot ? PATS[3] : M.pat;
-    if ((M.bass || M.hot) && pat[s]) { const n = root + (s === 7 && Math.random() < 0.3 ? 7 : s === 6 && Math.random() < 0.15 ? 12 : 0); mTone(t, SEMI(n + (PHONE ? 12 : 0)), d8 * 0.85, 'sawtooth', 0.4, M.bl, 0.004); }
-    if (s === 0 || (s === 4 && M.hot)) { kick(t, 1); kick(t + 0.17, 0.55); }   // the heartbeat: lub-dub
-    if ((M.hats || M.hot) && s % 2 === 1) mNoise(t, 0.05, M.hh, s === 7 ? 0.06 : 0.035, 7000, 0, 'highpass');
+  function musStep(t) {
+    const M = mus, s = M.step % 8;
+    if (s === 0 && M.step) M.bar++;
+    if (M.sting) { M.sting = false; musSting(t, s); }
+    if (M.step === M.hush) { M.bar = 0; musSection(t); crash(t, 0.07); }   // the boss theme comes in
+    else if (M.step > M.hush) {
+      if (M.want > M.mood && s % 2 === 0) musShift(t, M.want);                                   // up at the next beat
+      else if (M.want < M.mood && s === 0 && t - M.hotT > MOOD_HOLD) musShift(t, M.want);         // down slowly, at a bar line
+    }
+    if (s === 0 && M.step >= M.hush) { if (M.bar && M.bar % 8 === 0) musSection(t); musBar(t); }
+    const md = M.mood, root = M.trans + M.prog[M.bar % 4];
+    if (M.step < M.hush) { /* the hush after a boss stinger: only the swell */ }
+    else if (md === 1) {   // DANGER: the bass pulse, a heartbeat (racing when 3 or more come), a clock ticking
+      if (M.pat[s]) bass(t, root + (s === 7 && Math.random() < 0.3 ? 7 : 0), 0.33);
+      if (s === 0 || (s === 4 && M.chasing >= 3)) { kick(t, 0.75); kick(t + 0.17, 0.42); }   // lub-dub
+      if (M.tick && s % 2 === 0 && s) hat(t, 0.02);
+    } else if (md === 2) {   // FIGHT: kick, snare on 2 and 4, hats, a busy bass, a riff rising up the chord
+      if (M.kick[s]) kick(t, s ? 0.8 : 1);
+      if (s === 2 || s === 6) snare(t, 1);
+      if (!PHONE || s % 2) hat(t, s % 2 ? 0.045 : 0.025);
+      if (M.fpat[s]) bass(t, root + (s % 2 && Math.random() < 0.35 ? 12 : s === 7 && Math.random() < 0.4 ? 7 : 0), 0.34);
+      if (!PHONE && M.bar % 2 === 1 && s >= 4) { const C = CHORD[M.prog[M.bar % 4]], n = s === 7 ? C[0] + 12 : C[s - 4]; mTone(t, SEMI(n + M.trans + 24), M.d8 * 0.9, 'square', 0.03 + (s - 4) * 0.006, M.ld, 0.005); }
+    } else if (md === 3) {   // BOSS: a kick on every beat (and between), snare, hats, tom fills, the riff
+      if (s % 2 === 0 || M.extra.includes(s)) kick(t, s % 2 ? 0.7 : 1);
+      const fill = !PHONE && M.bar % 4 === 3 && s >= 5;
+      if (fill) tom(t, [170, 135, 105][s - 5]);
+      else if (s === 2 || s === 6) snare(t, 1.15);
+      if (!fill && (!PHONE || s % 2)) hat(t, s % 2 ? 0.045 : 0.028);
+      const r = M.riff[s];
+      if (r !== null) chug(t, root + r);
+    }
     M.step++;
   }
   function musTick(t) {
-    const M = mus, d8 = 60 / (M.hot ? MUS_BPM + 8 : MUS_BPM) / 2;
+    const M = mus, want = musMood(M);
+    M.want = want; if (want >= M.mood) M.hotT = t;   // the danger is still here: hold the mood
     if (M.next < t - 0.25) M.next = t + 0.05;   // fell behind (the tab was asleep): carry on from now
-    while (M.next < t + 0.4) { musStep(M.next, d8); M.next += d8; }
+    while (M.next < t + 0.4) { musStep(M.next); M.next += M.d8; }
     const duck = G.state === 'pause' ? 0.45 : G.me && G.me.dead ? 0.0001 : 1;
     if (duck !== M.duckV) { M.duckV = duck; M.duck.gain.setTargetAtTime(duck, t, duck < 0.01 ? 0.7 : 0.4); }
   }
@@ -1357,9 +1594,10 @@ const Sound = (() => {
     return peak;
   }
   // For testing: phone mix?, mixers still plugged in, zombie voices, how much the limiter is turning things down (dB),
-  // the ambience playing, music on?, music notes still sounding, loops, the last footstep's floor, caught hiccups.
-  const stats = () => ({ phone: PHONE, live, voices, squash: comp ? +comp.reduction.toFixed(1) : 0, state: ac ? ac.state : 'none', amb: amb ? amb.id : '', music: !!mus, notes: musNotes, loops: Object.keys(loops).length, floor: lastFloor, errs, lastErr });
+  // the ambience playing, music on?, its mood (0 EXPLORE, 1 DANGER, 2 FIGHT, 3 BOSS), music notes still sounding, loops,
+  // the last footstep's floor, caught hiccups.
+  const stats = () => ({ phone: PHONE, live, voices, squash: comp ? +comp.reduction.toFixed(1) : 0, state: ac ? ac.state : 'none', amb: amb ? amb.id : '', music: !!mus, mood: mus ? mus.mood : 0, notes: musNotes, loops: Object.keys(loops).length, floor: lastFloor, errs, lastErr });
   // For testing too: Sound.floor({x, y}) = the footstep kind there; Sound.event(name) = one ambience event now.
   const event = name => { if (ready() && G.me && own(AEV, name)) try { AEV[name](); } catch (e) { oops(e); } };
-  return { init, play, zombie, hold, endFrame, setMuted, level, stats, floor: floorKind, event };
+  return { init, play, zombie, hold, endFrame, setMuted, level, stats, floor: floorKind, event, skins: SKV };   // skins: the outfits with a voice (netgame.js checks a host's names with own())
 })();

@@ -59,6 +59,7 @@ function updateWeapon(p, dt, firing) {
   p.flash = Math.max(0, p.flash - dt * 12);
   // G.ghost: a Wi-Fi friend's own device only shows the gun (the host does the real hits: js/netgame.js)
   if (p.swing >= 0) { p.swing += dt / (wp.cd * 0.9); if (p.swing >= 1) p.swing = -1; if (p.swing >= 0.35 && !p.swung) { p.swung = true; if (!G.ghost) meleeHit(p, wp); } }
+  if (p.jabT >= 0) { p.jabT += dt / JAB.time; if (p.jabT >= JAB.hitAt && !p.jabbed) { p.jabbed = true; if (!G.ghost) meleeHit(p, JAB_WP); } if (p.jabT >= 1) p.jabT = -1; }   // the quick punch
   if (p.throwT >= 0) { p.throwT += dt / 0.55; if (p.throwT >= 0.6 && !p.thrown) { p.thrown = true; if (!G.ghost) throwGrenade(p); } if (p.throwT >= 1) p.throwT = -1; }
   if (p.switchT > 0) { p.switchT -= dt; if (p.switchT <= 0.15 && p.nextWeapon) { p.weapon = p.nextWeapon; p.nextWeapon = null; Sound.play('swap'); } return; }
   // the minigun spins up first
@@ -68,7 +69,7 @@ function updateWeapon(p, dt, firing) {
     Sound.hold('mini' + p.id, 'mini', firing && p.spinV > 0.2 && hasAmmo(p, wp), p);
   }
   if (wp.flame) Sound.hold('flame' + p.id, 'flame', firing && hasAmmo(p, wp), p);
-  if (!firing || p.cool > 0 || p.throwT >= 0) return;
+  if (!firing || p.cool > 0 || p.throwT >= 0 || p.jabT >= 0) return;
   if (wp.spin && p.spinV < 0.6) return;
   if (!hasAmmo(p, wp)) {
     if (!p.emptyT || G.time - p.emptyT > 0.6) { p.emptyT = G.time; Sound.play('dryfire'); toast('OUT OF ' + AMMO[wp.ammo].name + '!', '#ff9a3a'); }
@@ -413,7 +414,7 @@ function meleeHit(p, wp) {
     if (z.state === 'dead' || z.state === 'hang') continue;
     const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy);
     if (d > wp.reach + z.T.r) continue;
-    if (Math.abs(angDiff(p.a, Math.atan2(dy, dx))) > wp.arc) continue;
+    if (Math.abs(angDiff(p.a, Math.atan2(dy, dx))) > (z.T.small ? Math.max(wp.arc, SMALL_ARC) : wp.arc)) continue;
     if (Math.abs((z.gz || 0) - (p.gz || 0)) > 0.6 && !z.T.fly) continue;   // down below a ledge (or up on one)
     if (!canSee(p.x, p.y, z.x, z.y)) continue;
     const res = hurtZombie(z, wp.dmg * (p.dmgMul || 1), p, { knock: wp.knock, cuts: wp.cuts });
@@ -429,6 +430,39 @@ function meleeHit(p, wp) {
   for (const d of G.decor.slice()) if (d.hp && !d.broken && Math.hypot(d.x - p.x, d.y - p.y) < wp.reach + d.hitR && Math.abs(angDiff(p.a, Math.atan2(d.y - p.y, d.x - p.x))) < wp.arc) { hitProp(d, wp.dmg * 1.5, p); hit = true; }
   if (hit) { Sound.play(wp.hit, p); shake(wp.punch ? 0.06 : 0.1); if (wp === WEAPONS.bat && Math.random() < 0.15) toast('HOME RUN!', '#ffd23f'); }
   makeNoise(p.x, p.y, 4);
+}
+// Small things at your feet (rats, spiders, blobs, crawlers, dogs) are hard to hit, so every melee hit reaches wider
+// for them (1.0.4).
+const SMALL_ARC = 1.15;
+
+// ---- The quick punch (1.0.4) ----
+// The owner: "a button... so you know you have brass knuckles on: if you're shooting and you want to punch, you can
+// just hit that button, or when you're searching, to break the crate", and "when there's a mouse at your foot and you
+// can't really shoot it, that attack also gets it". F (B on a controller, PUNCH on a touch screen) punches with the
+// brass knuckles whatever is in your hand: the gun dips while the fist goes out (drawHands, js/hud.js), then comes
+// back. E (X, USE) punches too when there's nothing to use or a zombie is in your face (useOrPunch, js/game.js).
+const JAB = { time: 0.36, hitAt: 0.35 };
+const JAB_WP = Object.assign({}, WEAPONS.knuckles, { reach: 1.05, arc: 0.75 });   // a little further and wider than a plain punch
+function quickPunch(p) {
+  if (p.dead || p.car || p.ride || p.mount || p.search || p.jabT >= 0 || p.throwT >= 0 || p.switchT > 0) return false;
+  if (p.weapon === 'knuckles') {   // they're already in your hand: an ordinary punch
+    if (p.cool > 0 || p.swing >= 0) return false;
+    p.cool = WEAPONS.knuckles.cd; p.swing = 0; p.swung = false; Sound.play('jab', p);
+    return true;
+  }
+  p.jabT = 0; p.jabbed = false; Sound.play('jab', p);
+  return true;
+}
+// A zombie close enough to punch, in front of you.
+function punchable(p) {
+  for (const z of G.zombies) {
+    if (z.state === 'dead' || z.state === 'hang' || z.gone) continue;
+    const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy);
+    if (d > JAB_WP.reach + z.T.r || Math.abs(angDiff(p.a, Math.atan2(dy, dx))) > (z.T.small ? SMALL_ARC : JAB_WP.arc)) continue;
+    if (Math.abs((z.gz || 0) - (p.gz || 0)) > 0.6 && !z.T.fly) continue;
+    if (canSee(p.x, p.y, z.x, z.y)) return true;
+  }
+  return false;
 }
 function fireFlame(p, wp) {
   for (let k = 0; k < 2; k++) {

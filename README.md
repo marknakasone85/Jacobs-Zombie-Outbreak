@@ -14,6 +14,11 @@ hospital, the streets, a police station, the subway, a school, a shopping mall, 
 the airport, a drive down the highway in a pickup truck and an army bunker, down into the secret lab under the old
 army base.
 
+**Version 1.0.4**: music that changes with the danger (calm exploring, tense when zombies come, a fight beat in a
+crowd, a boss theme), walkers that sound like what they wear (nurses sob, cops' radios crackle, hazmat suits breathe
+through the mask...), keycards shown as keys on the map and next to the place's name, a **quick punch** (F) with the
+brass knuckles whatever gun you hold (it breaks crates and gets rats at your feet), and the **Zombie Sensor** (80
+coins in the shop from level 3): your map shows everything near you, even through walls.
 **Version 1.0.3**: a gun hidden behind a secret wall in every place (every gun can be found), and when the zombies
 get you, you keep the guns and ammo you found. **Version 1.0.2**: the levels screen keeps a record of which difficulty you beat each level on, and you pick the
 difficulty right there. **Version 1.0.1**: bullets leave holes in the zombies, the minigun and the mounted gun hold them twitching in place, and
@@ -22,7 +27,7 @@ a zombie that dies falls over and stays down.
 **Version 1.0, the final Part 3**: the high ground. Climb stairs onto rooftops, balconies, catwalks and the stands
 and shoot down on the zombies (they come up the stairs after you). Get on a **mounted machine gun** in the army base
 and hold off a whole horde. Every zombie and boss has its own voice, every gun its own sound, every place its own
-background sounds, and there's optional music (MUSIC in the pause menu). A double-click **Wi-Fi host app** for Mac,
+background sounds, and there's music (MUSIC in the pause menu turns it off). A double-click **Wi-Fi host app** for Mac,
 Windows and Linux. **Version 0.11**: every gun has its own number key, shown on the weapon bar. **Version 0.10**: upgrades in the shop (more health, armor plating, damage and a bigger ammo bag for the whole game),
 coins fly to you, hold Z to aim and zoom (the rifle has a scope), and the keys and your guns are shown on screen.
 **Version 0.9**: when the zombies get you, you fall, blood runs down the screen, and the camera pulls back to show them
@@ -116,7 +121,8 @@ at step 2 below. Or share it by hand:
 | Look (also up and down) | the mouse (click the game first); Page Up / Page Down, End = straight ahead | drag with the right thumb | right stick |
 | Shoot | click, Space or Ctrl | hold FIRE (drag it to aim too) | RT |
 | Aim and zoom in | hold Z | AIM | click the right stick |
-| Grenade | G or right-click | NADE | LT or B |
+| Grenade | G or right-click | NADE | LT |
+| **Quick punch** with the brass knuckles, whatever gun you hold (breaks crates, gets rats at your feet) | F (or E when there's nothing to open or search) | PUNCH (where USE is) | B |
 | Change weapon (the weapon bar shows your guns) | Q, mouse wheel, or the gun's number on the weapon bar: 1-9, 0 (1 = melee, press again for the next) | GUN, or tap the weapon bar | LB / RB |
 | Open a door, search | walk into it, or E | walk into it, USE | X |
 | Map | M (twice for the big map) | MAP | Y |
@@ -139,11 +145,17 @@ at step 2 below. Or share it by hand:
 - **The keys are on screen** (left side; H hides them), and the **weapon bar** (bottom right) shows every gun you
   carry, each with its own number key (1 = your melee weapons, then each gun).
 - **The arrow at the top shows what to do next and which way to go**: find the keycards, beat the boss, get to the
-  exit. The dots on the minimap and the big map show the way too. (HELP ARROW in the pause menu turns it off.)
+  exit. The line on the minimap and the big map shows the way too. (HELP ARROW in the pause menu turns it off.)
+- **The minimap** (top right; M for the big map): red dots are zombies that are after you, keycards are little keys
+  in their colour. With the **Zombie Sensor** (80 coins in the shop, from level 3) it shows everything near you, even
+  through walls: every zombie (sleeping ones as rings, big ones bigger, bosses with a ring), keycards, health,
+  armor, ammo, grenades, coins, guns (hidden ones too), things to search, secret walls (a gold ?) and the walls
+  around you. The big map lists what the marks mean.
 - **Tips** pop up the first time something new happens. The pause menu has the mission list, and TIPS: ON shows
   every tip again.
 - **Look at something** and the words under the crosshair say what it is and what to do with it.
-- Walk into doors to open them. Coloured doors need the keycard of that colour.
+- Walk into doors to open them. Coloured doors need the keycard of that colour. **Your keycards** are at the top
+  left, next to the place's name (outlines = the ones this place still has for you to find), and in the pause menu.
 - The exit opens once the boss of that place is beaten. Each boss comes with a tip on how to beat it.
 - **Ammo runs out**, even for the pistol (it starts every level with at least 60 bullets). Grab ammo boxes, break
   **crates and trash cans** (hit or shoot them), **search** desks, cars, lockers and machines (E), and some zombies
@@ -153,8 +165,8 @@ at step 2 below. Or share it by hand:
 - Zombies drop coins that fly straight to you (so do boxes you break, and coins close by), and more are hidden everywhere (some behind **secret walls**: push walls that look a bit
   different). Every place but the highway also hides a **gun** behind a secret wall, and every gun in the shop can
   be found somewhere in the game, the small ones again and again along the way. Spend them in the gun shop between levels: guns, ammo, and in **ARMOR AND UPGRADES** upgrades that
-  last the whole game: Max Health (up to 200), Armor Plating (start every level with armor), Damage (up to +30%) and
-  a bigger Ammo Bag. Changed your mind? **SELL** it back: guns and upgrades give back everything they cost (swap
+  last the whole game: Max Health (up to 200), Armor Plating (start every level with armor), Damage (up to +30%),
+  a bigger Ammo Bag and, from level 3, the Zombie Sensor. Changed your mind? **SELL** it back: guns and upgrades give back everything they cost (swap
   freely), ammo and grenades give back half.
 - Shoot the red barrels when zombies are next to them. Green ones leave a cloud that hurts zombies.
 - **Health bars** show over the zombies you hit (tougher kinds have longer bars), and every hit pops a number: white

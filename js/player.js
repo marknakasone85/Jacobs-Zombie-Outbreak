@@ -14,12 +14,12 @@ function makePlayer(id, from) {
   return {
     id, x: 0, y: 0, a: 0, pitch: 0, r: P_RADIUS, vx: 0, vy: 0, kx: 0, ky: 0,
     // upgrades (js/game.js UPGRADES): health and armor plating at the start of every level, damage for every weapon
-    up: { hp: upLevel(s, 'hp'), plate: upLevel(s, 'plate'), dmg: upLevel(s, 'dmg'), bag: upLevel(s, 'bag') },
+    up: Object.fromEntries(UPGRADES.map(u => [u.id, upLevel(s, u.id)])),   // (all of them, or a Wi-Fi save would lose one)
     hp: 100 + 25 * upLevel(s, 'hp'), maxHp: 100 + 25 * upLevel(s, 'hp'), armor: Math.max(s.armor || 0, 25 * upLevel(s, 'plate')), dmgMul: 1 + 0.1 * upLevel(s, 'dmg'), keys: {},
     owned: s.owned.slice(), ammo: Object.assign({ bullets: 0, shells: 0, rockets: 0, fuel: 0, cells: 0 }, s.ammo),
     grenades: s.grenades, coins: s.coins, weapon: s.weapon && s.owned.includes(s.weapon) ? s.weapon : 'pistol',
     cool: 0, kick: 0, flash: 0, swing: -1, throwT: -1, switchT: 0, nextWeapon: null, spin: 0, spinV: 0,
-    bob: 0, bobAmt: 0, hurtT: 0, hitFrom: 0, hitT: 0, dead: false, deadT: 0, coinFlash: 0, coarseAim: false, stepT: 0,
+    bob: 0, bobAmt: 0, hurtT: 0, hitFrom: 0, hitT: 0, jabT: -1, dead: false, deadT: 0, coinFlash: 0, coarseAim: false, stepT: 0,
   };
 }
 

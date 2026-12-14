@@ -188,7 +188,7 @@ function lookAt(p) {
 const useKey = () => (lastInput === 'touch' || touch.on ? 'TAP USE' : lastInput === 'pad' ? 'PRESS X' : 'PRESS E');
 // E / X / USE: search the thing in front of you, or open the door in front of you.
 function useThing(p) {
-  const L = G.look;
+  const L = p === G.me ? G.look : lookAt(p);   // (a Wi-Fi friend: what they look at, not what the host looks at)
   if (L && L.kind === 'search' && L.near) return startSearch(p, L.d);
   if (L && L.kind === 'searched') return startSearch(p, L.d);
   return false;

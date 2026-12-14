@@ -17,7 +17,7 @@ const KEYMAP = table({
   ShiftLeft: 'run', ShiftRight: 'run', PageUp: 'lookUp', PageDown: 'lookDown', KeyZ: 'aim',
 });
 const ACTIONS = table({
-  KeyG: 'nade', KeyQ: 'next', KeyE: 'use', KeyF: 'use', KeyM: 'map', Tab: 'map', Escape: 'pause', KeyP: 'pause',
+  KeyG: 'nade', KeyQ: 'next', KeyE: 'use', KeyF: 'punch', KeyM: 'map', Tab: 'map', Escape: 'pause', KeyP: 'pause',
   End: 'center', Home: 'center', KeyH: 'keys',
   Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4', Digit5: 'slot5', Digit6: 'slot6', Digit7: 'slot7',
   Digit8: 'slot8', Digit9: 'slot9', Digit0: 'slot10',   // the numbers on the weapon bar (js/weapons.js weaponSlots)
@@ -79,6 +79,7 @@ const TBTN = {
   pause: { x: 32, y: 32, r: 24, label: 'II' },
   aim: { x: 782, y: 236, r: 30, label: 'AIM', when: () => G.me && !WEAPONS[G.me.weapon].melee },   // turns aiming on and off
   use: { x: 736, y: 318, r: 34, label: 'USE', when: () => !!(G.look && (G.look.kind === 'search' || G.look.kind === 'searched' || G.look.kind === 'door')) },   // only there when something can be used
+  punch: { x: 736, y: 318, r: 34, label: 'PUNCH', when: () => !TBTN.use.when() && !!G.me && !G.me.car && !G.me.ride && !G.me.mount },   // in its place otherwise (1.0.4)
 };
 function touchPos(t) {
   const r = G.canvas.getBoundingClientRect();
@@ -132,7 +133,7 @@ function pollPads(dt) {
     const ry = ax(3); out.pitch -= Math.sign(ry) * ry * ry;   // right stick up = look up
     if (b(7) || b(0)) out.fire = true;
     if (b(10)) out.run = true;
-    const map = { nade: b(6) || b(1), prev: b(4), next: b(5), map: b(3), pause: b(9), use: b(2), aim: b(11) };   // aim: the right stick's click toggles it
+    const map = { nade: b(6), punch: b(1), prev: b(4), next: b(5), map: b(3), pause: b(9), use: b(2), aim: b(11) };   // aim: the right stick's click toggles it; B punches (1.0.4)
     for (const k in map) if (map[k]) now[k] = true;
   }
   for (const k in now) if (!PADS.held[k]) { actionQ.push(k); if (G.state === 'map') actionQ.push('any'); lastInput = 'pad'; }
