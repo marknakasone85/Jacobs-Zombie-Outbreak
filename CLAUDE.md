@@ -472,6 +472,8 @@ the first game... driving a car while shooting stuff and running over stuff". Ke
   Tested together: all 13 levels win `guidePlay` with the sensor on, check_levels passes, and Wi-Fi host + friend on
   8831 (the friend's sensor drew 201 marks from what the host sends, their punch showed at once and the host killed
   the rat, their E punched, walker voices arrived with their outfits, the host kept the friend's sensor).
+  Released as v1.0.4 (the owner: "I want to download the app from GitHub and then play the latest one locally"), so the
+  host apps have it; 1.0.2 and 1.0.3 had no release of their own (the notes of v1.0.4 list them).
 - Version 1.0.3 (2026-12-13): the owner: "if you're accumulating weapons and ammo, you should definitely hold on to
   those... find more smaller weapons as levels go up... every weapon available should be findable somehow. Could be
   a hidden area". See "Hidden guns and keeping your gear (1.0.3)".
